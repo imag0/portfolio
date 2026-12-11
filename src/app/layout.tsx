@@ -14,8 +14,8 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://echlon.dev"),
-  title: "Echlon • Industrial Strength Chaos",
-  description: "Building the future, one useful commit at a time",
+  title: "Echlon | Maritime systems and software",
+  description: "Echlon develops maritime simulation, navigation research and engineering software.",
 };
 
 export default function RootLayout({

@@ -1,24 +1,6 @@
 # NEREUS RT product site
 
-The deployment root is [public](public/). The site uses static HTML, CSS and one script for loading the demonstration on demand. It has no package installation, build step or environment variables.
-
-## Local preview
-
-From `sites/nereus`, run:
-
-```sh
-python -m http.server 8080 --bind 127.0.0.1 --directory public
-```
-
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080).
-
-## Vercel deployment
-
-1. Import the Portfolio Git repository as a separate Vercel project. Set its Root Directory to `sites/nereus`. The included configuration selects the Other framework preset and publishes `public`.
-2. Verify the root page, the direct media URLs and the embedded player on the preview deployment.
-3. Add `nereus.echlon.dev` under the new project's Domains settings and publish the exact DNS record Vercel supplies. After domain verification, check HTTPS and the canonical and social preview URLs.
-
-Any static host can serve the contents of `public` at the subdomain root.
+The Portfolio project serves the static page and media from `public/nereus`. A Next.js rewrite publishes the page at [echlon.dev/nereus](https://echlon.dev/nereus). For a local preview, run `npm run dev` from the repository root and visit `/nereus`.
 
 ## Sources
 
