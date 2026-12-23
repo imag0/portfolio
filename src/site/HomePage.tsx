@@ -8,6 +8,7 @@ import { pathFor, type Locale } from "./i18n";
 import { Motion } from "./Motion";
 import { Pilot } from "./Pilot";
 import { Scene } from "./Scene";
+import { Sight } from "./Sight";
 import { Tablet } from "./Tablet";
 
 const projectList = [
@@ -26,8 +27,10 @@ export function HomePage({ locale }: { locale: Locale }) {
       <Header locale={locale} page="home" />
       <main id="main">
         <section className="hero hero-home" aria-labelledby="hero-title">
-          <Scene name="hero" alt={rendering} wide={[2400, 1350]} tall={[1080, 1944]} priority />
-          <HeroVideo wide="/media/hero.mp4" tall="/media/hero-tall.mp4" />
+          <Sight>
+            <Scene name="hero" alt={rendering} wide={[2400, 1350]} tall={[1080, 1944]} priority />
+            <HeroVideo wide="/media/hero.mp4" tall="/media/hero-tall.mp4" />
+          </Sight>
           <div className="wrap">
             <h1 id="hero-title">{home.title}</h1>
             <div className="hero-foot">

@@ -46,7 +46,7 @@ export function PilotForm({ copy, locale }: { copy: Dictionary["pilot"]["form"];
       {/* Hidden from people; a filled value marks an automated submission. */}
       <label className="trap" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off" /></label>
       <div className="wide send">
-        <button className="button course" type="submit" disabled={status === "sending"}>{status === "sending" ? copy.sending : copy.send}</button>
+        <button className="button course" type="submit" disabled={status === "sending"} aria-busy={status === "sending"}>{status === "sending" ? copy.sending : copy.send}</button>
         <p>{copy.privacy}</p>
       </div>
       <div className="wide" role="status">

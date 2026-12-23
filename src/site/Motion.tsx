@@ -2,20 +2,22 @@
 
 import { useEffect } from "react";
 
-const PHONE = "(max-width: 820px) and (prefers-reduced-motion: no-preference)";
-/** Shown once, the first time they come up from below the screen. */
-const ARRIVE = "main h2, .facts div, .stage-note, .listed div, .columns div, .stats div, .bars, .rows div";
+const ALLOWED = "(prefers-reduced-motion: no-preference)";
+/** Shown once, the first time they come up from below the screen. OPEN parts along the lids of the logo; ARRIVE fades in. */
+const OPEN = "main h2, .tablet .bezel, .bridge img, .encounter";
+const ARRIVE = ".facts div, .stage-note, .listed div, .columns div, .stats div, .bars, .rows div";
 /** Tied to the scroll. READ fills as the reading line passes down through it; CROSS runs from entering the screen to leaving it. */
 const READ = ".statement p, .steps li";
-const CROSS = ".tablet, .bridge, .pilot-scene";
+const CROSS = ".pilot-eye";
 const COUNT = ".facts dt, .stats dt, .bars b";
 const READING_LINE = 0.72;
+const ARRIVAL_LINE = 0.9;
 const COUNT_MS = 1000;
 
-/** Scroll motion for phones. Nothing is hidden before this runs, so the pages are complete without it. */
+/** Scroll motion. Nothing is hidden before this runs, so the pages are complete without it. */
 export function Motion() {
   useEffect(() => {
-    const allowed = window.matchMedia(PHONE);
+    const allowed = window.matchMedia(ALLOWED);
     let stop: (() => void) | undefined;
     const update = () => {
       stop?.();
@@ -35,20 +37,22 @@ function start() {
   const root = document.documentElement;
   const cleanups: (() => void)[] = [];
 
-  const waiting = [...document.querySelectorAll<HTMLElement>(ARRIVE)].filter((element) => element.getBoundingClientRect().top > window.innerHeight);
-  const arrivals = new IntersectionObserver((entries) => {
-    for (const { isIntersecting, target } of entries) {
-      if (!isIntersecting) continue;
-      arrivals.unobserve(target);
-      target.classList.replace("waiting", "arrived");
-      const figures = target.matches(COUNT) ? [target] : [...target.querySelectorAll(COUNT)];
+  // Measured from the box, not with an IntersectionObserver, which can take an element that is still closed for an absent one.
+  const waiting = new Set([...document.querySelectorAll<HTMLElement>(`${OPEN}, ${ARRIVE}`)].filter((element) => element.getBoundingClientRect().top > window.innerHeight));
+  const held = [...waiting];
+  for (const element of held) {
+    element.classList.add("waiting");
+    if (element.matches(OPEN)) element.classList.add("opens");
+  }
+  const arrive = () => {
+    const due = [...waiting].filter((element) => element.getBoundingClientRect().top < window.innerHeight * ARRIVAL_LINE);
+    for (const element of due) {
+      waiting.delete(element);
+      element.classList.replace("waiting", "arrived");
+      const figures = element.matches(COUNT) ? [element] : [...element.querySelectorAll(COUNT)];
       for (const figure of figures) cleanups.push(countUp(figure));
     }
-  }, { rootMargin: "0px 0px -10% 0px" });
-  for (const element of waiting) {
-    element.classList.add("waiting");
-    arrivals.observe(element);
-  }
+  };
 
   const scrubbed = [...document.querySelectorAll<HTMLElement>(`${READ}, ${CROSS}`)];
   const visible = new Set<HTMLElement>(scrubbed);
@@ -64,23 +68,27 @@ function start() {
     frame ||= requestAnimationFrame(() => {
       frame = 0;
       visible.forEach(place);
+      arrive();
     });
   };
   scrubbed.forEach(place);
   scrubbed.forEach((element) => onScreen.observe(element));
   window.addEventListener("scroll", follow, { passive: true });
   window.addEventListener("resize", follow);
+  // Folding a section moves what is below it without a scroll.
+  const reflow = new ResizeObserver(follow);
+  reflow.observe(document.body);
   root.classList.add("in-motion");
 
   return () => {
-    arrivals.disconnect();
+    reflow.disconnect();
     onScreen.disconnect();
     cancelAnimationFrame(frame);
     window.removeEventListener("scroll", follow);
     window.removeEventListener("resize", follow);
     cleanups.forEach((cleanup) => cleanup());
     root.classList.remove("in-motion");
-    waiting.forEach((element) => element.classList.remove("waiting", "arrived"));
+    held.forEach((element) => element.classList.remove("waiting", "arrived", "opens"));
   };
 }
 

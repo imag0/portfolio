@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-const BANDS = "main > section:not(.pilot), .pilot-scene, .pilot .split, .site-footer";
+const BANDS = "main > section, .site-footer";
 
 /**
  * Matches the browser's own bars to the page. Older iOS tints the status bar from theme-color; iOS 26 and the overscroll area

@@ -24,7 +24,16 @@ npm run lint
 - `src/site/` holds the components and `site.css`.
 - `src/app/(en)` and `src/app/(intl)/[lang]` are the routes for those pages. `src/app/(tools)` holds the older pages with their own layout and Tailwind styles.
 - `public/media/` holds the images. The ships are computer renderings. The course lines on the Nereus hero (`src/site/courses.json`) were projected with the camera of that rendering, so replace the image, its loop (`nereus-tall.mp4`) and the lines together.
-- Scroll motion runs on phones only and lives in `src/site/Motion.tsx` and the "Motion on phones" part of `site.css`. It is off for visitors who ask for reduced motion.
+- Scroll motion lives in `src/site/Motion.tsx` and the "Motion" part of `site.css`. It is off for visitors who ask for reduced motion, and the pages are complete without JavaScript.
+
+## The look
+
+It comes from the logo: an eye whose pupil is a ship's wheel.
+
+- **The lids open.** The hero, headings, pictures and menus part along the curve of the logo's own lids (`.opens` in `site.css`). The full opening plays once per visit.
+- **The wheel turns.** Whatever steers the page carries the wheel: main buttons, the floating menu (`Helm.tsx`), timelines and the crossing slider. `Mark.tsx` holds the logo in parts so that they can move.
+- **Corners of an eye.** Boxes are round and sharp in turn (`--leaf`, `--leaf-large`).
+- **Chart magenta** marks only what Nereus recommends and the step to it.
 
 ## Pilot request form
 

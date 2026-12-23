@@ -1,5 +1,6 @@
 import { dictionaries } from "./content";
 import { CONTACT_EMAIL, type Locale } from "./i18n";
+import { Mark } from "./Mark";
 import { PilotForm } from "./PilotForm";
 import { Scene } from "./Scene";
 
@@ -7,7 +8,14 @@ export function Pilot({ locale }: { locale: Locale }) {
   const { pilot, rendering } = dictionaries[locale];
   return (
     <section id="pilot" className="pilot" aria-labelledby="pilot-title">
-      <div className="pilot-scene"><Scene name="overhead" alt={rendering} wide={[2400, 1000]} /></div>
+      {/* The logo itself, with the sea inside it and a ship passing through the pupil. */}
+      <div className="pilot-eye">
+        <div className="lens">
+          <Scene name="overhead" alt={rendering} wide={[2200, 840]} />
+          <Mark part="ring" />
+        </div>
+        <Mark part="lids" />
+      </div>
       <div className="wrap split">
         <div>
           <h2 id="pilot-title">{pilot.title}</h2>

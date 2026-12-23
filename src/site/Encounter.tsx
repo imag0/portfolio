@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Dictionary } from "./content";
 import { closest, distance, DURATION, heading, LIMIT, other, own, STEP, type Mode, type Point } from "./crossing";
 import type { Locale } from "./i18n";
@@ -122,6 +122,7 @@ export function Encounter({ copy, locale }: { copy: Dictionary["nereus"]["encoun
         <div className="transport">
           <button type="button" onClick={toggle}>{running ? copy.pause : copy.play}</button>
           <input type="range" min={0} max={DURATION} step={STEP} value={Math.round(time)} aria-label={copy.time} aria-valuetext={`${clock} ${copy.minutes}`}
+            style={{ "--turn": `${(heading(mode, time) - heading(mode, 0)) * 4}deg` } as CSSProperties}
             onChange={(event) => { started.current = true; setPlaying(false); setTime(Number(event.target.value)); }} />
         </div>
       </div>

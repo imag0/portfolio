@@ -1,6 +1,6 @@
 import { dictionaries } from "./content";
+import { Gaze } from "./Gaze";
 import { CONTACT_EMAIL, localeNames, locales, pathFor, type Locale, type PageKey } from "./i18n";
-import { Mark } from "./Mark";
 
 export function Footer({ locale, page }: { locale: Locale; page: PageKey }) {
   const { footer, nav } = dictionaries[locale];
@@ -9,7 +9,7 @@ export function Footer({ locale, page }: { locale: Locale; page: PageKey }) {
     <footer className="site-footer">
       <div className="wrap">
         <div className="footer-brand">
-          <Mark />
+          <Gaze />
           <p>Echlon<br />{footer.line}</p>
         </div>
         <ul>

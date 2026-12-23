@@ -9,6 +9,7 @@ import type { Locale } from "./i18n";
 import { Motion } from "./Motion";
 import { Pilot } from "./Pilot";
 import { Scene } from "./Scene";
+import { Sight } from "./Sight";
 import { Tablet } from "./Tablet";
 
 const CLOSE_PASSES = { officers: 12, nereus: 6 };
@@ -22,9 +23,11 @@ export function NereusPage({ locale }: { locale: Locale }) {
       <Header locale={locale} page="nereus" />
       <main id="main">
         <section className="hero hero-nereus" aria-labelledby="hero-title">
-          <Scene name="nereus" alt={rendering} wide={[2400, 1350]} tall={[1080, 1944]} priority />
-          <HeroVideo tall="/media/nereus-tall.mp4" />
-          <CourseOverlay copy={nereus.lines} />
+          <Sight>
+            <Scene name="nereus" alt={rendering} wide={[2400, 1350]} tall={[1080, 1944]} priority />
+            <HeroVideo tall="/media/nereus-tall.mp4" />
+            <CourseOverlay copy={nereus.lines} />
+          </Sight>
           <div className="wrap">
             <h1 id="hero-title">{nereus.title}</h1>
             <div className="hero-foot">
