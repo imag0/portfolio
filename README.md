@@ -23,7 +23,8 @@ npm run lint
 - `src/site/content/*.ts` holds every word on the company and product pages, one file per language. `en.ts` defines the shape, so TypeScript reports a missing translation.
 - `src/site/` holds the components and `site.css`.
 - `src/app/(en)` and `src/app/(intl)/[lang]` are the routes for those pages. `src/app/(tools)` holds the older pages with their own layout and Tailwind styles.
-- `public/media/` holds the images. The ships are computer renderings. The course lines on the Nereus hero (`src/site/courses.json`) were projected with the camera of that rendering, so replace the image and the lines together.
+- `public/media/` holds the images. The ships are computer renderings. The course lines on the Nereus hero (`src/site/courses.json`) were projected with the camera of that rendering, so replace the image, its loop (`nereus-tall.mp4`) and the lines together.
+- Scroll motion runs on phones only and lives in `src/site/Motion.tsx` and the "Motion on phones" part of `site.css`. It is off for visitors who ask for reduced motion.
 
 ## Pilot request form
 

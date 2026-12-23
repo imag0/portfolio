@@ -1,9 +1,11 @@
 import { dictionaries } from "./content";
+import { Edges } from "./Edges";
 import { Facts } from "./Facts";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 import { HeroVideo } from "./HeroVideo";
 import { pathFor, type Locale } from "./i18n";
+import { Motion } from "./Motion";
 import { Pilot } from "./Pilot";
 import { Scene } from "./Scene";
 import { Tablet } from "./Tablet";
@@ -25,7 +27,7 @@ export function HomePage({ locale }: { locale: Locale }) {
       <main id="main">
         <section className="hero hero-home" aria-labelledby="hero-title">
           <Scene name="hero" alt={rendering} wide={[2400, 1350]} tall={[1080, 1944]} priority />
-          <HeroVideo src="/media/hero.mp4" />
+          <HeroVideo wide="/media/hero.mp4" tall="/media/hero-tall.mp4" />
           <div className="wrap">
             <h1 id="hero-title">{home.title}</h1>
             <div className="hero-foot">
@@ -76,6 +78,8 @@ export function HomePage({ locale }: { locale: Locale }) {
         <Pilot locale={locale} />
       </main>
       <Footer locale={locale} page="home" />
+      <Edges />
+      <Motion />
     </>
   );
 }

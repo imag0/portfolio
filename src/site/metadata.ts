@@ -4,7 +4,7 @@ import { locales, pathFor, SITE_URL, type Locale, type PageKey } from "./i18n";
 
 const ogLocale: Record<Locale, string> = { en: "en_GB", pl: "pl_PL", de: "de_DE", nl: "nl_NL" };
 
-export const viewport: Viewport = { themeColor: "#07121a", colorScheme: "light" };
+export const viewport: Viewport = { themeColor: "#07121a", colorScheme: "light", viewportFit: "cover" };
 
 export function pageMetadata(locale: Locale, page: PageKey): Metadata {
   const { meta } = dictionaries[locale];

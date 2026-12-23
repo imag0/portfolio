@@ -1,9 +1,12 @@
 import { dictionaries } from "./content";
 import { CourseOverlay } from "./CourseOverlay";
+import { Edges } from "./Edges";
 import { Encounter } from "./Encounter";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
+import { HeroVideo } from "./HeroVideo";
 import type { Locale } from "./i18n";
+import { Motion } from "./Motion";
 import { Pilot } from "./Pilot";
 import { Scene } from "./Scene";
 import { Tablet } from "./Tablet";
@@ -20,6 +23,7 @@ export function NereusPage({ locale }: { locale: Locale }) {
       <main id="main">
         <section className="hero hero-nereus" aria-labelledby="hero-title">
           <Scene name="nereus" alt={rendering} wide={[2400, 1350]} tall={[1080, 1944]} priority />
+          <HeroVideo tall="/media/nereus-tall.mp4" />
           <CourseOverlay copy={nereus.lines} />
           <div className="wrap">
             <h1 id="hero-title">{nereus.title}</h1>
@@ -135,6 +139,8 @@ export function NereusPage({ locale }: { locale: Locale }) {
         <Pilot locale={locale} />
       </main>
       <Footer locale={locale} page="nereus" />
+      <Edges />
+      <Motion />
     </>
   );
 }

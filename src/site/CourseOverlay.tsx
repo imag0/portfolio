@@ -23,6 +23,8 @@ function Overlay({ view, copy, className, align }: { view: View; copy: Lines; cl
       <path className="held" d={view.held} />
       <circle className="crossing" cx={view.crossing[0]} cy={view.crossing[1]} r="9" />
       <path className="advised" d={view.advised} pathLength={1} />
+      <circle className="ping" cx={view.crossing[0]} cy={view.crossing[1]} r="9" />
+      <path className="run" d={view.advised} pathLength={1} />
       <text {...position(labels.held)}>{copy.held}</text>
       <text className="advised-label" {...position(labels.advised)}>{copy.advised}</text>
       <text {...position(labels.other)}>{copy.other}</text>
