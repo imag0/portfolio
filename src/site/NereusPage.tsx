@@ -8,12 +8,11 @@ import { Pilot } from "./Pilot";
 import { Scene } from "./Scene";
 import { Tablet } from "./Tablet";
 
-const OUTPUT_SENTENCE = "$PNRS,ADV,<utc>,<mode>,<heading>,<rudder>,<rpm ratio>,<min cpa nm>,<tcpa s>,<threats>*hh";
 const CLOSE_PASSES = { officers: 12, nereus: 6 };
 
 export function NereusPage({ locale }: { locale: Locale }) {
   const { nereus, home, nav, rendering } = dictionaries[locale];
-  const { how, ways, measured, sheet, open } = nereus;
+  const { how, ways, measured, sheet, stage } = nereus;
 
   return (
     <>
@@ -44,6 +43,39 @@ export function NereusPage({ locale }: { locale: Locale }) {
             </div>
             <Encounter copy={nereus.encounter} locale={locale} />
             <p className="note">{nereus.encounter.note}</p>
+          </div>
+        </section>
+
+        <section id="results" className="results" aria-labelledby="results-title">
+          <div className="wrap">
+            <div className="opening">
+              <h2 id="results-title">{measured.title}</h2>
+              <p>{measured.text}</p>
+            </div>
+            <div className="findings">
+              <figure className="bars">
+                <figcaption>{measured.chartTitle}</figcaption>
+                <dl>
+                  <div><dt>{measured.officers}</dt><dd><i style={{ width: "100%" }} /><b>{CLOSE_PASSES.officers}</b></dd></div>
+                  <div className="ours"><dt>{measured.nereus}</dt><dd><i style={{ width: `${(100 * CLOSE_PASSES.nereus) / CLOSE_PASSES.officers}%` }} /><b>{CLOSE_PASSES.nereus}</b></dd></div>
+                </dl>
+              </figure>
+              <dl className="stats">
+                {measured.stats.map(([value, text]) => <div key={value}><dt>{value}</dt><dd>{text}</dd></div>)}
+              </dl>
+            </div>
+            <details className="evidence">
+              <summary id="table-title">{measured.details}</summary>
+              <div className="scroll" tabIndex={0} role="region" aria-labelledby="table-title">
+                <table>
+                  <thead><tr>{measured.head.map((cell, i) => (i ? <th key={cell} scope="col">{cell}</th> : <td key="corner" />))}</tr></thead>
+                  <tbody>
+                    {measured.rows.map(([name, ...cells]) => <tr key={name}><th scope="row">{name}</th>{cells.map((cell, i) => <td key={i}>{cell}</td>)}</tr>)}
+                  </tbody>
+                </table>
+              </div>
+              <ul>{measured.conditions.map((item) => <li key={item}>{item}</li>)}</ul>
+            </details>
           </div>
         </section>
 
@@ -78,61 +110,25 @@ export function NereusPage({ locale }: { locale: Locale }) {
           </div>
         </section>
 
-        <section id="results" className="results" aria-labelledby="results-title">
-          <div className="wrap">
-            <div className="opening">
-              <h2 id="results-title">{measured.title}</h2>
-              <p>{measured.text}</p>
-            </div>
-            <div className="findings">
-              <figure className="bars">
-                <figcaption>{measured.chartTitle}</figcaption>
-                <dl>
-                  <div><dt>{measured.officers}</dt><dd><i style={{ width: "100%" }} /><b>{CLOSE_PASSES.officers}</b></dd></div>
-                  <div className="ours"><dt>{measured.nereus}</dt><dd><i style={{ width: `${(100 * CLOSE_PASSES.nereus) / CLOSE_PASSES.officers}%` }} /><b>{CLOSE_PASSES.nereus}</b></dd></div>
-                </dl>
-              </figure>
-              <div className="fuel">
-                <h3>{measured.fuelTitle}</h3>
-                <p>{measured.fuel}</p>
-              </div>
-            </div>
-
-            <h3 id="table-title">{measured.tableTitle}</h3>
-            <div className="scroll" tabIndex={0} role="region" aria-labelledby="table-title">
-              <table>
-                <thead><tr>{measured.head.map((cell, i) => (i ? <th key={cell} scope="col">{cell}</th> : <td key="corner" />))}</tr></thead>
-                <tbody>
-                  {measured.rows.map(([name, ...cells]) => <tr key={name}><th scope="row">{name}</th>{cells.map((cell, i) => <td key={i}>{cell}</td>)}</tr>)}
-                </tbody>
-              </table>
-            </div>
-            <div className="conditions">
-              <h3>{measured.conditionsTitle}</h3>
-              <ul>{measured.conditions.map((item) => <li key={item}>{item}</li>)}</ul>
-            </div>
-          </div>
-        </section>
-
         <section className="sheet" aria-labelledby="sheet-title">
           <div className="wrap">
             <h2 id="sheet-title">{sheet.title}</h2>
-            <dl>
+            <dl className="facts">
+              {sheet.figures.map(([value, text]) => <div key={value}><dt>{value}</dt><dd>{text}</dd></div>)}
+            </dl>
+            <dl className="rows">
               {sheet.rows.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}
-              <div><dt>{sheet.noteTitle}</dt><dd><code>{OUTPUT_SENTENCE}</code></dd></div>
             </dl>
           </div>
         </section>
 
-        <section className="open" aria-labelledby="open-title">
+        <section className="stage" aria-labelledby="stage-title">
           <div className="wrap">
-            <div className="opening">
-              <h2 id="open-title">{open.title}</h2>
-              <p>{open.text}</p>
-            </div>
-            <dl className="columns">
-              {open.items.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}
-            </dl>
+            <h2 id="stage-title">{stage.title}</h2>
+            <ol className="steps">
+              {stage.steps.map(([name, text]) => <li key={name}><h3>{name}</h3><p>{text}</p></li>)}
+            </ol>
+            <p className="note">{stage.note}</p>
           </div>
         </section>
 
