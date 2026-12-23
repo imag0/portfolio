@@ -23,16 +23,11 @@ const de: Dictionary = {
     },
     projects: {
       title: "Weitere Projekte von Echlon",
-      open: "{name} öffnen",
       items: {
-        navsight: "Navigationshilfe für den Schiffsmanöver-Simulator SMMM mit Live-Karte, Routenbearbeitung und Hinweisen zum Ruderlegen.",
-        morse: "Ein Web-Messenger auf Basis des Morsealphabets.",
         stowmaster: "Software für die automatische Stauplanung von Containern.",
         deadman: "Ein Werkzeug zur Orchestrierung von Software.",
         zenith: "Ein Mediaplayer mit Gestensteuerung und reaktiven Visualisierungen.",
       },
-      navsightAlt: "NavSight-Karte mit dem vorhergesagten Weg eines Schiffs, das zum Liegeplatz dreht.",
-      morseAlt: "MorseChat-Station im Browser.",
     },
     approach: {
       title: "So arbeiten wir",
@@ -147,7 +142,7 @@ const de: Dictionary = {
         ["Keine Erprobung auf See", "Es lief noch nie auf einem Schiff. Es war noch nie an ein echtes Radar oder das Datennetz eines Schiffs angeschlossen."],
         ["Keine Zulassung", "Keine Klassifikationsgesellschaft und kein Flaggenstaat hat es geprüft. Es ersetzt weder Radar noch ECDIS noch Ausguck."],
         ["Land, aber keine Tiefen", "Es hält Abstand zur Küste. Untiefen, Wracks und Tonnen kennt es nicht."],
-        ["Plötzliche Manöver", "Wie es reagiert, wenn ein anderes Schiff kurzfristig auf uns zudreht, ist noch in Arbeit. Die Ergebnisse oben decken das nicht ab."],
+        ["Plötzliche Manöver", "An der Reaktion auf ein Schiff, das kurzfristig auf uns zudreht, muss noch gearbeitet werden. Die Ergebnisse oben decken das nicht ab."],
         ["Ein Rumpf", "Bisher ist alles an einem 90 m langen Küstenschiff modelliert. Ihr Schiff braucht zuerst ein eigenes Modell."],
         ["Nebel", "Regel 19 für verminderte Sicht ist nicht eingebaut."],
       ],

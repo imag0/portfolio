@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { dictionaries } from "./content";
 import { CONTACT_EMAIL, localeNames, locales, pathFor, type Locale, type PageKey } from "./i18n";
 import { Mark } from "./Mark";
@@ -16,8 +15,7 @@ export function Footer({ locale, page }: { locale: Locale; page: PageKey }) {
         <ul>
           <li><a href={pathFor(locale, "nereus")}>{nav.nereus}</a></li>
           <li><a href={`${home}#projects`}>{nav.projects}</a></li>
-          <li><Link href="/navsight" prefetch={false}>NavSight</Link></li>
-          <li><Link href="/morse" prefetch={false}>MorseChat</Link></li>
+          <li><a href="#pilot">{nav.pilot}</a></li>
         </ul>
         <ul>
           {locales.map((item) => <li key={item}><a href={pathFor(item, page)} hrefLang={item} lang={item}>{localeNames[item]}</a></li>)}

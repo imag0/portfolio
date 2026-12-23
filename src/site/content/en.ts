@@ -21,16 +21,11 @@ const en = {
     },
     projects: {
       title: "More from Echlon",
-      open: "Open {name}",
       items: {
-        navsight: "Navigation assistance for the SMMM ship-manoeuvring simulator, with live charts, route editing and wheel-over guidance.",
-        morse: "A web messaging application built around Morse code.",
         stowmaster: "Software for automated container stowage planning.",
         deadman: "A software orchestration tool.",
         zenith: "A media player with gesture controls and reactive visualisations.",
       },
-      navsightAlt: "NavSight chart with the predicted path of a ship turning towards a berth.",
-      morseAlt: "MorseChat signal station in the browser.",
     },
     approach: {
       title: "How we work",
@@ -145,7 +140,7 @@ const en = {
         ["No sea time", "It has never run on a ship. It has never been connected to a real radar or a ship's data network."],
         ["No approval", "No classification society or flag state has assessed it. It does not replace radar, ECDIS or a lookout."],
         ["Land, but no depths", "It keeps away from the coast. It does not know shoals, wrecks or buoys."],
-        ["Sudden manoeuvres", "Its response when another ship turns towards it at short notice is still being worked on. The results above do not cover it."],
+        ["Sudden manoeuvres", "Its response when another ship turns towards it at short notice still needs work. The results above do not cover it."],
         ["One hull", "Everything so far is modelled on a 90 m coaster. Your ship needs its own model first."],
         ["Fog", "The rule for restricted visibility, Rule 19, is not built in."],
       ],

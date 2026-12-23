@@ -23,16 +23,11 @@ const pl: Dictionary = {
     },
     projects: {
       title: "Inne projekty Echlon",
-      open: "Otwórz {name}",
       items: {
-        navsight: "Wspomaganie nawigacji dla symulatora manewrowania statkiem SMMM: mapa na żywo, edycja tras i wskazówki rozpoczęcia zwrotu.",
-        morse: "Komunikator internetowy oparty na alfabecie Morse'a.",
         stowmaster: "Oprogramowanie do automatycznego planowania rozmieszczenia kontenerów.",
         deadman: "Narzędzie do orkiestracji oprogramowania.",
         zenith: "Odtwarzacz multimediów sterowany gestami, z wizualizacjami reagującymi na dźwięk.",
       },
-      navsightAlt: "Mapa NavSight z przewidywanym torem statku skręcającego do nabrzeża.",
-      morseAlt: "Stacja MorseChat w przeglądarce.",
     },
     approach: {
       title: "Jak pracujemy",
@@ -147,7 +142,7 @@ const pl: Dictionary = {
         ["Brak prób na morzu", "Nigdy nie działał na statku. Nigdy nie był podłączony do prawdziwego radaru ani sieci danych statku."],
         ["Brak zatwierdzenia", "Nie oceniało go żadne towarzystwo klasyfikacyjne ani państwo bandery. Nie zastępuje radaru, ECDIS ani obserwacji."],
         ["Ląd tak, głębokości nie", "Trzyma się z dala od brzegu. Nie zna płycizn, wraków ani boi."],
-        ["Nagłe manewry", "Nadal pracujemy nad jego reakcją, gdy inny statek w ostatniej chwili skręci w naszą stronę. Powyższe wyniki tego nie obejmują."],
+        ["Nagłe manewry", "Jego reakcja, gdy inny statek w ostatniej chwili skręca w naszą stronę, wymaga jeszcze pracy. Powyższe wyniki tego nie obejmują."],
         ["Jeden kadłub", "Dotychczas wszystko modelowano na statku 90 m. Państwa statek najpierw potrzebuje własnego modelu."],
         ["Mgła", "Prawidło 19, dotyczące ograniczonej widzialności, nie jest wbudowane."],
       ],

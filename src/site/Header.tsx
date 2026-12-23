@@ -25,7 +25,7 @@ export function Header({ locale, page }: { locale: Locale; page: PageKey }) {
         </a>
         <nav className="links" aria-label={nav.label}>{links}</nav>
         <details className="drop language">
-          <summary aria-label={`${nav.language}: ${localeNames[locale]}`}>{locale.toUpperCase()}</summary>
+          <summary aria-label={`${locale.toUpperCase()}, ${nav.language}`}>{locale.toUpperCase()}</summary>
           <ul>
             {locales.map((item) => (
               <li key={item}>

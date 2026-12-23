@@ -8,11 +8,7 @@ import { Pilot } from "./Pilot";
 import { Scene } from "./Scene";
 import { Tablet } from "./Tablet";
 
-const pictured = [
-  { key: "navsight", name: "NavSight", href: "/navsight", image: "/media/project-navsight.webp" },
-  { key: "morse", name: "MorseChat", href: "/morse", image: "/media/project-morsechat.webp" },
-] as const;
-const listed = [
+const projectList = [
   { key: "stowmaster", name: "StowMaster" },
   { key: "deadman", name: "Deadman" },
   { key: "zenith", name: "Zenith" },
@@ -22,7 +18,6 @@ export function HomePage({ locale }: { locale: Locale }) {
   const { home, nav, facts, rendering } = dictionaries[locale];
   const { nereus, projects, approach } = home;
   const nereusPath = pathFor(locale, "nereus");
-  const alts = { navsight: projects.navsightAlt, morse: projects.morseAlt };
 
   return (
     <>
@@ -63,19 +58,8 @@ export function HomePage({ locale }: { locale: Locale }) {
         <section id="projects" className="projects" aria-labelledby="projects-title">
           <div className="wrap">
             <h2 id="projects-title">{projects.title}</h2>
-            <div className="pictured">
-              {pictured.map(({ key, name, href, image }) => (
-                <article key={key}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized file */}
-                  <a className="shot" href={href} tabIndex={-1} aria-hidden="true"><img src={image} alt={alts[key]} width={1200} height={750} loading="lazy" decoding="async" /></a>
-                  <h3>{name}</h3>
-                  <p>{projects.items[key]}</p>
-                  <a className="more" href={href}>{projects.open.replace("{name}", name)}</a>
-                </article>
-              ))}
-            </div>
             <dl className="listed">
-              {listed.map(({ key, name }) => <div key={key}><dt>{name}</dt><dd>{projects.items[key]}</dd></div>)}
+              {projectList.map(({ key, name }) => <div key={key}><dt>{name}</dt><dd>{projects.items[key]}</dd></div>)}
             </dl>
           </div>
         </section>

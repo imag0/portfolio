@@ -139,12 +139,6 @@ figcaption { font-size: 14px; line-height: 1.45; color: var(--muted); margin-top
 .facts dd { margin-top: 14px; color: var(--mist); font-size: 16px; line-height: 1.5; max-width: 32ch; }
 
 .projects { padding-block: var(--section); scroll-margin-top: 0; }
-.pictured { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(28px, 4vw, 56px); margin-top: clamp(36px, 5vw, 72px); }
-.shot { display: block; overflow: hidden; border-radius: 2px; background: var(--sea); }
-.shot img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
-.shot:hover img { transform: scale(1.025); }
-.pictured h3 { font-size: clamp(1.6rem, 2.3vw, 2.2rem); font-weight: 500; font-stretch: 108%; letter-spacing: -0.02em; margin-top: 24px; }
-.pictured p { color: var(--muted); max-width: 52ch; margin-block: 8px 6px; }
 .listed { margin-top: clamp(40px, 5vw, 72px); }
 .listed div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px clamp(28px, 4vw, 56px); align-items: baseline; padding-block: 24px; border-top: 1px solid var(--rule); }
 .listed div:last-child { border-bottom: 1px solid var(--rule); }
@@ -317,7 +311,7 @@ code { font: 500 15px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; c
   .tall-only { display: block; }
 }
 @media (max-width: 600px) {
-  .pictured, .columns, .steps, .conditions ul { grid-template-columns: minmax(0, 1fr); columns: 1; }
+  .columns, .steps, .conditions ul { grid-template-columns: minmax(0, 1fr); columns: 1; }
   .steps { row-gap: 0; margin-left: 7px; }
   .steps li { border-top: 0; border-left: 2px solid var(--ink); padding: 0 0 34px 26px; }
   .steps li:last-child { padding-bottom: 0; }

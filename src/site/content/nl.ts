@@ -23,16 +23,11 @@ const nl: Dictionary = {
     },
     projects: {
       title: "Meer van Echlon",
-      open: "{name} openen",
       items: {
-        navsight: "Navigatiehulp voor de manoeuvreersimulator SMMM, met live kaart, routes bewerken en aanwijzingen voor het moment van roer geven.",
-        morse: "Een webapp voor berichten, gebouwd rond morsecode.",
         stowmaster: "Software voor automatische stuwplanning van containers.",
         deadman: "Een hulpmiddel om software te orkestreren.",
         zenith: "Een mediaspeler met gebarenbediening en reactieve visualisaties.",
       },
-      navsightAlt: "NavSight-kaart met de voorspelde baan van een schip dat naar een ligplaats draait.",
-      morseAlt: "Het MorseChat-station in de browser.",
     },
     approach: {
       title: "Hoe we werken",
@@ -147,7 +142,7 @@ const nl: Dictionary = {
         ["Geen ervaring op zee", "Het heeft nog nooit op een schip gedraaid. Het is nog nooit aangesloten op een echte radar of het datanetwerk van een schip."],
         ["Geen goedkeuring", "Geen classificatiebureau of vlaggenstaat heeft het beoordeeld. Het vervangt geen radar, ECDIS of uitkijk."],
         ["Wel land, geen dieptes", "Het blijft weg van de kust. Ondieptes, wrakken en boeien kent het niet."],
-        ["Plotselinge manoeuvres", "Aan de reactie op een schip dat op het laatste moment naar ons toe draait, wordt nog gewerkt. De resultaten hierboven dekken dat niet."],
+        ["Plotselinge manoeuvres", "De reactie op een schip dat op het laatste moment naar ons toe draait, heeft nog werk nodig. De resultaten hierboven dekken dat niet."],
         ["Eén romp", "Tot nu toe is alles gemodelleerd op een kustvaarder van 90 m. Jouw schip heeft eerst een eigen model nodig."],
         ["Mist", "Voorschrift 19, voor beperkt zicht, is niet ingebouwd."],
       ],
