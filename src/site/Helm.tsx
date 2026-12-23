@@ -11,7 +11,7 @@ export function Helm({ label, children }: { label: string; children: ReactNode }
   useEffect(() => {
     const element = root.current;
     if (!element) return;
-    // Out of the way while the hero, the crossing demo, the form or the footer is on screen.
+    // Out of the way while the hero, a scene, the crossing demo, the form or the footer is on screen.
     const busy = new Set<Element>();
     const observer = new IntersectionObserver((entries) => {
       for (const { isIntersecting, target } of entries) {
@@ -21,7 +21,7 @@ export function Helm({ label, children }: { label: string; children: ReactNode }
       setShown(busy.size === 0);
       if (busy.size) element.open = false;
     });
-    document.querySelectorAll(".hero, .encounter, .split, .site-footer").forEach((part) => observer.observe(part));
+    document.querySelectorAll(".hero, .pinned, .encounter, .deck, .split, .site-footer").forEach((part) => observer.observe(part));
 
     let frame = 0;
     const turn = () => {

@@ -13,7 +13,15 @@ const nl: Dictionary = {
     title: "Software voor druk vaarwater",
     lead: "Echlon maakt software waarmee schepen het verkeer om zich heen kunnen inschatten en er op tijd voor kunnen uitwijken.",
     primary: "Maak kennis met Nereus",
-    statement: "Hoe eerder een schip draait, hoe kleiner de bocht hoeft te zijn. Wij schrijven de software die dat moment vindt.",
+    statement: ["Hoe eerder een schip draait, hoe kleiner de bocht hoeft te zijn.", "Wij schrijven de software die dat moment vindt."],
+    wait: {
+      turn: "kleinste bocht die nog een zeemijl afstand laat",
+      waited: "{m} min gewacht",
+      late: "Te laat",
+      none: "geen bocht laat nog een zeemijl afstand",
+      label: "Van boven gezien: ons schip houdt koers terwijl een ander van stuurboord kruist. De benodigde bocht groeit vanaf 23°, tot geen bocht meer genoeg is.",
+      note: "Eenvoudige meetkunde: ons schip vaart 12 knopen, het kruisende schip 9, en de bocht werkt meteen. Schepen niet op schaal.",
+    },
     nereus: {
       title: "Nereus",
       text: "Nereus gebruikt de positie-, radar- en AIS-gegevens die een schip al heeft, voorspelt waar het verkeer heen gaat en adviseert een koers die vrij blijft. De officier houdt het commando.",
@@ -81,6 +89,9 @@ const nl: Dictionary = {
         ["Plannen", "Met 10 tot 30 minuten vooruitzicht vergelijkt Nereus kleine koerswijzigingen en lagere snelheden op afstand, brandstof en de voorschriften 13, 14, 15 en 17 van de BVA."],
         ["Adviseren", "De brug ziet één koers, het voorschrift erachter en de passeerafstand nu en na het advies."],
       ],
+      rule: "Voorschrift 15: uitwijken",
+      label: "Van boven gezien: schepen in de buurt worden gezien en voorspeld, koersen vergeleken, en één geadviseerde koers gaat overal vrij langs.",
+      note: "Illustratie met synthetisch verkeer. Schepen niet op schaal.",
     },
     ways: {
       title: "Drie manieren om het te gebruiken",

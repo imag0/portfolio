@@ -24,16 +24,26 @@ npm run lint
 - `src/site/` holds the components and `site.css`.
 - `src/app/(en)` and `src/app/(intl)/[lang]` are the routes for those pages. `src/app/(tools)` holds the older pages with their own layout and Tailwind styles.
 - `public/media/` holds the images. The ships are computer renderings. The course lines on the Nereus hero (`src/site/courses.json`) were projected with the camera of that rendering, so replace the image, its loop (`nereus-tall.mp4`) and the lines together.
-- Scroll motion lives in `src/site/Motion.tsx` and the "Motion" part of `site.css`. It is off for visitors who ask for reduced motion, and the pages are complete without JavaScript.
+- `src/site/Motion.tsx` and the "Motion" part of `site.css` hold the smaller scroll motion. All motion is off for visitors who ask for reduced motion, and the pages are complete without JavaScript.
 
 ## The look
 
 It comes from the logo: an eye whose pupil is a ship's wheel.
 
-- **The lids open.** The hero, headings, pictures and menus part along the curve of the logo's own lids (`.opens` in `site.css`). The full opening plays once per visit.
-- **The wheel turns.** Whatever steers the page carries the wheel: main buttons, the floating menu (`Helm.tsx`), timelines and the crossing slider. `Mark.tsx` holds the logo in parts so that they can move.
+- **It sees.** The sea from above is the main picture. It fills the eye over the pilot form and the two scenes that play with the scroll.
+- **It steers.** Controls carry the wheel: main buttons, the floating menu (`Helm.tsx`) and the crossing slider. `Mark.tsx` holds the logo in parts so that they can move.
 - **Corners of an eye.** Boxes are round and sharp in turn (`--leaf`, `--leaf-large`).
 - **Chart magenta** marks only what Nereus recommends and the step to it.
+
+## Scroll scenes
+
+`WaitScene.tsx` (home) and `HowScene.tsx` (Nereus, "How it works") stay on the screen while the page scrolls and draw one frame from the scroll position. `pinned.ts` holds what they share: the drawing helpers, the smoothing and the pictures (`sea`, `sea-near`, `ship-top`, `ship-top-other`).
+
+- Distances, turns and times are computed in `crossing.ts` from the Open Crossing scenario, so the scenes and the demo always agree.
+- Upright screens put the words under the picture, and all others put them beside it (`layoutOf` and the media queries in `site.css` must match).
+- With reduced motion or without JavaScript, each scene is a still picture with its text below.
+
+The stages in "From simulator to ship" are full-screen pictures (`stage-*.webp`) that slide over each other with `position: sticky`.
 
 ## Pilot request form
 

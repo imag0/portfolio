@@ -5,13 +5,15 @@ import { Encounter } from "./Encounter";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 import { HeroVideo } from "./HeroVideo";
-import type { Locale } from "./i18n";
+import { HowScene } from "./HowScene";
+import { MILE, type Locale } from "./i18n";
 import { Motion } from "./Motion";
 import { Pilot } from "./Pilot";
 import { Scene } from "./Scene";
-import { Sight } from "./Sight";
 import { Tablet } from "./Tablet";
 
+/** Behind the three stages: the bridge simulator, a ship under way, and the same ship in fog. */
+const STAGE_PICTURES = ["stage-simulator", "stage-trial", "stage-fog"];
 const CLOSE_PASSES = { officers: 12, nereus: 6 };
 
 export function NereusPage({ locale }: { locale: Locale }) {
@@ -23,11 +25,11 @@ export function NereusPage({ locale }: { locale: Locale }) {
       <Header locale={locale} page="nereus" />
       <main id="main">
         <section className="hero hero-nereus" aria-labelledby="hero-title">
-          <Sight>
+          <div className="view">
             <Scene name="nereus" alt={rendering} wide={[2400, 1350]} tall={[1080, 1944]} priority />
             <HeroVideo tall="/media/nereus-tall.mp4" />
             <CourseOverlay copy={nereus.lines} />
-          </Sight>
+          </div>
           <div className="wrap">
             <h1 id="hero-title">{nereus.title}</h1>
             <div className="hero-foot">
@@ -86,14 +88,7 @@ export function NereusPage({ locale }: { locale: Locale }) {
           </div>
         </section>
 
-        <section className="how" aria-labelledby="how-title">
-          <div className="wrap">
-            <h2 id="how-title">{how.title}</h2>
-            <ol className="steps">
-              {how.steps.map(([name, text]) => <li key={name}><h3>{name}</h3><p>{text}</p></li>)}
-            </ol>
-          </div>
-        </section>
+        <HowScene copy={how} lines={nereus.lines} unit={MILE[locale]} locale={locale} />
 
         <section className="ways" aria-labelledby="ways-title">
           <div className="wrap">
@@ -130,13 +125,17 @@ export function NereusPage({ locale }: { locale: Locale }) {
         </section>
 
         <section className="stage" aria-labelledby="stage-title">
-          <div className="wrap">
-            <h2 id="stage-title">{stage.title}</h2>
-            <ol className="steps">
-              {stage.steps.map(([name, text]) => <li key={name}><h3>{name}</h3><p>{text}</p></li>)}
-            </ol>
-            <p className="note">{stage.note}</p>
-          </div>
+          <h2 id="stage-title" className="wrap">{stage.title}</h2>
+          <ol className="deck">
+            {stage.steps.map(([name, text], i) => (
+              <li key={name} className={STAGE_PICTURES[i]}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized file */}
+                <img src={`/media/${STAGE_PICTURES[i]}.webp`} alt="" loading="lazy" decoding="async" />
+                <div className="wrap"><h3>{name}</h3><p>{text}</p></div>
+              </li>
+            ))}
+          </ol>
+          <p className="wrap note">{stage.note}</p>
         </section>
 
         <Pilot locale={locale} />

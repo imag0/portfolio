@@ -4,6 +4,8 @@ export type PageKey = "home" | "nereus";
 
 export const translated = locales.filter((locale) => locale !== "en");
 export const localeNames: Record<Locale, string> = { en: "English", pl: "Polski", de: "Deutsch", nl: "Nederlands" };
+/** How a nautical mile is written beside a number. */
+export const MILE: Record<Locale, string> = { en: "NM", pl: "Mm", de: "sm", nl: "NM" };
 
 export const SITE_URL = "https://echlon.dev";
 export const CONTACT_EMAIL = "alex@echlon.dev";

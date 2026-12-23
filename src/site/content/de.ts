@@ -13,7 +13,15 @@ const de: Dictionary = {
     title: "Software für dicht befahrene Gewässer",
     lead: "Echlon entwickelt Software, mit der Schiffe den Verkehr um sich herum einschätzen und ihm frühzeitig ausweichen können.",
     primary: "Nereus kennenlernen",
-    statement: "Je früher ein Schiff den Kurs ändert, desto kleiner darf die Änderung sein. Wir schreiben die Software, die diesen Moment findet.",
+    statement: ["Je früher ein Schiff den Kurs ändert, desto kleiner darf die Änderung sein.", "Wir schreiben die Software, die diesen Moment findet."],
+    wait: {
+      turn: "kleinste Kursänderung, die noch eine Seemeile Abstand lässt",
+      waited: "{m} min gewartet",
+      late: "Zu spät",
+      none: "keine Kursänderung lässt noch eine Seemeile Abstand",
+      label: "Von oben gesehen: Unser Schiff hält Kurs, ein anderes quert von Steuerbord. Die nötige Kursänderung wächst von 23°, bis keine mehr ausreicht.",
+      note: "Einfache Geometrie: Unser Schiff läuft 12 Knoten, das querende 9, und die Kursänderung wirkt sofort. Schiffe nicht maßstäblich.",
+    },
     nereus: {
       title: "Nereus",
       text: "Nereus nutzt die Positions-, Radar- und AIS-Daten, die ein Schiff ohnehin hat, sagt voraus, wohin der Verkehr fährt, und empfiehlt einen Kurs, der frei bleibt. Das Kommando behält der Wachoffizier.",
@@ -81,6 +89,9 @@ const de: Dictionary = {
         ["Planen", "Mit 10 bis 30 Minuten Vorausschau vergleicht Nereus kleine Kursänderungen und geringere Geschwindigkeiten nach Abstand, Kraftstoff und den Regeln 13, 14, 15 und 17 der KVR."],
         ["Empfehlen", "Die Brücke sieht einen Kurs, die Regel dahinter und den Passierabstand jetzt und nach der Empfehlung."],
       ],
+      rule: "Regel 15: ausweichen",
+      label: "Von oben gesehen: Schiffe in der Nähe werden erkannt und vorausberechnet, Kurse verglichen, und ein empfohlener Kurs führt an allen vorbei.",
+      note: "Darstellung mit synthetischem Verkehr. Schiffe nicht maßstäblich.",
     },
     ways: {
       title: "Drei Arten, Nereus zu nutzen",

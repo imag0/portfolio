@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Dictionary } from "./content";
 import { closest, distance, DURATION, heading, LIMIT, other, own, STEP, type Mode, type Point } from "./crossing";
-import type { Locale } from "./i18n";
+import { MILE, type Locale } from "./i18n";
 
 const UNIT = 100;
 const WEST = -0.45;
@@ -64,7 +64,7 @@ export function Encounter({ copy, locale }: { copy: Dictionary["nereus"]["encoun
   const inside = apart < LIMIT;
 
   const miles = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const unit = locale === "de" ? "sm" : locale === "pl" ? "Mm" : "NM";
+  const unit = MILE[locale];
   const clock = `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, "0")}`;
   const [gx, gy] = px([(gap[0][0] + gap[1][0]) / 2, (gap[0][1] + gap[1][1]) / 2]);
 

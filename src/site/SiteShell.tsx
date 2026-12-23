@@ -10,14 +10,14 @@ const mona = Mona_Sans({
   display: "swap",
 });
 
-/** Marks every page after the first of a visit, before anything is drawn, so the opening plays in full only once. */
-const markSeen = `try{if(sessionStorage.getItem("seen"))document.documentElement.dataset.seen="";sessionStorage.setItem("seen","1")}catch{}`;
+/** Tells the styles before anything is drawn that scenes can follow the scroll. Without it they are laid out as plain pages. */
+const markScripted = `document.documentElement.dataset.scripted=""`;
 
 export function SiteShell({ locale, children }: { locale: Locale; children: ReactNode }) {
   return (
     <html lang={locale} className={mona.variable} suppressHydrationWarning>
       <body>
-        <script dangerouslySetInnerHTML={{ __html: markSeen }} />
+        <script dangerouslySetInnerHTML={{ __html: markScripted }} />
         {children}
       </body>
     </html>

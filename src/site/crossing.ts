@@ -46,3 +46,40 @@ function closestIndex(mode: Mode) {
 }
 
 export const closest: Record<Mode, number> = { hold: closestIndex("hold"), follow: closestIndex("follow") };
+
+/** Where our ship is after t seconds. Before the start it sails the straight course that led there. */
+export function ownAt(mode: Mode, t: number): Point {
+  if (t <= 0) return ahead([0, 0], 41, OWN_SPEED * t);
+  const at = Math.min(own[mode].length - 1, t / STEP);
+  const [a, b] = [own[mode][Math.floor(at)], own[mode][Math.ceil(at)]];
+  return [a[0] + (b[0] - a[0]) * (at % 1), a[1] + (b[1] - a[1]) * (at % 1)];
+}
+export const otherAt = (t: number): Point => [OTHER_START[0] - OTHER_SPEED * t, OTHER_START[1]];
+
+/** The point `miles` away on a true course. */
+export function ahead([x, y]: Point, course: number, miles: number): Point {
+  const a = (course * Math.PI) / 180;
+  return [x + miles * Math.sin(a), y + miles * Math.cos(a)];
+}
+
+export type Vessel = { at: Point; course: number; knots: number };
+export const positionOf = ({ at, course, knots }: Vessel, t: number) => ahead(at, course, (knots * t) / 3600);
+
+/** Closest approach of two ships that hold their course and speed from now on. */
+export function closestApproach(a: Vessel, b: Vessel) {
+  const [ax, ay] = ahead([0, 0], a.course, a.knots / 3600);
+  const [bx, by] = ahead([0, 0], b.course, b.knots / 3600);
+  const [x, y, vx, vy] = [b.at[0] - a.at[0], b.at[1] - a.at[1], bx - ax, by - ay];
+  const time = Math.max(0, -(x * vx + y * vy) / (vx * vx + vy * vy || 1));
+  return { time, miles: Math.hypot(x + vx * time, y + vy * time) };
+}
+
+/** Smallest turn to starboard, in degrees, that keeps `miles` clear if our ship first holds its course for t seconds. */
+export function neededTurn(t: number, miles: number) {
+  const other: Vessel = { at: otherAt(t), course: 270, knots: 9 };
+  const at = ownAt("hold", t);
+  for (let turn = 0; turn <= 180; turn += 0.1) {
+    if (closestApproach({ at, course: 41 + turn, knots: 12 }, other).miles >= miles) return turn;
+  }
+  return null;
+}

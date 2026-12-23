@@ -11,7 +11,15 @@ const en = {
     title: "Software for busy water",
     lead: "Echlon builds software that helps ships read the traffic around them and steer clear of it early.",
     primary: "Meet Nereus",
-    statement: "The earlier a ship turns, the smaller the turn has to be. We write the software that finds that turn.",
+    statement: ["The earlier a ship turns, the smaller the turn has to be.", "We write the software that finds that turn."],
+    wait: {
+      turn: "smallest turn that still passes one nautical mile clear",
+      waited: "Waited {m} min",
+      late: "Too late",
+      none: "no turn passes one nautical mile clear any more",
+      label: "Seen from above: our ship holds its course while another crosses from starboard. The turn it needs grows from 23° until no turn is enough.",
+      note: "Simple geometry: our ship makes 12 knots, the crossing ship 9, and the turn takes effect at once. Ships not drawn to scale.",
+    },
     nereus: {
       title: "Nereus",
       text: "Nereus takes the position, radar and AIS data a ship already has, predicts where the traffic is heading, and recommends a course that keeps clear. The officer stays in command.",
@@ -79,6 +87,9 @@ const en = {
         ["Plan", "Looking 10 to 30 minutes ahead, Nereus compares small turns and lower speeds by distance, fuel and collision rules 13, 14, 15 and 17."],
         ["Recommend", "The bridge sees one course, the rule behind it, and the passing distance now and as advised."],
       ],
+      rule: "Rule 15: give way",
+      label: "Seen from above: nearby ships are detected, their paths predicted, courses compared, and one recommended course passes clear of them all.",
+      note: "Illustration with synthetic traffic. Ships not drawn to scale.",
     },
     ways: {
       title: "Three ways to run it",

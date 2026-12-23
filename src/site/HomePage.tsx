@@ -4,12 +4,12 @@ import { Facts } from "./Facts";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 import { HeroVideo } from "./HeroVideo";
-import { pathFor, type Locale } from "./i18n";
+import { MILE, pathFor, type Locale } from "./i18n";
 import { Motion } from "./Motion";
 import { Pilot } from "./Pilot";
 import { Scene } from "./Scene";
-import { Sight } from "./Sight";
 import { Tablet } from "./Tablet";
+import { WaitScene } from "./WaitScene";
 
 const projectList = [
   { key: "stowmaster", name: "StowMaster" },
@@ -27,10 +27,10 @@ export function HomePage({ locale }: { locale: Locale }) {
       <Header locale={locale} page="home" />
       <main id="main">
         <section className="hero hero-home" aria-labelledby="hero-title">
-          <Sight>
+          <div className="view">
             <Scene name="hero" alt={rendering} wide={[2400, 1350]} tall={[1080, 1944]} priority />
             <HeroVideo wide="/media/hero.mp4" tall="/media/hero-tall.mp4" />
-          </Sight>
+          </div>
           <div className="wrap">
             <h1 id="hero-title">{home.title}</h1>
             <div className="hero-foot">
@@ -44,19 +44,20 @@ export function HomePage({ locale }: { locale: Locale }) {
           <p className="scene-note">{rendering}</p>
         </section>
 
-        <section className="statement">
-          <div className="wrap"><p>{home.statement}</p></div>
-        </section>
+        <WaitScene statement={home.statement} copy={home.wait} unit={MILE[locale]} locale={locale} />
 
         <section className="feature" aria-labelledby="nereus-title">
           <div className="wrap feature-grid">
             <div>
               <h2 id="nereus-title" className="product">{nereus.title}</h2>
               <p className="intro">{nereus.text}</p>
-              <p className="actions"><a className="button light" href={nereusPath}>{nereus.link}</a></p>
+              <p className="actions"><a className="button dark" href={nereusPath}>{nereus.link}</a></p>
             </div>
             <Tablet alt={nereus.screenAlt} note={nereus.screenNote} />
           </div>
+        </section>
+
+        <section className="numbers" aria-label={facts.label}>
           <Facts copy={facts} />
         </section>
 

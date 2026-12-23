@@ -3,14 +3,14 @@
 import { useEffect } from "react";
 
 const ALLOWED = "(prefers-reduced-motion: no-preference)";
-/** Shown once, the first time they come up from below the screen. OPEN parts along the lids of the logo; ARRIVE fades in. */
-const OPEN = "main h2, .tablet .bezel, .bridge img, .encounter";
-const ARRIVE = ".facts div, .stage-note, .listed div, .columns div, .stats div, .bars, .rows div";
-/** Tied to the scroll. READ fills as the reading line passes down through it; CROSS runs from entering the screen to leaving it. */
-const READ = ".statement p, .steps li";
-const CROSS = ".pilot-eye";
+/** Shown once, the first time they come up from below the screen. */
+const ARRIVE = "main h2, .facts div, .stage-note, .listed div, .columns div, .stats div, .bars, .rows div";
+/** Tied to the scroll: --p runs from 0 to 1 as the element crosses the screen, comes up to its middle, or leaves at the top. */
+const CROSS = ".pilot-eye, .tablet, .bridge";
+const RISE = ".listed dt";
+const LEAVE = ".hero";
+const DECK = ".deck li";
 const COUNT = ".facts dt, .stats dt, .bars b";
-const READING_LINE = 0.72;
 const ARRIVAL_LINE = 0.9;
 const COUNT_MS = 1000;
 
@@ -37,13 +37,9 @@ function start() {
   const root = document.documentElement;
   const cleanups: (() => void)[] = [];
 
-  // Measured from the box, not with an IntersectionObserver, which can take an element that is still closed for an absent one.
-  const waiting = new Set([...document.querySelectorAll<HTMLElement>(`${OPEN}, ${ARRIVE}`)].filter((element) => element.getBoundingClientRect().top > window.innerHeight));
+  const waiting = new Set([...document.querySelectorAll<HTMLElement>(ARRIVE)].filter((element) => !element.closest(".pinned") && element.getBoundingClientRect().top > window.innerHeight));
   const held = [...waiting];
-  for (const element of held) {
-    element.classList.add("waiting");
-    if (element.matches(OPEN)) element.classList.add("opens");
-  }
+  for (const element of held) element.classList.add("waiting");
   const arrive = () => {
     const due = [...waiting].filter((element) => element.getBoundingClientRect().top < window.innerHeight * ARRIVAL_LINE);
     for (const element of due) {
@@ -54,7 +50,7 @@ function start() {
     }
   };
 
-  const scrubbed = [...document.querySelectorAll<HTMLElement>(`${READ}, ${CROSS}`)];
+  const scrubbed = [...document.querySelectorAll<HTMLElement>([CROSS, RISE, LEAVE, DECK].join())];
   const visible = new Set<HTMLElement>(scrubbed);
   const onScreen = new IntersectionObserver((entries) => {
     for (const { isIntersecting, target } of entries) {
@@ -88,15 +84,23 @@ function start() {
     window.removeEventListener("resize", follow);
     cleanups.forEach((cleanup) => cleanup());
     root.classList.remove("in-motion");
-    held.forEach((element) => element.classList.remove("waiting", "arrived", "opens"));
+    held.forEach((element) => element.classList.remove("waiting", "arrived"));
   };
 }
 
 function place(element: HTMLElement) {
-  const { top, height } = element.getBoundingClientRect();
+  element.style.setProperty("--p", Math.min(1, Math.max(0, progress(element))).toFixed(4));
+}
+
+function progress(element: HTMLElement) {
   const screen = window.innerHeight;
-  const progress = element.matches(READ) ? (screen * READING_LINE - top) / height : (screen - top) / (screen + height);
-  element.style.setProperty("--p", Math.min(1, Math.max(0, progress)).toFixed(4));
+  // A card in the deck stays put while the next one covers it, so the next one is what is measured.
+  if (element.matches(DECK)) return element.nextElementSibling ? 1 - element.nextElementSibling.getBoundingClientRect().top / screen : 0;
+  // The tablet and the bridge are measured by their frame, because the picture inside is the part that moves.
+  const { top, height } = element.getBoundingClientRect();
+  if (element.matches(LEAVE)) return -top / height;
+  if (element.matches(RISE)) return (screen - top) / (screen * 0.55);
+  return (screen - top) / (screen + height);
 }
 
 /** Counts the first number in the text up from zero, keeping its decimals, separator and unit. */

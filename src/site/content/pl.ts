@@ -13,7 +13,15 @@ const pl: Dictionary = {
     title: "Oprogramowanie na ruchliwe wody",
     lead: "Echlon tworzy oprogramowanie, które pomaga statkom ocenić ruch wokół nich i odpowiednio wcześnie zejść mu z drogi.",
     primary: "Poznaj Nereusa",
-    statement: "Im wcześniej statek zacznie zwrot, tym mniejszy zwrot wystarczy. Tworzymy oprogramowanie, które go znajduje.",
+    statement: ["Im wcześniej statek zacznie zwrot, tym mniejszy zwrot wystarczy.", "Tworzymy oprogramowanie, które go znajduje."],
+    wait: {
+      turn: "najmniejszy zwrot, który zostawia jeszcze milę morską odstępu",
+      waited: "Zwłoka {m} min",
+      late: "Za późno",
+      none: "żaden zwrot nie zostawia już mili morskiej odstępu",
+      label: "Widok z góry: nasz statek trzyma kurs, a drugi przecina go z prawej burty. Potrzebny zwrot rośnie od 23°, aż żaden już nie wystarcza.",
+      note: "Prosta geometria: nasz statek płynie 12 węzłów, drugi 9, a zwrot działa natychmiast. Wielkość statków nie jest w skali.",
+    },
     nereus: {
       title: "Nereus",
       text: "Nereus korzysta z danych o pozycji, radaru i AIS, które statek już ma. Przewiduje, dokąd zmierzają inne jednostki, i zaleca kurs, który pozwala trzymać się od nich z daleka. Dowodzi nadal oficer.",
@@ -81,6 +89,9 @@ const pl: Dictionary = {
         ["Planuje", "Patrząc 10 do 30 minut naprzód, Nereus porównuje małe zwroty i niższe prędkości pod względem odległości, paliwa oraz prawideł 13, 14, 15 i 17 MPZZM."],
         ["Zaleca", "Mostek widzi jeden kurs, prawidło, z którego wynika, oraz odległość mijania teraz i po wykonaniu zalecenia."],
       ],
+      rule: "Prawidło 15: ustąp drogi",
+      label: "Widok z góry: Nereus wykrywa pobliskie statki, przewiduje ich ruch, porównuje kursy i zaleca jeden, który omija je wszystkie.",
+      note: "Ilustracja z syntetycznym ruchem. Wielkość statków nie jest w skali.",
     },
     ways: {
       title: "Trzy sposoby użycia",
