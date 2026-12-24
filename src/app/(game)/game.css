@@ -89,12 +89,12 @@ button:disabled { cursor: default; }
   .bar-code { color: #42544d; }
   .wall { flex: 1; min-height: 0; display: flex; gap: 2rem; padding: .6rem 2.4rem 1.6rem; }
   .stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: safe center; gap: 1.2rem; animation: appear .35s; overflow-y: auto; }
-  .stage h1 { font-size: 5rem; }
-  .stage h1.huge { font-size: 7.6rem; }
+  .stage h1 { font-size: 4.4rem; }
+  .stage h1.huge { font-size: 6.8rem; }
   .stage h2 { font-size: 2.6rem; }
   .tale { font-size: 1.75rem; line-height: 1.4; max-width: 34em; text-wrap: pretty; }
   .fact { font-size: 1.4rem; font-weight: 700; max-width: 40em; }
-  .stage h1.huge.wordy { font-size: 5.2rem; }
+  .stage h1.huge.wordy { font-size: 4.6rem; }
   .story .stage h1.huge { font-size: 9.5rem; }
   .story .stage h1.huge.wordy { font-size: 7.4rem; }
   .story .tale { font-size: 2.1rem; }
