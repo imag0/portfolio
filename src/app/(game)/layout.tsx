@@ -18,6 +18,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: "#2f6b5e",
+  colorScheme: "only light",
 };
 
 export default function GameLayout({ children }: { children: ReactNode }) {

@@ -86,6 +86,7 @@ export type PublicView = {
   ballots: { from: number; to: number }[] | null;
   out: { id: number; how: "vote" | "ghost" | "lot" } | null;
   feed: { n: number; text: string; who: number | null; kind: string }[];
+  claim: { id: number; c: string } | null;
   step: number;
   story: Story | null;
   players: PublicPlayer[];

@@ -1,5 +1,5 @@
 import { getCache } from "@vercel/functions";
-import type { Inbox, Room } from "./engine";
+import type { Claim, Inbox, Room } from "./engine";
 
 /**
  * Хранилище без настройки: Runtime Cache, встроенный в Vercel. Локально он сам заменяется памятью процесса.
@@ -53,3 +53,7 @@ export async function loadBoxes(code: string, ids: number[]): Promise<Map<number
 }
 
 export const saveBox = (code: string, id: number, box: Inbox) => getCache().set(boxKey(code, id), box, { ttl: TTL, name: "bunker-inbox" });
+
+/** Одна запись на комнату: просьба вернуть персонажа. Если просят двое сразу, второй телефон просто попросит ещё раз. */
+export const loadClaim = async (code: string) => ((await getCache().get(`bunker:${code}:claim`)) as Claim | null | undefined) ?? null;
+export const saveClaim = (code: string, claim: Claim) => getCache().set(`bunker:${code}:claim`, claim, { ttl: 120, name: "bunker-claim" });

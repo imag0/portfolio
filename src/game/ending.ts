@@ -386,7 +386,9 @@ export function writeStory(input: {
   else end.push(`Проходит ${monthsText(months)}. Дверь открывать некому. ${catastrophe.after}`);
 
   const verdict: Story["verdict"] =
-    left === 0
+    all === 1 && left === 1
+      ? { kind: "one", title: "Есть выживший человек", text: `${survivors[0].name} выходит наружу с мировым рекордом по разговорам с собой.` }
+      : left === 0
       ? { kind: "dead", title: "Не выжил никто", text: "Бункер отличный, а вот отбор провели так себе. Те, кого выгнали, передают привет." }
       : left === 1 && all > 1
         ? { kind: "one", title: "Выжил один человек", text: `${[...alive.values()][0].name} выходит наружу. Поговорить не с кем, зато и спорить не с кем.` }

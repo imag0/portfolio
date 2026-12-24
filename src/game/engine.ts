@@ -9,12 +9,12 @@ import { CARD_TYPES, STAT_NAMES, STATS, type CardType, type Mode, type Phase, ty
  * Комнату меняет только запрос планшета, телефоны пишут каждый в свой ящик (Inbox). Поэтому гонок нет.
  */
 
-export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 12;
 
 type P = {
   id: number;
   tok: string;
+  j?: string;
   name: string;
   cards: Record<CardType, number>;
   open: CardType[];
@@ -63,11 +63,19 @@ export type Room = {
   step: number;
   story: Story | null;
   touched: number;
+  /** заходы, которые отменил планшет; тот же телефон может постучать заново */
   banned: string[];
+  /** кто-то просит вернуть ему персонажа на новом телефоне */
+  claim?: Claim | null;
+  settled?: string[];
 };
+
+export type Claim = { id: number; tok: string; c: string; at: number };
 
 export type Inbox = {
   tok: string;
+  /** номер захода */
+  j?: string;
   name: string;
   reveal?: { k: number; type: CardType };
   vote?: { k: number; to: number };
@@ -82,7 +90,8 @@ export type HostAction =
   | { do: "pause"; on: boolean }
   | { do: "settings"; mode?: Mode; minutes?: number }
   | { do: "kick"; id: number }
-  | { do: "again" };
+  | { do: "again" }
+  | { do: "claim"; c: string; ok: boolean };
 
 export type Rng = () => number;
 
@@ -150,7 +159,9 @@ export function createRoom(code: string, hostToken: string, session: string, now
 
 const living = (room: Room) => room.players.filter((p) => !p.out);
 const byId = (room: Room, id: number | null) => room.players.find((p) => p.id === id);
-export const roundsFor = (count: number) => Math.ceil(count / 2) + 1;
+/** Половина мест, но хотя бы одно: в одиночку тоже можно посмотреть, чем всё кончится. */
+export const placesFor = (count: number) => Math.max(1, Math.floor(count / 2));
+export const roundsFor = (count: number) => Math.max(1, count - placesFor(count) + 1);
 const hiddenOf = (p: P) => CARD_TYPES.filter((type) => !p.open.includes(type));
 
 /** Кого можно выгнать. Если защищены все, защита не работает. */
@@ -203,7 +214,7 @@ function deal(room: Room, rnd: Rng) {
   const pool = POOLS[room.mode];
   room.game++;
   room.round = 0;
-  room.places = Math.floor(room.players.length / 2);
+  room.places = placesFor(room.players.length);
   room.cat = draw(room, "cat", pool.catastrophes.length, rnd);
   room.bunker = draw(room, "bunker", BUNKERS.length, rnd);
   room.supplies = [0, 1, 2, 3].map(() => draw(room, "supplies", SUPPLIES.length, rnd));
@@ -439,6 +450,10 @@ function finish(room: Room, now: number, rnd: Rng) {
     case "event":
       return enter(room, "discuss", now, Math.max(20, room.minutes * 60 + room.mods.time));
     case "discuss":
+      if (living(room).length <= room.places) {
+        tell(room, rnd);
+        return enter(room, "finale", now);
+      }
       // в первом круге только знакомимся
       if (room.round === 1) return startRound(room, now);
       return enter(room, "vote", now);
@@ -493,14 +508,17 @@ function tell(room: Room, rnd: Rng) {
 // ---------- один шаг ----------
 
 /** Меняет комнату на месте. Возвращает true, если что-то изменилось и её нужно сохранить. */
-export function advance(room: Room, inboxes: Map<number, Inbox>, now: number, action: HostAction | null, rnd: Rng): boolean {
+export function advance(room: Room, inboxes: Map<number, Inbox>, now: number, action: HostAction | null, rnd: Rng, claim: Claim | null = null): boolean {
   const before = JSON.stringify(room);
+
+  const wanted = claim && now - claim.at < 45_000 && !room.settled?.includes(claim.c) ? byId(room, claim.id) : undefined;
+  room.claim = room.phase !== "lobby" && wanted && wanted.tok !== claim!.tok ? claim : null;
 
   if (action) host(room, action, now, rnd);
 
   if (room.phase === "lobby") {
     for (const [id, box] of inboxes) {
-      if (room.banned.includes(box.tok)) continue;
+      if (room.banned.includes(box.j ?? box.tok)) continue;
       const seat = byId(room, id);
       if (seat) {
         if (seat.tok !== box.tok) continue;
@@ -510,6 +528,7 @@ export function advance(room: Room, inboxes: Map<number, Inbox>, now: number, ac
         room.players.push({
           id,
           tok: box.tok,
+          j: box.j,
           name: uniqueName(room, box.name, id),
           cards: Object.fromEntries(CARD_TYPES.map((type) => [type, 0])) as P["cards"],
           open: [],
@@ -564,14 +583,22 @@ function host(room: Room, action: HostAction, now: number, rnd: Rng) {
     case "kick":
       if (room.phase === "lobby") {
         const out = byId(room, action.id);
-        if (out) room.banned.push(out.tok);
+        if (out) room.banned.push(out.j ?? out.tok);
         room.players = room.players.filter((p) => p !== out);
       }
       return;
     case "start":
-      if (room.phase !== "lobby" || room.players.length < MIN_PLAYERS) return;
+      if (room.phase !== "lobby" || !room.players.length) return;
       deal(room, rnd);
       return enter(room, "catastrophe", now);
+    case "claim": {
+      const claim = room.claim;
+      if (!claim || claim.c !== action.c) return;
+      if (action.ok) byId(room, claim.id)!.tok = claim.tok;
+      room.settled = [...(room.settled ?? []), claim.c].slice(-20);
+      room.claim = null;
+      return;
+    }
     case "pause":
       if (room.phase === "lobby" || room.phase === "finale") return;
       if (action.on === (room.paused !== null)) return;
@@ -660,7 +687,7 @@ export function publicView(room: Room, now: number): PublicView {
     until: room.paused !== null ? now + room.paused : room.until,
     total: room.total,
     paused: room.paused !== null,
-    places: playing ? room.places : Math.floor(room.players.length / 2),
+    places: playing ? room.places : placesFor(room.players.length),
     months: playing ? room.months : 0,
     catastrophe: playing ? { title: pool.catastrophes[room.cat].title, text: pool.catastrophes[room.cat].text } : null,
     bunker: playing ? BUNKERS[room.bunker].text : "",
@@ -672,6 +699,7 @@ export function publicView(room: Room, now: number): PublicView {
     ballots: ["tie", "exile"].includes(room.phase) ? room.ballots : null,
     out: room.phase === "exile" ? room.out : null,
     feed: room.feed,
+    claim: room.claim ? { id: room.claim.id, c: room.claim.c } : null,
     step: room.step,
     story: over ? room.story : null,
     players: room.players.map((p) => ({

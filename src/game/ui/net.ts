@@ -10,7 +10,7 @@ const MESSAGES: Record<string, string> = {
   started: "Игра уже идёт, дверь закрыта. Подожди следующую партию.",
   full: "Мест нет: в комнате уже 12 человек.",
   name: "Напиши имя, иначе как тебя выгонять?",
-  banned: "Из этой комнаты тебя убрали. Попроси ведущего создать новую.",
+  refused: "Планшет не пустил. Выбери своё имя ещё раз.",
   late: "Поздно: этот этап уже закончился.",
   moved: "Игра открыта в другой вкладке.",
   slow: "Слишком много желающих сразу. Попробуй ещё раз.",
@@ -179,7 +179,7 @@ function usePolling<V extends PublicView>(
 // ---------- планшет ----------
 
 export type HostSeat = { code: string; token: string };
-type HostMove = { do: "start" | "again" } | { do: "pause"; on: boolean } | { do: "next"; key: number } | { do: "kick"; id: number } | { do: "settings"; mode?: Mode; minutes?: number };
+type HostMove = { do: "start" | "again" } | { do: "pause"; on: boolean } | { do: "next"; key: number } | { do: "kick"; id: number } | { do: "claim"; c: string; ok: boolean } | { do: "settings"; mode?: Mode; minutes?: number };
 
 const HOST_KEY = "bunker-host";
 export const savedHost = (): HostSeat | null => {
@@ -257,6 +257,19 @@ export function phoneToken(code: string): string {
   const token = newToken();
   store.set(key, token);
   return token;
+}
+
+/** Последняя комната этого телефона: чтобы вернуться одной кнопкой, без кода и QR. */
+export function rememberRoom(code: string, name: string) {
+  store.set("bunker-last", JSON.stringify({ code, name, at: Date.now() }));
+}
+export function lastRoom(): { code: string; name: string } | null {
+  try {
+    const last = JSON.parse(store.get("bunker-last") ?? "null");
+    return last?.code && Date.now() - last.at < 6 * 3600_000 ? last : null;
+  } catch {
+    return null;
+  }
 }
 
 export function usePlayer(code: string, token: string, id: number | null) {

@@ -1,11 +1,11 @@
 "use client";
 
 import { Maximize, Pause, Play, X } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
+import { QRCodeCanvas } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CARD_NAMES, STAT_NAMES, STATS, type CardType, type PublicPlayer, type PublicView } from "../types";
 import { clock, many, MuteButton, Sign, useSecondsLeft, useWakeLock } from "./common";
-import { forgetHost, messageFor, openRoom, savedHost, useHost, useMounted, type HostSeat } from "./net";
+import { forgetHost, lastRoom, messageFor, openRoom, savedHost, useHost, useMounted, type HostSeat } from "./net";
 import { play, unlock } from "./sound";
 
 type FeedItem = PublicView["feed"][number];
@@ -64,11 +64,17 @@ function Start({ onOpen, lost }: { onOpen: (seat: HostSeat) => void; lost: boole
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(lost ? "Прошлая комната закрылась. Открой новую." : "");
   const [code, setCode] = useState("");
+  const [last] = useState(lastRoom);
   return (
     <main className="host start">
       <Sign className="sign" />
       <h1>Бункер</h1>
       <p className="lead">Снаружи конец света. Внутри мест вдвое меньше, чем вас. Уговорите остальных, что вы нужнее.</p>
+      {last && (
+        <a className="big-button back-button" href={`/game/${last.code}`}>
+          Вернуться в игру: {last.name}
+        </a>
+      )}
       <div className="start-ways">
         <button
           type="button"
@@ -102,7 +108,7 @@ function Start({ onOpen, lost }: { onOpen: (seat: HostSeat) => void; lost: boole
         </form>
       </div>
       <p className="problem" role="alert">{problem}</p>
-      <p className="hint">Комнату открывают на планшете: он рассказывает историю и сам не играет. Игроки, от 4 до 12, заходят с телефонов.</p>
+      <p className="hint">Комнату открывают на планшете: он рассказывает историю и сам не играет. Игроки, до 12 человек, заходят с телефонов.</p>
     </main>
   );
 }
@@ -120,7 +126,8 @@ function Lobby({ view, move, leave }: { view: PublicView; move: Move; leave: () 
     <main className="host lobby" onPointerDown={unlock}>
       <section className="lobby-door">
         <div className="qr">
-          <QRCodeSVG value={url} size={512} marginSize={2} bgColor="#ffffff" fgColor="#14211d" />
+          {/* холст, а не SVG: принудительная тёмная тема браузера его не перекрашивает */}
+          <QRCodeCanvas value={url} size={768} marginSize={4} level="M" bgColor="#ffffff" fgColor="#000000" />
         </div>
         <p>Наведи камеру телефона или открой {window.location.host}/game и введи код</p>
         <strong className="code">{view.code}</strong>
@@ -166,13 +173,13 @@ function Lobby({ view, move, leave }: { view: PublicView; move: Move; leave: () 
           <button
             type="button"
             className="big-button"
-            disabled={count < 4}
+            disabled={!count}
             onClick={() => {
               unlock();
               move({ do: "start" });
             }}
           >
-            {count < 4 ? `Нужно ещё ${4 - count}` : `Начать: мест будет ${view.places}`}
+            {count ? `Начать: мест будет ${view.places}` : "Ждём хоть кого-нибудь"}
           </button>
         </footer>
       </section>
@@ -357,7 +364,15 @@ function Table({ view, offset, move, leave }: { view: PublicView; offset: number
       )}
 
       {overlay && <Announcement item={overlay} name={name} />}
-      {view.paused && (
+      {view.claim && (
+        <div className="veil" role="alertdialog" aria-label="Возвращение игрока">
+          <h2>{name(view.claim.id)} просится обратно</h2>
+          <p>Кто-то открыл игру на другом телефоне и хочет вернуть этого персонажа. Старый телефон отключится. Это точно свои?</p>
+          <button type="button" className="big-button" onClick={() => { play("door"); move({ do: "claim", c: view.claim!.c, ok: true }); }}>Пустить</button>
+          <button type="button" className="quiet-button" onClick={() => move({ do: "claim", c: view.claim!.c, ok: false })}>Не пускать</button>
+        </div>
+      )}
+      {view.paused && !view.claim && (
         <div className="veil">
           <h2>Пауза</h2>
           <p>Катастрофа подождёт.</p>

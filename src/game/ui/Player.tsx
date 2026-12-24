@@ -3,9 +3,9 @@
 import { Lock, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { CARD_NAMES, type CardType, type PlayerView } from "../types";
+import { CARD_NAMES, type CardType, type PlayerView, type PublicView } from "../types";
 import { clock, MuteButton, Sign, useSecondsLeft, useWakeLock } from "./common";
-import { call, messageFor, phoneToken, store, useMounted, usePlayer } from "./net";
+import { call, messageFor, newToken, phoneToken, rememberRoom, store, useMounted, usePlayer } from "./net";
 import { play, unlock } from "./sound";
 
 type Act = ReturnType<typeof usePlayer>["act"];
@@ -21,6 +21,7 @@ function Phone({ code }: { code: string }) {
   const [id, setId] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
   const [problem, setProblem] = useState("");
+  const [started, setStarted] = useState(false);
   const { view, error, asleep, offset, poke, act } = usePlayer(code, token, id);
   useWakeLock();
 
@@ -32,6 +33,7 @@ function Phone({ code }: { code: string }) {
       if (gone) return;
       if ("data" in result) setId(result.data.id);
       else if (result.error === "net") return void setTimeout(back, 1500);
+      else if (result.error === "started") setStarted(true);
       else if (result.error !== "name") setProblem(messageFor(result.error));
       setChecked(true);
     };
@@ -53,17 +55,14 @@ function Phone({ code }: { code: string }) {
     );
   }
   if (!checked) return <main className="phone door"><Sign className="sign pulse" /></main>;
+  if (id === null && started) return <Comeback code={code} token={token} onBack={() => window.location.reload()} onLobby={() => setStarted(false)} />;
   if (id === null) return <Join code={code} token={token} onJoin={setId} />;
   if (!view) return <main className="phone door"><Sign className="sign pulse" /></main>;
 
   return (
     <>
       {view.phase === "lobby" ? <Waiting view={view} id={id} act={act} onLeave={() => setId(null)} /> : view.me ? <Game view={view} act={act} offset={offset} poke={poke} /> : (
-        <main className="phone door">
-          <Sign className="sign" />
-          <h1>Игра уже идёт</h1>
-          <p>Эта партия началась без тебя. Подожди следующую: место появится, когда планшет вернётся к списку.</p>
-        </main>
+        <Comeback code={code} token={token} onBack={() => window.location.reload()} onLobby={poke} />
       )}
       {asleep && (
         <div className="veil">
@@ -92,8 +91,9 @@ function Join({ code, token, onJoin }: { code: string; token: string; onJoin: (i
           setBusy(true);
           const result = await call<{ id: number }>("join", { code, token, name });
           setBusy(false);
-          if ("error" in result) return setProblem(messageFor(result.error));
+          if ("error" in result) return result.error === "started" ? window.location.reload() : setProblem(messageFor(result.error));
           store.set("bunker-name", name.trim());
+          rememberRoom(code, name.trim());
           play("join");
           onJoin(result.data.id);
         }}
@@ -108,10 +108,86 @@ function Join({ code, token, onJoin }: { code: string; token: string; onJoin: (i
   );
 }
 
+/** Игра уже идёт, а телефон незнакомый: другой браузер, другой телефон или очищенная память. */
+function Comeback({ code, token, onBack, onLobby }: { code: string; token: string; onBack: () => void; onLobby: () => void }) {
+  const [people, setPeople] = useState<{ id: number; name: string }[]>([]);
+  const [asked, setAsked] = useState<{ id: number; name: string; claim: string } | null>(null);
+  const [problem, setProblem] = useState("");
+  const done = useRef({ onBack, onLobby });
+  useEffect(() => {
+    done.current = { onBack, onLobby };
+  });
+
+  useEffect(() => {
+    let gone = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const look = async () => {
+      if (asked) {
+        const result = await call<{ id?: number }>("claim", { code, token, id: asked.id, claim: asked.claim });
+        if (gone) return;
+        if ("data" in result && result.data.id !== undefined) {
+          rememberRoom(code, asked.name);
+          store.set("bunker-name", asked.name);
+          return done.current.onBack();
+        }
+        if ("error" in result && result.error === "refused") {
+          setProblem(messageFor("refused"));
+          return setAsked(null);
+        }
+        if ("error" in result && result.error === "lobby") return done.current.onLobby();
+      } else {
+        const result = await call<PublicView>("state", { code, since: 0 });
+        if (gone) return;
+        if ("data" in result) {
+          if (result.data.phase === "lobby") return done.current.onLobby();
+          setPeople(result.data.players.map(({ id, name }) => ({ id, name })));
+        }
+      }
+      timer = setTimeout(look, asked ? 1800 : 5000);
+    };
+    void look();
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [code, token, asked]);
+
+  if (asked) {
+    return (
+      <main className="phone door">
+        <Sign className="sign pulse" />
+        <h1>Просимся обратно</h1>
+        <p>Нажмите на планшете «Пустить», и {asked.name} вернётся со всеми картами.</p>
+        <button type="button" className="quiet-button" onClick={() => setAsked(null)}>Это не моё имя</button>
+      </main>
+    );
+  }
+  return (
+    <main className="phone door">
+      <Sign className="sign" />
+      <h1>Игра уже идёт. Кто ты?</h1>
+      <p>Нажми на своё имя, и персонаж вернётся вместе с картами.</p>
+      {problem && <p className="problem" role="alert">{problem}</p>}
+      <div className="targets comeback">
+        {people.map((p) => (
+          <button type="button" key={p.id} onClick={() => { unlock(); play("tap"); setProblem(""); setAsked({ ...p, claim: newToken() }); }}>{p.name}</button>
+        ))}
+      </div>
+      <p className="hint">Тебя нет в списке? Тогда подожди следующую партию на этой странице.</p>
+    </main>
+  );
+}
+
 function Waiting({ view, id, act, onLeave }: { view: PlayerView; id: number; act: Act; onLeave: () => void }) {
   const [since] = useState(() => Date.now());
   const [late, setLate] = useState(false);
   const inside = !!view.me;
+  // убрали со списка: сразу обратно к форме, имя уже вписано
+  const was = useRef(false);
+  useEffect(() => {
+    if (inside) was.current = true;
+    else if (was.current) onLeave();
+  }, [inside, onLeave]);
   useEffect(() => {
     if (inside) return;
     const timer = setTimeout(() => setLate(true), 9000);
@@ -122,7 +198,7 @@ function Waiting({ view, id, act, onLeave }: { view: PlayerView; id: number; act
       <main className="phone door">
         <Sign className="sign pulse" />
         <h1>{late ? "Планшет не отвечает" : "Стучим…"}</h1>
-        <p>{late ? "Проверь, что на планшете открыт список игроков. Если тебя убрали из комнаты, попроси создать новую." : "Сейчас имя появится на планшете."}</p>
+        <p>{late ? "Проверь, что на планшете открыт список игроков." : "Сейчас имя появится на планшете."}</p>
         {late && <button type="button" className="quiet-button" onClick={onLeave}>Войти заново</button>}
       </main>
     );

@@ -1,7 +1,7 @@
-import { randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { advance, cleanName, createRoom, hash, MAX_PLAYERS, playerView, publicView, waitingFor, type HostAction, type Inbox, type Room } from "@/game/engine";
-import { loadBox, loadBoxes, loadRoom, saveBox, saveRoom } from "@/game/store";
+import { loadBox, loadBoxes, loadClaim, loadRoom, saveBox, saveClaim, saveRoom } from "@/game/store";
 import { CARD_TYPES, type CardType } from "@/game/types";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +45,7 @@ function hostAction(value: unknown): HostAction | null {
   if (a.do === "start" || a.do === "again") return { do: a.do };
   if (a.do === "pause") return { do: "pause", on: a.on === true };
   if (a.do === "next") return { do: "next", key: whole(a.key) };
+  if (a.do === "claim") return { do: "claim", c: text(a.c), ok: a.ok === true };
   if (a.do === "kick") return { do: "kick", id: whole(a.id) };
   if (a.do === "settings")
     return {
@@ -68,9 +69,9 @@ async function tick(body: Body, room: Room) {
     room.v++;
     changed = true;
   }
-  const boxes = await loadBoxes(room.code, waitingFor(room));
+  const [boxes, claim] = await Promise.all([loadBoxes(room.code, waitingFor(room)), room.phase === "lobby" ? null : loadClaim(room.code)]);
   const now = Date.now();
-  changed = advance(room, boxes, now, hostAction(body.action), rnd) || changed;
+  changed = advance(room, boxes, now, hostAction(body.action), rnd, claim) || changed;
   if (changed) await saveRoom(room);
   return room.v === body.since ? reply({ same: true, now }) : reply(publicView(room, now));
 }
@@ -83,29 +84,47 @@ async function join(body: Body, room: Room) {
   const seat = room.players.find((p) => p.tok === tok);
   if (seat && !name) return reply({ id: seat.id });
   if (room.phase !== "lobby") return seat ? reply({ id: seat.id }) : fail("started", 409);
-  if (room.banned.includes(tok)) return fail("banned", 403);
   if (!name) return fail("name");
   if (seat) {
-    await saveBox(room.code, seat.id, { tok, name });
+    await saveBox(room.code, seat.id, { tok, j: seat.j, name });
     return reply({ id: seat.id });
   }
+  const j = randomBytes(6).toString("base64url");
   for (let attempt = 0; attempt < 4; attempt++) {
     const all = Array.from({ length: MAX_PLAYERS }, (_, i) => i);
     const boxes = await loadBoxes(room.code, all);
-    const mine = all.find((id) => boxes.get(id)?.tok === tok && !boxes.get(id)?.leave);
+    const mine = all.find((id) => boxes.get(id)?.j === j);
     const taken = (id: number) => {
       const box = boxes.get(id);
-      return room.players.some((p) => p.id === id) || (!!box && !box.leave && !room.banned.includes(box.tok));
+      return room.players.some((p) => p.id === id) || (!!box && box.tok !== tok && !box.leave && !room.banned.includes(box.j ?? box.tok));
     };
     const free = all.filter((id) => !taken(id));
     const id = mine ?? free[Math.floor(rnd() * free.length)];
     if (id === undefined) return fail("full", 409);
-    await saveBox(room.code, id, { tok, name });
+    await saveBox(room.code, id, { tok, j, name });
     // Двое могли выбрать одно место одновременно: проверяем, что осталась наша запись.
     await new Promise((done) => setTimeout(done, 150 + rnd() * 250));
-    if ((await loadBox(room.code, id))?.tok === tok) return reply({ id });
+    if ((await loadBox(room.code, id))?.j === j) return reply({ id });
   }
   return fail("slow", 503);
+}
+
+/** Другой телефон просит вернуть персонажа. Решает планшет, иначе чужие карты мог бы увидеть любой. */
+async function claimSeat(body: Body, room: Room) {
+  const raw = text(body.token);
+  const c = text(body.claim);
+  if (raw.length < 16 || !c) return fail("bad");
+  const tok = hash(raw);
+  const seat = room.players.find((p) => p.tok === tok);
+  if (seat) return reply({ id: seat.id });
+  const id = whole(body.id);
+  if (room.phase === "lobby" || !room.players.some((p) => p.id === id)) return fail("lobby", 409);
+  if (room.settled?.includes(c)) return fail("refused", 403);
+  const now = Date.now();
+  const current = await loadClaim(room.code);
+  const busy = current && current.c !== c && now - current.at < 20_000 && !room.settled?.includes(current.c);
+  if (!busy && (current?.c !== c || now - current.at > 12_000)) await saveClaim(room.code, { id, tok, c, at: now });
+  return reply({ wait: true });
 }
 
 async function act(body: Body, room: Room) {
@@ -115,7 +134,7 @@ async function act(body: Body, room: Room) {
   if (!seat) return fail("seat", 403);
   if (body.kind === "leave") {
     if (room.phase !== "lobby") return fail("late", 409);
-    await saveBox(room.code, id, { tok, name: seat.name, leave: true });
+    await saveBox(room.code, id, { tok, j: seat.j, name: seat.name, leave: true });
     return reply({ ok: true });
   }
   // Ход относится к конкретной фазе. Опоздал — не считается.
@@ -153,6 +172,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!room) return fail("room", 404);
     if (action === "tick") return await tick(body, room);
     if (action === "join") return await join(body, room);
+    if (action === "claim") return await claimSeat(body, room);
     if (action === "act") return await act(body, room);
     if (action === "state") {
       const now = Date.now();
