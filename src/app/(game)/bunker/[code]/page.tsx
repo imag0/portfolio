@@ -1,4 +1,4 @@
-import { Player } from "@/game/ui/Player";
+import { Player } from "@/bunker/ui/Player";
 
 export default async function JoinPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;

@@ -22,7 +22,7 @@ export async function call<T>(action: string, body: object): Promise<{ data: T }
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 9000);
   try {
-    const response = await fetch(`/api/game/${action}`, {
+    const response = await fetch(`/api/bunker/${action}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

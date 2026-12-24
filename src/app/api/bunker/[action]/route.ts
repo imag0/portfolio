@@ -1,8 +1,8 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { advance, cleanName, createRoom, hash, MAX_PLAYERS, playerView, publicView, waitingFor, type HostAction, type Inbox, type Room } from "@/game/engine";
-import { loadBox, loadBoxes, loadClaim, loadRoom, saveBox, saveClaim, saveRoom } from "@/game/store";
-import { STATS, type Stat } from "@/game/types";
+import { advance, cleanName, createRoom, hash, MAX_PLAYERS, playerView, publicView, waitingFor, type HostAction, type Inbox, type Room } from "@/bunker/engine";
+import { loadBox, loadBoxes, loadClaim, loadRoom, saveBox, saveClaim, saveRoom } from "@/bunker/store";
+import { STATS, type Stat } from "@/bunker/types";
 
 export const dynamic = "force-dynamic";
 

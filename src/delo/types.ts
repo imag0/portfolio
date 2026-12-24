@@ -1,0 +1,142 @@
+import type { CardKind, PieceId } from "./content";
+
+export type Mode = "fast" | "long";
+export type Source = "clean" | "dirty" | "mix";
+export type DuelGame = "dice" | "ochko" | "rps" | "ttt" | "coin" | "arm";
+export type CasinoGame = "roulette" | "dice" | "ochko";
+export type PlayingCard = { rank: string; suit: string; value: number };
+
+export type Player = {
+  id: number;
+  name: string;
+  tok: string;
+  j?: string;
+  piece: PieceId;
+  bot: boolean;
+  clean: number;
+  dirty: number;
+  debt: number;
+  at: number;
+  laps: number;
+  broke: boolean;
+  cards: CardKind[];
+  /** сколько нашли при последней облаве: единственный раз, когда грязные видны всем */
+  raided: number | null;
+  stats: { borrowed: number; rat: number; duels: number; broke: number; washed: number };
+};
+
+export type Asset = { owner: number | null; level: number };
+export type Side = { cells: number[]; money: number };
+
+export type Reason = { kind: "rent"; cell: number; amount: number } | { kind: "clash"; stake: number } | { kind: "steal"; cell: number };
+
+export type Hands = Record<number, { cards: PlayingCard[]; done: boolean }>;
+
+/** n — номер вопроса: по нему отличают свежий ответ от старого. */
+export type Frame = { n?: number } & (
+  | { t: "turn"; pid: number; stage: "start" | "end"; collected?: boolean }
+  | { t: "move"; pid: number; left: number; way?: number }
+  | { t: "affairs"; pid: number }
+  | { t: "dealmake"; pid: number }
+  | { t: "dealwait"; from: number; to: number; give: Side; take: Side }
+  | { t: "build"; pid: number }
+  | { t: "steal"; pid: number }
+  | { t: "sic"; pid: number }
+  | { t: "buy"; pid: number; cell: number }
+  | { t: "auction"; cell: number; bid: number; by: number | null; out: number[]; until: number }
+  | { t: "rent"; pid: number; cell: number; amount: number }
+  | { t: "pay"; pid: number; to: number | "each" | null; amount: number; why: string; selling?: boolean; /** платёж гасит долг ростовщику */ debt?: boolean }
+  | { t: "note"; pid: number; title: string; text: string }
+  | {
+      t: "duel";
+      a: number;
+      b: number;
+      reason: Reason;
+      stage: "pick" | "bet" | "play";
+      options: DuelGame[];
+      game: DuelGame | null;
+      bets: Record<number, number>;
+      until: number;
+      tries: number;
+      rolls: Record<number, [number, number]>;
+      picks: Record<number, string>;
+      hands: Hands;
+      deck: PlayingCard[];
+      board: string;
+      mover: number;
+    }
+  | { t: "brawl"; game: "dice" | "ochko" | "coin"; pot: number; alive: number[]; rolls: Record<number, [number, number]>; picks: Record<number, string>; hands: Hands; deck: PlayingCard[]; tries: number }
+  | { t: "casino"; pid: number; stage: "door" | "game" | "stake" | "bet" | "cards" | "again"; game: CasinoGame | null; stake: number; plays: number; hands: Hands; deck: PlayingCard[] }
+  | { t: "races"; bets: Record<number, number>; until: number }
+  | { t: "shark"; pid: number }
+  | { t: "repay"; pid: number }
+  | { t: "job"; pid: number; job: number }
+  | { t: "ride"; pid: number; to: number }
+  | { t: "fbi"; pid: number; bribe: number }
+  | { t: "odd"; pid: number; boss: number | null; job: number }
+);
+
+/** Запись для планшета: что показать и сколько это длится. */
+export type Log = { n: number; kind: string; at: number; ms: number; pid: number | null; text: string; data: Record<string, unknown> };
+
+export type Award = { title: string; pid: number | null; text: string };
+export type Result = { ranking: { pid: number; worth: number; clean: number; property: number; debt: number; dirty: number }[]; awards: Award[] };
+
+export type Game = {
+  v: number;
+  code: string;
+  host: string;
+  session: string;
+  /** ключ запечатанной копии: уходит только на телефоны */
+  key: string;
+  phase: "lobby" | "play" | "final";
+  mode: Mode;
+  players: Player[];
+  assets: Record<number, Asset>;
+  round: number;
+  turnNo: number;
+  /** время игры без пауз, мс */
+  elapsed: number;
+  lastTick: number;
+  lastRound: boolean;
+  /** до этого момента планшет показывает анимации */
+  busy: number;
+  stack: Frame[];
+  /** растёт с каждым сделанным ходом: ответ на старый вопрос не засчитывается */
+  step: number;
+  log: Log[];
+  logN: number;
+  deck: { events: number[]; alleys: number[]; jobs: number[] };
+  betrayals: { pid: number; victim: number; score: number; text: string }[];
+  result: Result | null;
+  banned: string[];
+  claim?: Claim | null;
+  settled?: string[];
+  /** снимки начала последних ходов для отмены ошибки */
+  saved: string[];
+  touched: number;
+};
+
+export type Claim = { id: number; tok: string; c: string; at: number };
+export type Rng = () => number;
+export type Action = { a: string; v?: unknown };
+
+export type Option = { id: string; label: string; sub?: string; tone?: "main" | "quiet" | "danger" | "dirty" };
+export type CellChoice = { id: number; name: string; sub: string; district: number };
+
+type Base = { key: string; title: string; text?: string; until?: number; wait: string };
+/** Один вопрос телефону. Всё, что в нём есть, видит только тот, кому он задан. */
+export type Prompt = Base &
+  (
+    | { kind: "roll"; affairs: boolean }
+    | { kind: "throw" }
+    | { kind: "fork"; ways: { id: string; label: string; sub: string }[] }
+    | { kind: "choice"; options: Option[] }
+    | { kind: "cells"; cells: CellChoice[]; back: boolean }
+    | { kind: "pay"; amount: number; to: string; clean: boolean; dirty: boolean; mix: boolean }
+    | { kind: "deal"; partners: { id: number; name: string; clean: number; cells: CellChoice[] }[]; mine: CellChoice[]; clean: number }
+    | { kind: "offer"; from: string; give: string[]; take: string[]; ok: boolean }
+    | { kind: "cards"; hand: PlayingCard[]; total: number; dealer?: PlayingCard[] }
+    | { kind: "rps" }
+    | { kind: "ttt"; board: string; mark: string }
+  );

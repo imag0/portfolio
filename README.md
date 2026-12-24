@@ -8,7 +8,8 @@ The Echlon website, built with Next.js and deployed on Vercel.
 | `/pl`, `/de`, `/nl` and `/<lang>/nereus` | The same pages in Polish, German and Dutch |
 | `/navsight`, `/morse`, `/assistant`, `/where`, `/success`, `/landing_qr` | Existing tools, unchanged |
 | `/api/pilot` | Receives the pilot request form |
-| `/game`, `/game/<code>` | «Бункер», a party game in Russian: the tablet opens `/game`, phones join by QR |
+| `/game`, `/game/<code>` | «Семейное дело», a family board game in Russian: the tablet opens `/game`, phones join by QR |
+| `/bunker`, `/bunker/<code>` | «Бункер», a party game in Russian with the same setup |
 
 ## Run it
 
@@ -67,9 +68,9 @@ A co-operative survival game with a thief in it, for 1 to 12 players. Each day t
 
 It needs no database, keys or environment variables. Rooms live for six hours in the [Runtime Cache](https://vercel.com/docs/runtime-cache) that comes with every Vercel plan; `npm run dev` and `npm start` use process memory instead.
 
-- `src/game/engine.ts` holds the rules as one pure function, `advance()`. Only the tablet's requests change a room. A phone writes only to its own inbox entry, which the tablet's next request reads. Every cache entry therefore has a single writer, and no locking is needed. The difficulty is in `decay`, `GAIN`, `RED` and `startDay()`.
+- `src/bunker/engine.ts` holds the rules as one pure function, `advance()`. Only the tablet's requests change a room. A phone writes only to its own inbox entry, which the tablet's next request reads. Every cache entry therefore has a single writer, and no locking is needed. The difficulty is in `decay`, `GAIN`, `RED` and `startDay()`.
 - `publicView()` and `playerView()` decide what leaves the server. Closed cards and night choices go only to the phone they belong to. The phone proves who it is with a secret kept in its `localStorage`, which is also how it gets its character back after a reload. Another phone can take the character over only after someone taps «Пустить» on the tablet.
-- `src/game/ui/MiniGame.tsx` holds the ten mini-games, two per post. The phone reports its own stars, so a determined player could cheat.
-- `src/game/content/*.ts` holds the texts, one per line: `text|tags`. Letters are the gauges (`f` food, `h` health, `t` tech, `o` order, `m` morale), words are flags. `family-*` and `adult-*` are separate pools, `days.ts` has the night choices. To add a card, add a line.
-- `src/game/ending.ts` turns pairs of flags into the morning stories and final fates. `src/game/rules.ts` describes the abilities.
+- `src/bunker/ui/MiniGame.tsx` holds the ten mini-games, two per post. The phone reports its own stars, so a determined player could cheat.
+- `src/bunker/content/*.ts` holds the texts, one per line: `text|tags`. Letters are the gauges (`f` food, `h` health, `t` tech, `o` order, `m` morale), words are flags. `family-*` and `adult-*` are separate pools, `days.ts` has the night choices. To add a card, add a line.
+- `src/bunker/ending.ts` turns pairs of flags into the morning stories and final fates. `src/bunker/rules.ts` describes the abilities.
 - Devices ask the server about once a second and stop after 15 idle minutes. The Hobby plan includes 1M cache reads and 200K writes a month, shared by all projects of the account.

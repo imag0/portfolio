@@ -72,7 +72,7 @@ function Start({ onOpen, lost }: { onOpen: (seat: HostSeat) => void; lost: boole
       <h1>Бункер</h1>
       <p className="lead">Снаружи конец света. Внутри вы, пять дней до капсулы и кто-то, кто по ночам ест вашу сгущёнку.</p>
       {last && (
-        <a className="big-button back-button" href={`/game/${last.code}`}>
+        <a className="big-button back-button" href={`/bunker/${last.code}`}>
           Вернуться в игру: {last.name}
         </a>
       )}
@@ -97,7 +97,7 @@ function Start({ onOpen, lost }: { onOpen: (seat: HostSeat) => void; lost: boole
           className="code-form"
           onSubmit={(event) => {
             event.preventDefault();
-            if (code.length === 5) window.location.assign(`/game/${code}`);
+            if (code.length === 5) window.location.assign(`/bunker/${code}`);
             else setProblem("В коде пять цифр.");
           }}
         >
@@ -115,7 +115,7 @@ function Start({ onOpen, lost }: { onOpen: (seat: HostSeat) => void; lost: boole
 }
 
 function Lobby({ view, move, leave }: { view: PublicView; move: Move; leave: () => void }) {
-  const url = `${window.location.origin}/game/${view.code}`;
+  const url = `${window.location.origin}/bunker/${view.code}`;
   const count = view.players.length;
   const before = useRef(count);
   useEffect(() => {
@@ -130,7 +130,7 @@ function Lobby({ view, move, leave }: { view: PublicView; move: Move; leave: () 
           {/* холст, а не SVG: принудительная тёмная тема браузера его не перекрашивает */}
           <QRCodeCanvas value={url} size={768} marginSize={4} level="M" bgColor="#ffffff" fgColor="#000000" />
         </div>
-        <p>Наведи камеру телефона или открой {window.location.host}/game и введи код</p>
+        <p>Наведи камеру телефона или открой {window.location.host}/bunker и введи код</p>
         <strong className="code">{view.code}</strong>
       </section>
       <section className="lobby-list">

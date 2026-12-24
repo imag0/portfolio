@@ -52,7 +52,7 @@ function Phone({ code }: { code: string }) {
         <h1>Дверь не открылась</h1>
         <p>{problem || messageFor("room")}</p>
         <button type="button" className="big-button" onClick={() => window.location.reload()}>Попробовать ещё раз</button>
-        <Link className="quiet-button" href="/game">Ввести другой код</Link>
+        <Link className="quiet-button" href="/bunker">Ввести другой код</Link>
       </main>
     );
   }

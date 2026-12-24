@@ -1,4 +1,4 @@
-import { Host } from "@/game/ui/Host";
+import { Host } from "@/bunker/ui/Host";
 
 export default function GamePage() {
   return <Host />;
