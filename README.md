@@ -8,6 +8,7 @@ The Echlon website, built with Next.js and deployed on Vercel.
 | `/pl`, `/de`, `/nl` and `/<lang>/nereus` | The same pages in Polish, German and Dutch |
 | `/navsight`, `/morse`, `/assistant`, `/where`, `/success`, `/landing_qr` | Existing tools, unchanged |
 | `/api/pilot` | Receives the pilot request form |
+| `/game`, `/game/<code>` | «Бункер», a party game in Russian: the tablet opens `/game`, phones join by QR |
 
 ## Run it
 
@@ -59,3 +60,13 @@ Requests go to the address in `CONTACT_EMAIL` (`src/site/i18n.ts`). Without the 
 ## Numbers on the Nereus page
 
 Every figure comes from the benchmark reports and is shown with the conditions it was measured under. When a figure changes, update all four language files and the table in the results section.
+
+## The game («Бункер»)
+
+It needs no database, keys or environment variables. Rooms live for six hours in the [Runtime Cache](https://vercel.com/docs/runtime-cache) that comes with every Vercel plan; `npm run dev` and `npm start` use process memory instead.
+
+- `src/game/engine.ts` holds the rules as one pure function, `advance()`. Only the tablet's requests change a room. A phone writes only to its own inbox entry, which the tablet's next request reads. Every cache entry therefore has a single writer, and no locking is needed.
+- `publicView()` and `playerView()` decide what leaves the server. A closed card goes only to the phone that holds it. The phone proves who it is with a secret kept in its `localStorage`, which is also how it gets its character back after a reload.
+- `src/game/content/*.ts` holds the cards, one per line: `text|tags`. Letters are the five numbers behind the ending (`f` food, `h` health, `t` tech, `o` order, `m` morale), words are flags. `family-*` and `adult-*` are separate pools. To add a card, add a line.
+- `src/game/ending.ts` turns the survivors' tags and flags into the story. `src/game/rules.ts` describes the abilities.
+- Devices ask the server every one to two seconds and stop after 15 idle minutes. The Hobby plan includes 1M cache reads and 200K writes a month, shared by all projects of the account.
