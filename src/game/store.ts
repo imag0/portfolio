@@ -11,7 +11,24 @@ const memory = ((globalThis as { __bunker?: Map<string, Room> }).__bunker ??= ne
 const roomKey = (code: string) => `bunker:${code}`;
 const boxKey = (code: string, id: number) => `bunker:${code}:${id}`;
 
-export async function loadRoom(code: string): Promise<Room | null> {
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * Кэш может разок не ответить или отдать прошлую версию, поэтому промах и устаревшую запись перечитываем.
+ * atLeast — версия, которую спрашивающий уже видел.
+ */
+export async function loadRoom(code: string, atLeast = 0): Promise<Room | null> {
+  let best: Room | null = null;
+  for (const wait of [0, 120, 300]) {
+    if (wait) await pause(wait);
+    const room = await readRoom(code);
+    if (room && (!best || room.v > best.v)) best = room;
+    if (best && best.v >= atLeast) return best;
+  }
+  return best;
+}
+
+async function readRoom(code: string): Promise<Room | null> {
   const stored = ((await getCache().get(roomKey(code))) as Room | null | undefined) ?? null;
   // Копия в памяти выручает, если кэш вытеснил запись или отдал её чуть устаревшей.
   const local = memory.get(code);

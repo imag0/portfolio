@@ -96,6 +96,7 @@ function usePolling<V extends PublicView>(
     let timer: ReturnType<typeof setTimeout> | undefined;
     let changedAt = Date.now();
     let bestTrip = Infinity;
+    let lost = 0;
 
     const run = async () => {
       clearTimeout(timer);
@@ -111,10 +112,16 @@ function usePolling<V extends PublicView>(
       if (stopped) return;
       let wait = 1500;
       if ("error" in result) {
-        setError(result.error);
-        // комнаты нет или её забрала другая вкладка: спрашивать дальше бесполезно
-        if (["room", "moved", "host"].includes(result.error)) return;
+        // одиночный промах ещё не значит, что комнаты нет
+        if (result.error === "room" && ++lost < 4) wait = 1000;
+        else if (result.error === "stale") wait = 300;
+        else {
+          setError(result.error);
+          // комнаты нет или её забрала другая вкладка: спрашивать дальше бесполезно
+          if (["room", "moved", "host"].includes(result.error)) return;
+        }
       } else {
+        lost = 0;
         setError(null);
         const trip = Date.now() - sent;
         if (trip < bestTrip) {
@@ -189,11 +196,13 @@ export function useHost(seat: HostSeat | null) {
   const [session] = useState(() => Math.random().toString(36).slice(2) + Date.now().toString(36));
   const queue = useRef<HostMove[]>([]);
   const taken = useRef(false);
+  const stale = useRef(0);
   const polling = usePolling<PublicView>(
     !!seat,
     async (since) => {
       const action = queue.current[0];
-      const result = await call<PublicView>("tick", { ...seat, session, since, action, take: !taken.current });
+      const result = await call<PublicView>("tick", { ...seat, session, since, action, take: !taken.current, force: stale.current > 5 });
+      stale.current = "error" in result && result.error === "stale" ? stale.current + 1 : 0;
       if ("data" in result) {
         taken.current = true;
         if (action) queue.current.shift();

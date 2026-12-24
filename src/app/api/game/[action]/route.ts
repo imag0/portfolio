@@ -31,7 +31,7 @@ async function create(body: Body, request: NextRequest) {
   if (tooMany(request)) return fail("slow", 429);
   for (let i = 0; i < 6; i++) {
     const code = String(randomInt(10000, 100000));
-    if (await loadRoom(code)) continue;
+    if (await loadRoom(code)) continue; // код уже занят
     const room = createRoom(code, token, session, Date.now());
     await saveRoom(room);
     return reply(publicView(room, Date.now()));
@@ -58,6 +58,8 @@ function hostAction(value: unknown): HostAction | null {
 /** Единственное место, где комната меняется: пульс планшета. */
 async function tick(body: Body, room: Room) {
   if (hash(text(body.token)) !== room.host) return fail("host", 403);
+  // Кэш всё ещё отдаёт прошлое: шаг от старой версии стёр бы чужие ходы. Планшет повторит запрос.
+  if (room.v < whole(body.since) && body.force !== true) return fail("stale", 503);
   const session = text(body.session);
   let changed = false;
   if (session !== room.session) {
@@ -146,14 +148,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (action === "create") return await create(body, request);
     const code = text(body.code, 5);
     if (!/^\d{5}$/.test(code)) return fail("room", 404);
-    const room = await loadRoom(code);
+    const since = Math.max(0, whole(body.since));
+    const room = await loadRoom(code, since);
     if (!room) return fail("room", 404);
     if (action === "tick") return await tick(body, room);
     if (action === "join") return await join(body, room);
     if (action === "act") return await act(body, room);
     if (action === "state") {
       const now = Date.now();
-      if (room.v === body.since) return reply({ same: true, now });
+      if (room.v <= since) return reply({ same: true, now });
       return reply(playerView(room, whole(body.id), hash(text(body.token)), now));
     }
     return fail("bad", 404);
