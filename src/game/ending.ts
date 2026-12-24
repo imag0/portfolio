@@ -1,28 +1,24 @@
-import { CARD_TYPES, STATS, STAT_NAMES, type CardType, type Mode, type Stat, type Stats, type Story } from "./types";
-import { cardOf, type Card, type Catastrophe } from "./pools";
+import { CARD_TYPES, type CardType, type Mode, type Stat, type Stats } from "./types";
+import { cardOf } from "./pools";
 
 /**
- * Концовка. Метки карт выживших, бункера, припасов и событий складываются в пять чисел.
- * Правила ниже срабатывают на сочетания флагов («врач» + «заразный»), меняют числа и могут кого-то убить.
- * Чем закончится история, решают числа и правила; случай выбирает только формулировку и жертву.
+ * Истории из сочетаний персонажей. «Искра» случается утром: два человека с подходящими картами (врач и заразный,
+ * повар и обжора) меняют показатели бункера. После финала отсюда же берутся судьбы.
  */
 
 type Person = { id: number; name: string; cards: Record<CardType, number> };
-type Source = { why: string; d: Partial<Stats> };
 
 type Rule = {
-  /** 1 — первый день, 2 — первый месяц, 3 — финал */
+  /** 1 — первые дни, 2 — середина, 3 — под конец */
   s: 1 | 2 | 3;
   /** флаги, каждый у отдельного человека: {0}, {1}; {c0} — карта, из-за которой сработало */
   need: string[];
-  /** ни у кого из живых нет этих флагов */
+  /** ни у кого нет этих флагов */
   no?: string[];
-  /** число ниже нуля / не ниже двух */
+  /** показатель проседает / держится высоко */
   low?: Stat;
   high?: Stat;
   d?: Partial<Stats>;
-  /** кто из need погибает */
-  kill?: number;
   adult?: true;
   t: string;
 };
@@ -59,7 +55,6 @@ const RULES: Rule[] = [
 
   // Месяц первый
   { s: 2, need: ["sick", "doctor"], d: { h: 2 }, t: "{0} начинает кашлять на третий день, но {1} запирает заразу в кладовке вместе с носителем. Эпидемии нет." },
-  { s: 2, need: ["sick"], no: ["doctor"], d: { h: -3 }, kill: 0, t: "Врача не взяли. А зря: «{c0}». Сначала заболевает {0}, потом все остальные. {0} не выздоравливает." },
   { s: 2, need: ["pills"], no: ["doctor"], d: { h: -2 }, t: "Лекарства кончаются быстрее, чем обещала инструкция. {0} держится на упрямстве и горячем чае." },
   { s: 2, need: ["pills", "doctor"], d: { h: 1 }, t: "{1} растягивает таблетки, отмеряет дозы и ругается. {0} живёт и жалуется, то есть всё хорошо." },
   { s: 2, need: ["farm", "seeds"], d: { f: 4, m: 1 }, t: "{1} приносит семена, {0} знает, что с ними делать. На двадцатый день на столе огурец. Плачут все." },
@@ -86,7 +81,6 @@ const RULES: Rule[] = [
   { s: 2, need: ["junk"], d: { t: 1 }, t: "Над хламом смеялись («{c0}»), пока не порвался ремень насоса. {0} достаёт из кучи ровно то, что нужно." },
   { s: 2, need: ["cult", "boss"], d: { o: 2, m: -1 }, t: "{0} проповедует, {1} командует. К концу месяца у бункера есть гимн, флаг и обязательная зарядка." },
   { s: 2, need: ["clean", "sick"], d: { h: 2 }, t: "{0} протирает всё, чего касается {1}, а потом и того, кого касается. Зараза сдаётся." },
-  { s: 2, need: ["weak"], low: "h", d: { h: -1 }, kill: 0, t: "{0} слабеет с каждым днём («{c0}»), лечить нечем. На стене появляется первая зарубка другого цвета." },
   { s: 2, need: ["booze", "eng"], d: { t: 1, m: 2 }, t: "{0} и {1} превращают огнетушитель в аппарат. Свет иногда гаснет, зато настроение держится." },
   { s: 2, need: ["booze", "doctor"], d: { h: 2 }, t: "Спирт, который берёг для себя один человек по имени {0}, спасает всех: {1} обрабатывает им раны и немного нервы." },
   { s: 2, need: ["drugs"], adult: true, d: { m: 1, o: -2 }, t: "{0} заваривает чай по своему рецепту. Два дня бункер живёт дружно и немного фиолетово." },
@@ -99,7 +93,6 @@ const RULES: Rule[] = [
   { s: 3, need: ["doctor"], d: { h: 2 }, t: "За всё время {0} успевает вырвать два зуба, принять одни роды у кошки и запретить всем умирать." },
   { s: 3, need: ["thief"], low: "o", d: { f: -2 }, t: "В одну из ночей {0} уходит через вентиляцию вместе с последними консервами. Возвращается через час: там темно." },
   { s: 3, need: ["boss"], low: "m", d: { o: -2 }, t: "Народ свергает начальство. {0} в отставке пишет мемуары на обоях и требует пенсию." },
-  { s: 3, need: ["psycho"], low: "m", d: { m: -1 }, kill: 0, t: "{0} уходит вглубь тоннеля «поговорить с тем, кто звал». Звали долго, судя по эху." },
   { s: 3, need: ["cult"], d: { m: 1 }, t: "Вера крепнет: теперь все по четвергам благодарят лампочку. {0} носит её торжественно и в перчатках." },
   { s: 3, need: ["guilty"], high: "m", d: { m: 1 }, t: "Виновника катастрофы прощают официально, с тортом из сухарей. {0} плачет и обещает больше ничего не трогать." },
   { s: 3, need: ["farm"], high: "f", d: { f: 1 }, t: "Огород разросся так, что {0} водит туда экскурсии. Огурец назвали в честь бункера." },
@@ -110,53 +103,6 @@ const RULES: Rule[] = [
   { s: 3, need: ["booze"], high: "m", d: { m: 1 }, t: "К выходу готовились: {0} приберегает последнюю бутылку на этот день. Почти целую." },
   { s: 3, need: ["cannibal"], adult: true, low: "f", d: { f: 2, m: -2 }, t: "Перед самым выходом {0} выглядит лучше всех. Подозрительно лучше всех." },
 ];
-
-const OPENINGS = [
-  "Дверь закрывается с таким звуком, будто это навсегда. Кто-то шутит про ипотеку, никто не смеётся.",
-  "Засов встаёт на место. Первые десять минут все молчат, на одиннадцатой делят розетку.",
-  "Стук снаружи стихает к вечеру. Внутри начинается: чьи это носки?",
-  "Дверь захлопнулась. Выясняется, что ручка с этой стороны декоративная.",
-  "Лампа мигает, вентиляция гудит, все смотрят друг на друга и считают порции.",
-  "Дверь закрыта. Кто-то сразу спрашивает пароль от вай-фая. Его прощают, все на нервах.",
-];
-
-const DAY: Record<"good" | "mid" | "bad", string[]> = {
-  good: [
-    "К ночи есть график, ответственные и даже запасной график. Прошлая смена плакала бы от зависти.",
-    "Нары поделили без крови. Это уже больше, чем удавалось многим правительствам.",
-  ],
-  mid: [
-    "Спать ложатся кто где. Дежурного выбирают методом «кто последний моргнул».",
-    "Порядок держится на честном слове и одной верёвке между койками.",
-  ],
-  bad: [
-    "К ночи в бункере три лагеря, два заговора и одна подушка.",
-    "Дежурить никто не хочет. Дверь на ночь подпирают тем, кто громче всех спорил.",
-  ],
-};
-
-const MONTH: Record<"f" | "h" | "t", Record<"good" | "bad", string[]>> = {
-  f: {
-    good: ["Кормят так, что кто-то просит диету. Просящего показывают врачу или хотя бы повару.", "Припасов хватает. Впервые в жизни холодильник полнее, чем совесть."],
-    bad: ["Консервы делят по граммам и по обидам. Ремни дотягивают до дырок, которых раньше не было.", "На ужин подают пар от вчерашней гречки. Просят добавки."],
-  },
-  h: {
-    good: ["Все здоровы до неприличия. Градусник скучает и показывает комнатную.", "Никто не болеет. Самый тяжёлый случай за месяц: заноза в самолюбии."],
-    bad: ["Кашляют по очереди, потом хором. Бинты стирают чаще, чем носки.", "Лечатся тем, что есть, а есть зелёнка и слово «пройдёт»."],
-  },
-  t: {
-    good: ["Свет горит, вода течёт, вентиляция дует куда надо. Даже чайник свистит в ноту.", "Техника работает как часы. Часы тоже работают."],
-    bad: ["Свет теперь по праздникам, вода по капле, воздух по очереди.", "Генератор умирает красиво и с искрами. Дальше живут при свечке и на ощупь."],
-  },
-};
-
-const DEATHS: Record<Stat, string[]> = {
-  f: ["Еды на всех не хватает. {0} отдаёт свою порцию, потом ещё одну, а потом не встаёт к завтраку.", "Последнюю банку открывают слишком поздно. {0} её уже не дожидается.", "{0} пробует суп из обоев. Обои оказываются с ядом против мышей."],
-  h: ["Обычная простуда оказывается не обычной. {0} до весны не доживает.", "{0} долго говорит «само пройдёт». Не проходит.", "{0} решает лечиться по отрывному календарю. Календарь кончается, пациент тоже."],
-  t: ["Вентиляция встаёт ночью. {0} спит дальше всех от решётки и не просыпается.", "Свет гаснет на лестнице, и {0} находит шахту лифта первым шагом.", "{0} чинит генератор мокрыми руками. Генератор, кстати, заработал."],
-  o: ["Ссора из-за дежурства заходит слишком далеко. {0} остаётся по ту сторону драки навсегда.", "Дверь ночью забывают закрыть. Утром все на месте, кроме одного имени: {0}.", "{0} спорит, что пройдёт по карнизу над насосом. Насос с тех пор иногда бурчит."],
-  m: ["{0} собирает вещи, говорит «тут душно» и уходит искать бункер повеселее. Оттуда не пишут.", "Однажды утром койка пуста. {0} оставляет записку «Ушёл народ нормальный искать» и список обид.", "{0} перестаёт отзываться на имя, потом на ужин, а потом просто уходит в темноту искать тишину."],
-};
 
 const FATES: Record<string, string[]> = {
   doctor: ["Открывает первую поликлинику нового мира. Очередь занимают с вечера.", "Лечит всех подряд. Живых, что характерно."],
@@ -195,37 +141,28 @@ const FATES_PLAIN = [
   "Долго не может спать без гула вентиляции. Заводит холодильник, помогает.",
   "Рассказывает внукам эту историю. С каждым годом гусей в ней всё больше.",
 ];
-const FATES_DEAD = [
-  "До выхода не доживает. На нарах вырезано имя и слово «моё».",
-  "Остаётся в бункере навсегда. Тапки не трогают из уважения.",
-  "Памятник из консервных банок. Говорят, похоже.",
-  "Помнят все. Долг за две сгущёнки тоже помнят.",
-  "Теперь это имя носит вентилятор. Гудит похоже.",
-];
 
 const OUTSIDE = [
-  "Находит соседний бункер, а там бассейн. Открытку не присылает, но думает об этом.",
-  "Стучит в дверь ещё двое суток, потом втягивается и играет на ней.",
-  "Организует снаружи свою группу. У них весело. Слышно через вентиляцию.",
+  "Машет вслед капсуле, пока не вспоминает, что бункер теперь весь свой.",
+  "Занимает лучшие нары, все двенадцать. Спит по диагонали.",
+  "Доедает запасы и пишет отзыв: «Тихо, просторно, наконец-то».",
   "Выживает из чистой вредности.",
-  "Встречает конец света с бутербродом. Бутерброд падает маслом вниз.",
   "Договаривается с катастрофой на «ты».",
-  "Становится местной легендой. По ночам легенда просит соль.",
-  "Последний раз видели на горизонте: идёт, машет, что-то доказывает небу.",
+  "Становится местной легендой. По ночам легенда ищет соль.",
   "Поступает на службу к победившей стороне и быстро растёт до начальника смены.",
   "Живёт в торговом центре. Весь фуд-корт наедине с собой.",
-  "Пишет на двери бункера всё, что думает. Дверь краснеет.",
   "Обживает крышу: свежий воздух, вид, никаких собраний.",
-  "Отращивает бороду, заводит козу, философствует. Коза не согласна.",
-  "Погибает героически, но свидетелей нет, поэтому считается, что просто так.",
+  "Заводит козу и философствует. Коза не согласна.",
+  "Находит в бункере вторую капсулу. С бассейном. Открытку не присылает.",
+  "Каждый вечер проводит собрание с самим собой. Протоколы ведёт честно.",
 ];
 const OUTSIDE_BY: Record<string, string> = {
-  doctor: "Лечит тех, кто остался наверху. Вам, внизу, икается при каждом чихе.",
-  eng: "Чинит электростанцию в одиночку. Свет в вашем бункере, кстати, оттуда.",
-  farm: "Вокруг пустыня, а посреди неё идеальные грядки и табличка «Для нормальных людей».",
-  cook: "Готовит на углях так, что запах проникает в вентиляцию. Это и есть месть.",
-  thief: "Уносит дверную ручку. Снаружи. Вы узнаете об этом при выходе.",
-  boss: "Возглавляет мародёров. Дисциплина у них теперь лучше вашей.",
+  doctor: "Лечит тех, кто остался. Капсуле икается при каждом чихе.",
+  eng: "Чинит электростанцию в одиночку. Свет, который видно из космоса, это оттуда.",
+  farm: "Вокруг пустыня, а посреди неё идеальные грядки и табличка «Не для улетевших».",
+  cook: "Готовит на углях так, что запах догоняет капсулу. Это и есть месть.",
+  thief: "Машет рукой. В руке деталь от капсулы.",
+  boss: "Возглавляет мародёров. Дисциплина у них теперь лучше, чем была у вас.",
   psycho: "Гуляет по руинам и улыбается. Руины отводят взгляд.",
   guilty: "Ищет вторую кнопку, чтобы всё отменить. Находит третью.",
   animal: "Сбивается в стаю. В хорошем смысле. Стая слушается.",
@@ -237,9 +174,9 @@ const OUTSIDE_BY: Record<string, string> = {
   sick: "Чихает, и катастрофа обходит этот район стороной.",
   booze: "Переживает всё в винном отделе. Даже не заметив.",
   cannibal: "Больше не голодает. Подробностей не будет.",
-  cult: "Собирает последователей. Каждый вечер они поют у вашей двери.",
+  cult: "Собирает последователей. По вечерам они поют вслед капсуле.",
   comic: "Смешит зомби. Зомби платят вниманием и пальцами.",
-  hoarder: "Тайников наверху хватает лет на сорок.",
+  hoarder: "Тайников хватает лет на сорок.",
 };
 
 type Rng = () => number;
@@ -255,176 +192,50 @@ const plural = (n: number, one: string, few: string, many: string) => {
 export const monthsText = (n: number) =>
   n % 12 === 0 ? `${n / 12} ${plural(n / 12, "год", "года", "лет")}` : `${n} ${plural(n, "месяц", "месяца", "месяцев")}`;
 
-export function writeStory(input: {
-  mode: Mode;
-  survivors: Person[];
-  exiled: Person[];
-  catastrophe: Catastrophe;
-  months: number;
-  sources: Source[];
-  rnd: Rng;
-}): Story {
-  const { mode, survivors, exiled, catastrophe, months, sources, rnd } = input;
-  const hand = (p: Person): { type: CardType; card: Card }[] =>
-    CARD_TYPES.map((type) => ({ type, card: cardOf(mode, type, p.cards[type]) }));
-  const alive = new Map(survivors.map((p) => [p.id, p]));
-  const hands = new Map([...survivors, ...exiled].map((p) => [p.id, hand(p)]));
 
-  // Счёт. Вклад людей приводится к группе из трёх, чтобы большие и маленькие партии были сопоставимы.
-  // Стартовый запас прочности: колода «18+» мрачнее, без поправки в ней почти никто бы не выживал.
-  const score: Stats = mode === "adult" ? { f: 1, h: 6, t: 0, o: 5, m: 5 } : { f: 2, h: 2, t: 0, o: 2, m: 1 };
-  const reasons: Record<Stat, { why: string; n: number }[]> = { f: [], h: [], t: [], o: [], m: [] };
-  const add = (why: string, d: Partial<Stats>, weight = 1) => {
-    for (const stat of STATS) {
-      const n = (d[stat] ?? 0) * weight;
-      if (!n) continue;
-      score[stat] += n;
-      reasons[stat].push({ why, n });
-    }
-  };
-  const weight = Math.sqrt(3 / survivors.length);
-  for (const p of survivors) for (const { card } of hands.get(p.id)!) add(`${p.name}: ${card.text}`, card.d, weight);
-  for (const source of sources) add(source.why, source.d);
-  for (const stat of STATS) if (catastrophe.need[stat]) add(catastrophe.title, { [stat]: -catastrophe.need[stat]! });
-  add(`Сидеть ${monthsText(months)}`, { f: -Math.round(months / 14), m: -Math.round(months / 24) });
+const flagCard = (mode: Mode, p: Person, flag: string) =>
+  CARD_TYPES.map((type) => ({ type, card: cardOf(mode, type, p.cards[type]) })).find(({ card }) => card.flags.includes(flag));
 
-  const taken = new Set<string>();
-  const fresh = (list: string[]) => {
-    const free = list.filter((text) => !taken.has(text));
-    const text = any(free.length ? free : list, rnd);
-    taken.add(text);
-    return text;
-  };
+/** quoted — карты, которые история называет вслух: их нужно открыть */
+export type Spark = { rule: number; text: string; d: Partial<Stats>; quoted: { id: number; type: CardType }[] };
 
-  const findFlag = (p: Person, flag: string) => hands.get(p.id)!.find(({ card }) => card.flags.includes(flag))?.card.text;
-  const used = new Set<Rule>();
-  const spoken = new Map<number, number>();
-
-  function match(rule: Rule): { who: Person; card: string }[] | null {
-    if (rule.adult && mode !== "adult") return null;
-    if (rule.low && score[rule.low] >= 0) return null;
-    if (rule.high && score[rule.high] < 2) return null;
-    // последнего выжившего правила не добивают: его судьбу решают числа
-    if (rule.kill !== undefined && alive.size < 2) return null;
-    const people = [...alive.values()];
-    if (rule.no?.some((flag) => people.some((p) => findFlag(p, flag)))) return null;
-    const found: { who: Person; card: string }[] = [];
+/** Одна история на утро: предпочитаем сочетания из двух человек и то, чего ещё не было. */
+export function findSpark(mode: Mode, people: Person[], gauges: Stats, stage: 1 | 2 | 3, used: number[], rnd: Rng): Spark | null {
+  const ready = RULES.flatMap((rule, index) => {
+    if (used.includes(index) || rule.s !== stage || (rule.adult && mode !== "adult")) return [];
+    if ((rule.low && gauges[rule.low] >= 4) || (rule.high && gauges[rule.high] < 7)) return [];
+    if (rule.no?.some((flag) => people.some((p) => flagCard(mode, p, flag)))) return [];
+    const found: { name: string; card: string; type: CardType; id: number }[] = [];
     const place = (i: number): boolean => {
       if (i === rule.need.length) return true;
-      const order = people
-        .filter((p) => !found.some((f) => f.who.id === p.id) && findFlag(p, rule.need[i]))
-        .sort((a, b) => (spoken.get(a.id) ?? 0) - (spoken.get(b.id) ?? 0));
-      for (const p of order) {
-        found.push({ who: p, card: findFlag(p, rule.need[i])! });
+      for (const p of [...people].sort(() => rnd() - 0.5)) {
+        const card = flagCard(mode, p, rule.need[i]);
+        if (!card || found.some((f) => f.id === p.id)) continue;
+        found.push({ id: p.id, name: p.name, card: card.card.text, type: card.type });
         if (place(i + 1)) return true;
         found.pop();
       }
       return false;
     };
-    return place(0) ? found : null;
-  }
-
-  function play(stage: 1 | 2 | 3, limit: number, out: string[]) {
-    for (let i = 0; i < limit; i++) {
-      const ready = RULES.filter((rule) => rule.s === stage && !used.has(rule))
-        .map((rule) => ({ rule, found: match(rule) }))
-        .filter((x) => x.found !== null)
-        .map(({ rule, found }) => ({
-          rule,
-          found: found!,
-          // сначала редкие сочетания и люди, про которых ещё не рассказывали
-          rank: rule.need.length + (rule.no || rule.low || rule.high ? 0.7 : 0) + rnd() * 1.6 - found!.reduce((n, f) => n + (spoken.get(f.who.id) ?? 0), 0) * 0.6,
-        }))
-        .sort((a, b) => b.rank - a.rank);
-      const best = ready[0];
-      if (!best) return;
-      used.add(best.rule);
-      best.found.forEach(({ who }) => spoken.set(who.id, (spoken.get(who.id) ?? 0) + 1));
-      const text = best.rule.t.replace(/\{(c?)(\d)\}/g, (_, c, n) => (c ? best.found[+n].card.replace(/«/g, "„").replace(/»/g, "“") : best.found[+n].who.name));
-      out.push(text);
-      if (best.rule.d) add(`${best.found.map((f) => f.who.name).join(" и ")}: жизнь в бункере`, best.rule.d);
-      if (best.rule.kill !== undefined) alive.delete(best.found[best.rule.kill].who.id);
-    }
-  }
-
-  function lose(stat: Stat, out: string[]) {
-    const people = [...alive.values()];
-    if (!people.length) return;
-    const frail = stat === "h" ? people.filter((p) => findFlag(p, "sick") || findFlag(p, "weak") || findFlag(p, "pills")) : [];
-    const wise = stat === "f" ? people.filter((p) => !findFlag(p, "hoarder")) : [];
-    const victim = any(frail.length ? frail : wise.length ? wise : people, rnd);
-    alive.delete(victim.id);
-    out.push(fresh(DEATHS[stat]).replace("{0}", victim.name));
-  }
-
-  const day: string[] = [any(OPENINGS, rnd)];
-  play(1, survivors.length > 3 ? 3 : 2, day);
-  const calm = (score.o + score.m) / 2;
-  day.push(any(DAY[calm >= 2 ? "good" : calm >= -1 ? "mid" : "bad"], rnd));
-
-  const month: string[] = [];
-  play(2, survivors.length > 3 ? 4 : 3, month);
-  for (const stat of ["f", "h", "t"] as const) {
-    if (score[stat] >= 4) month.push(any(MONTH[stat].good, rnd));
-    if (score[stat] < 0) month.push(any(MONTH[stat].bad, rnd));
-    if (score[stat] <= -5 && alive.size > 1) lose(stat, month);
-  }
-
-  const end: string[] = [];
-  play(3, 2, end);
-  for (const stat of [...STATS].sort((a, b) => score[a] - score[b])) {
-    if (score[stat] <= -3) lose(stat, end);
-    if (score[stat] <= -8) lose(stat, end);
-  }
-  const total = STATS.reduce((n, stat) => n + score[stat], 0);
-  // полный провал по всем статьям не вытягивает никто
-  while (alive.size && total <= -18) lose(any(STATS, rnd), end);
-
-  const left = alive.size;
-  const all = survivors.length;
-  if (left) end.push(`Проходит ${monthsText(months)}. Дверь открывается. ${catastrophe.after}`);
-  else end.push(`Проходит ${monthsText(months)}. Дверь открывать некому. ${catastrophe.after}`);
-
-  const verdict: Story["verdict"] =
-    all === 1 && left === 1
-      ? { kind: "one", title: "Есть выживший человек", text: `${survivors[0].name} выходит наружу с мировым рекордом по разговорам с собой.` }
-      : left === 0
-      ? { kind: "dead", title: "Не выжил никто", text: "Бункер отличный, а вот отбор провели так себе. Те, кого выгнали, передают привет." }
-      : left === 1 && all > 1
-        ? { kind: "one", title: "Выжил один человек", text: `${[...alive.values()][0].name} выходит наружу. Поговорить не с кем, зато и спорить не с кем.` }
-        : left < all
-          ? { kind: "loss", title: `Выжили ${left} из ${all}`, text: "Остальные остались в бункере и в рассказах, где с каждым годом становятся всё лучше." }
-          : total >= 12
-            ? { kind: "triumph", title: "Новая цивилизация", text: "Выжили все и даже подружились. Человечество начнётся заново, и начнётся, как ни странно, с вас." }
-            : { kind: "ok", title: "Выжили все", text: "Без подвигов, с руганью и на последней банке, но выжили. Видеть друг друга больше не хотят." };
-
-  const bars = STATS.map((stat) => ({
-    stat,
-    value: Math.round(score[stat]) || 0,
-    why: reasons[stat]
-      .sort((a, b) => Math.abs(b.n) - Math.abs(a.n))
-      .slice(0, 2)
-      .map(({ why, n }) => `${n > 0 ? "+" : "−"}${Math.max(1, Math.round(Math.abs(n)))} ${why}`),
-  }));
-
-  const flagsOf = (p: Person) => [...new Set(hands.get(p.id)!.flatMap(({ card }) => card.flags))];
-
-  return {
-    day,
-    month,
-    end,
-    verdict,
-    bars,
-    fates: survivors.map((p) => {
-      if (!alive.has(p.id)) return { id: p.id, alive: false, text: fresh(FATES_DEAD) };
-      const own = flagsOf(p).flatMap((flag) => FATES[flag] ?? []);
-      return { id: p.id, alive: true, text: fresh(own.some((text) => !taken.has(text)) ? own : FATES_PLAIN) };
-    }),
-    outside: exiled.map((p) => {
-      const own = flagsOf(p).flatMap((flag) => OUTSIDE_BY[flag] ?? []);
-      return { id: p.id, text: fresh(own.some((text) => !taken.has(text)) && rnd() < 0.75 ? own : OUTSIDE) };
-    }),
-  };
+    return place(0) ? [{ rule, index, found, rank: rule.need.length + (rule.low || rule.high || rule.no ? 0.5 : 0) + rnd() * 1.8 }] : [];
+  }).sort((a, b) => b.rank - a.rank);
+  const best = ready[0];
+  if (!best) return null;
+  const text = best.rule.t.replace(/\{(c?)(\d)\}/g, (_, c, n) => (c ? best.found[+n].card.replace(/«/g, "„").replace(/»/g, "“") : best.found[+n].name));
+  const quoted = best.found.filter((_, i) => best.rule.t.includes(`{c${i}}`)).map(({ id, type }) => ({ id, type }));
+  return { rule: best.index, text, d: best.rule.d ?? {}, quoted };
 }
 
-export { STAT_NAMES };
+/** Судьбы после финала: улетевшим и оставшимся свои, без повторов. */
+export function writeFates(mode: Mode, people: (Person & { flies: boolean })[], rnd: Rng): { id: number; flies: boolean; text: string }[] {
+  const taken = new Set<string>();
+  return people.map((p) => {
+    const flags = [...new Set(CARD_TYPES.flatMap((type) => cardOf(mode, type, p.cards[type]).flags))];
+    const own = flags.flatMap((flag) => (p.flies ? (FATES[flag] ?? []) : OUTSIDE_BY[flag] ? [OUTSIDE_BY[flag]] : [])).filter((text) => !taken.has(text));
+    const common = (p.flies ? FATES_PLAIN : OUTSIDE).filter((text) => !taken.has(text));
+    const list = own.length && rnd() < 0.85 ? own : common.length ? common : own.length ? own : FATES_PLAIN;
+    const text = any(list, rnd);
+    taken.add(text);
+    return { id: p.id, flies: p.flies, text };
+  });
+}

@@ -3,7 +3,8 @@
 import { Maximize, Pause, Play, X } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { CARD_NAMES, STAT_NAMES, STATS, type CardType, type PublicPlayer, type PublicView } from "../types";
+import { posts } from "../content/days";
+import { CARD_NAMES, STAT_NAMES, STATS, type Delta, type PublicPlayer, type PublicView, type Stat } from "../types";
 import { clock, many, MuteButton, Sign, useSecondsLeft, useWakeLock } from "./common";
 import { forgetHost, lastRoom, messageFor, openRoom, savedHost, useHost, useMounted, type HostSeat } from "./net";
 import { play, unlock } from "./sound";
@@ -69,7 +70,7 @@ function Start({ onOpen, lost }: { onOpen: (seat: HostSeat) => void; lost: boole
     <main className="host start">
       <Sign className="sign" />
       <h1>Бункер</h1>
-      <p className="lead">Снаружи конец света. Внутри мест вдвое меньше, чем вас. Уговорите остальных, что вы нужнее.</p>
+      <p className="lead">Снаружи конец света. Внутри вы, пять дней до капсулы и кто-то, кто по ночам ест вашу сгущёнку.</p>
       {last && (
         <a className="big-button back-button" href={`/game/${last.code}`}>
           Вернуться в игру: {last.name}
@@ -155,10 +156,10 @@ function Lobby({ view, move, leave }: { view: PublicView; move: Move; leave: () 
             <Choice active={view.mode === "adult"} onClick={() => move({ do: "settings", mode: "adult" })}>18+ дичь</Choice>
           </fieldset>
           <fieldset>
-            <legend>Спорить в круге</legend>
-            {[1, 2, 3, 5].map((n) => (
-              <Choice key={n} active={view.minutes === n} onClick={() => move({ do: "settings", minutes: n })}>
-                {n} мин
+            <legend>Дней в бункере</legend>
+            {[3, 5, 7].map((n) => (
+              <Choice key={n} active={view.days === n} onClick={() => move({ do: "settings", days: n })}>
+                {n}
               </Choice>
             ))}
           </fieldset>
@@ -179,7 +180,7 @@ function Lobby({ view, move, leave }: { view: PublicView; move: Move; leave: () 
               move({ do: "start" });
             }}
           >
-            {count ? `Начать: мест будет ${view.places}` : "Ждём хоть кого-нибудь"}
+            {count ? "Закрыть дверь и начать" : "Ждём хоть кого-нибудь"}
           </button>
         </footer>
       </section>
@@ -211,31 +212,24 @@ function FullscreenButton() {
   );
 }
 
-/** Показывает свежие объявления по одному. При обновлении страницы старое не повторяет. */
-function useSpotlight(feed: FeedItem[], hold: number, revealing: boolean): FeedItem | null {
+/** Показывает способности и багаж по одному. При обновлении страницы старое не повторяет. */
+function useSpotlight(feed: FeedItem[]): FeedItem | null {
   const seen = useRef<number | null>(null);
   const queue = useRef<FeedItem[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [current, setCurrent] = useState<FeedItem | null>(null);
-
   const stepRef = useRef<() => void>(() => {});
   const step = useCallback(() => {
-    // обычные открытия показываем только в свою фазу: дальше их видно на карточках игроков
-    if (!revealing) queue.current = queue.current.filter((x) => !x.kind.startsWith("card:"));
     const next = queue.current.shift() ?? null;
     setCurrent(next);
     timer.current = undefined;
     if (!next) return;
-    play(next.kind === "ability" ? "ability" : "card");
-    const time = queue.current.length > 3 ? hold * 0.6 : hold;
-    timer.current = setTimeout(() => stepRef.current(), time);
-  }, [hold, revealing]);
-  const revealingRef = useRef(revealing);
+    play("ability");
+    timer.current = setTimeout(() => stepRef.current(), queue.current.length > 1 ? 2000 : 4000);
+  }, []);
   useEffect(() => {
     stepRef.current = step;
-    revealingRef.current = revealing;
-  }, [step, revealing]);
-
+  }, [step]);
   useEffect(() => {
     const last = feed.at(-1)?.n ?? seen.current ?? 0;
     if (seen.current === null) {
@@ -243,9 +237,9 @@ function useSpotlight(feed: FeedItem[], hold: number, revealing: boolean): FeedI
       return;
     }
     const from = seen.current;
-    queue.current.push(...feed.filter((x) => x.n > from));
+    queue.current.push(...feed.filter((x) => x.n > from && !x.kind.startsWith("card")));
     seen.current = Math.max(from, last);
-    if (queue.current.length && !timer.current) timer.current = setTimeout(() => stepRef.current(), revealingRef.current ? 0 : 1100);
+    if (queue.current.length && !timer.current) timer.current = setTimeout(() => stepRef.current(), 0);
   }, [feed]);
   useEffect(() => () => clearTimeout(timer.current), []);
   return current;
@@ -259,69 +253,68 @@ function usePhaseSounds(view: PublicView, left: number | null) {
     const first = !last.current;
     last.current = mark;
     if (first) return;
-    const { phase, step, story } = view;
+    const { phase, step } = view;
     if (phase === "catastrophe") play("siren");
     else if (phase === "bunker") play("door");
-    else if (phase === "event") play("event");
-    else if (phase === "vote" || phase === "revote" || phase === "ghost") play("vote");
-    else if (phase === "tie") play("tie");
-    else if (phase === "lot") play("lot");
-    else if (phase === "exile") play("exile");
-    else if (phase === "finale" && step === 0) play("door");
-    else if (phase === "finale" && step === 3) play(story?.verdict.kind === "triumph" || story?.verdict.kind === "ok" ? "win" : "lose");
-    else play("tap");
+    else if (phase === "crisis") play("event");
+    else if (phase === "result") play(view.result?.ok ? "win" : "lose");
+    else if (phase === "night") play("night");
+    else if (phase === "council" || phase === "boarding") play("vote");
+    else if (phase === "verdict") play(view.verdict?.id === null ? "tap" : "door");
+    else if (phase === "takeoff") play(view.left.length ? "exile" : "win");
+    else if (phase !== "finale" || step) play("tap");
   }, [mark, view]);
-  const timed = ["reveal", "discuss", "vote", "revote", "defend", "pick", "ghost"].includes(view.phase) && !view.paused;
+  const timed = ["work", "night", "council", "boarding", "capsule"].includes(view.phase) && !view.paused;
   useEffect(() => {
     if (timed && left !== null && left > 0 && left <= 5) play("tick");
   }, [timed, left]);
+  // звёзды прилетают на планшет со звуком
+  const played = view.phase === "work" ? view.players.filter((p) => p.stars !== null).length : 0;
+  const before = useRef(0);
+  useEffect(() => {
+    if (played > before.current) play("star");
+    before.current = played;
+  }, [played]);
 }
 
-function nextLabel(view: PublicView): string {
-  switch (view.phase) {
-    case "bunker":
-      return "Начать первый круг";
-    case "reveal":
-      return "Не ждать остальных";
-    case "event":
-      return "Обсудить";
-    case "discuss":
-      return view.round === 1 ? "Ко второму кругу" : "Голосовать";
-    case "vote":
-    case "revote":
-    case "ghost":
-      return "Закрыть голосование";
-    case "exile":
-      return view.players.filter((p) => p.alive).length <= view.places ? "Закрыть дверь" : "Следующий круг";
-    case "finale":
-      return ["День первый", "Месяц первый", "Чем всё кончилось", "Кто где теперь", ""][view.step];
-    default:
-      return "Дальше";
-  }
-}
+const NEXT: Partial<Record<PublicView["phase"], string>> = {
+  bunker: "День первый",
+  crisis: "По местам",
+  work: "Не ждать остальных",
+  result: "Наступает ночь",
+  night: "Не ждать остальных",
+  council: "Закрыть голосование",
+  capsule: "Голосовать",
+  boarding: "Закрыть голосование",
+  takeoff: "Что было дальше",
+  finale: "Кто что делал ночью",
+};
 
 function Table({ view, offset, move, leave }: { view: PublicView; offset: number; move: Move; leave: () => void }) {
   const left = useSecondsLeft(view, offset);
-  const spot = useSpotlight(view.feed, view.phase === "reveal" ? 2600 : 4200, view.phase === "reveal");
+  const spot = useSpotlight(view.feed);
   const [opened, setOpened] = useState<number | null>(null);
   usePhaseSounds(view, left);
 
   const name = (id: number | null) => view.players.find((p) => p.id === id)?.name ?? "";
-  const story = ["catastrophe", "bunker", "finale"].includes(view.phase);
-  const showTimer = left !== null && !["catastrophe", "bunker", "tie", "lot", "exile", "event"].includes(view.phase);
+  // когда смотреть надо на текст, а не на людей, вся стена отдана ему
+  const finale = view.phase === "finale";
+  const wide = finale || ["catastrophe", "bunker", "work", "result", "report", "verdict", "takeoff"].includes(view.phase);
+  const showTimer = left !== null && ["work", "night", "council", "capsule", "boarding"].includes(view.phase);
   const person = view.players.find((p) => p.id === opened);
-  const overlay = spot && (view.phase === "reveal" ? spot.kind === "ability" : !spot.kind.startsWith("card:")) ? spot : null;
+  const waiting = view.players.filter((p) => !p.done).length;
+  const skippable = ["catastrophe", "bunker", "crisis", "result", "report", "verdict", "capsule", "takeoff"].includes(view.phase);
 
   return (
-    <main className={`host board ${story ? "story" : ""} ${view.players.length > 6 ? "crowded" : ""}`} data-phase={view.phase} onPointerDown={unlock}>
+    <main className={`host board ${wide ? "story" : ""} ${view.players.length > 6 ? "crowded" : ""}`} data-phase={view.phase} onPointerDown={unlock}>
       <header className="bar">
         <Sign className="sign" />
         <strong>Бункер</strong>
-        {view.round > 0 && view.phase !== "finale" && <span>Круг {view.round} из {view.rounds}</span>}
-        {view.phase !== "finale" && <span>Мест {view.places}, претендентов {view.players.filter((p) => p.alive).length}</span>}
+        {view.day > 0 && <span>День {view.day} из {view.days}</span>}
+        <span>Мест в капсуле: {view.seats}</span>
         <i />
         <span className="bar-code">Код {view.code}</span>
-        {view.phase !== "finale" && (
+        {!finale && (
           <button type="button" className="icon-button" aria-label={view.paused ? "Продолжить" : "Пауза"} onClick={() => move({ do: "pause", on: !view.paused })}>
             {view.paused ? <Play /> : <Pause />}
           </button>
@@ -331,39 +324,35 @@ function Table({ view, offset, move, leave }: { view: PublicView; offset: number
       </header>
 
       <section className="wall">
-        <div className="stage" key={`${view.key}`}>
-          <Stage view={view} name={name} spot={spot} left={left} />
+        <div className="stage" key={view.key}>
+          <Stage view={view} name={name} />
         </div>
         <aside className="side">
-          {showTimer && (
-            <div className={`timer ${left! <= 10 ? "hurry" : ""}`} role="timer">
-              {clock(left!)}
-            </div>
-          )}
-          {view.phase === "finale" && view.step === 4 ? (
+          {showTimer && <div className={`timer ${left! <= 10 ? "hurry" : ""}`} role="timer">{clock(left!)}</div>}
+          {view.phase === "finale" && view.step === 1 ? (
             <>
               <button type="button" className="big-button" onClick={() => move({ do: "again" })}>Ещё партию</button>
               <button type="button" className="quiet-button" onClick={leave}>Закрыть комнату</button>
             </>
           ) : (
-            view.phase !== "lot" && (
+            <>
+              {skippable && waiting < view.players.length && <p className="ready-note">Готовы {view.players.length - waiting} из {view.players.length}</p>}
               <button type="button" className="big-button" onClick={() => move({ do: "next", key: view.key })}>
-                {nextLabel(view)}
+                {view.phase === "report" ? (view.report?.clue ? "Искать вора" : view.day < view.days ? "Следующий день" : "К капсуле") : (NEXT[view.phase] ?? "Дальше")}
               </button>
-            )
+            </>
           )}
         </aside>
       </section>
 
-      {!story && (
-        <section className="panel" style={{ "--cols": view.players.length <= 6 ? view.players.length : Math.ceil(view.players.length / 2) } as CSSProperties}>
-          {view.players.map((p) => (
-            <Tile key={p.id} player={p} view={view} onOpen={() => { play("tap"); setOpened(p.id); }} />
-          ))}
-        </section>
+      {!finale && view.phase !== "catastrophe" && <Gauges view={view} />}
+      {!wide && (
+          <section className="panel" style={{ "--cols": view.players.length <= 6 ? view.players.length : Math.ceil(view.players.length / 2) } as CSSProperties}>
+            {view.players.map((p) => <Tile key={p.id} player={p} view={view} onOpen={() => { play("tap"); setOpened(p.id); }} />)}
+          </section>
       )}
 
-      {overlay && <Announcement item={overlay} name={name} />}
+      {spot && <Announcement item={spot} name={name} />}
       {view.claim && (
         <div className="veil" role="alertdialog" aria-label="Возвращение игрока">
           <h2>{name(view.claim.id)} просится обратно</h2>
@@ -379,7 +368,7 @@ function Table({ view, offset, move, leave }: { view: PublicView; offset: number
           <button type="button" className="big-button" onClick={() => move({ do: "pause", on: false })}>Продолжить</button>
         </div>
       )}
-      {person && !story && (
+      {person && !wide && (
         <div className="veil file" role="dialog" aria-label={person.name} onClick={() => setOpened(null)}>
           <h2>{person.name}</h2>
           <dl>
@@ -397,152 +386,143 @@ function Table({ view, offset, move, leave }: { view: PublicView; offset: number
   );
 }
 
-const typeOf = (item: FeedItem) => item.kind.split(":")[1] as CardType;
-
-function Announcement({ item, name }: { item: FeedItem; name: (id: number | null) => string }) {
-  if (item.kind === "ability") {
-    const [title, target, effect] = item.text.split("|");
-    return (
-      <div className="announce ability" key={item.n}>
-        <span>{name(item.who)} применяет способность{target ? `, цель: ${target}` : ""}</span>
-        <strong>{title}</strong>
-        <p>{effect}</p>
-      </div>
-    );
-  }
+/** Пять труб на границе стены. Красная черта: ниже неё в последний день капсула теряет место. */
+function Gauges({ view }: { view: PublicView }) {
   return (
-    <div className="announce" key={item.n}>
-      <span>{name(item.who)}: {CARD_NAMES[typeOf(item)].toLowerCase()}</span>
-      <strong>{item.text}</strong>
-    </div>
-  );
-}
-
-function Deltas({ delta }: { delta: Partial<Record<(typeof STATS)[number], number>> }) {
-  return (
-    <ul className="deltas">
-      {STATS.filter((s) => delta[s]).map((s) => (
-        <li key={s} className={delta[s]! > 0 ? "plus" : "minus"}>
-          {STAT_NAMES[s]} {delta[s]! > 0 ? "+" : "−"}{Math.abs(delta[s]!)}
+    <ul className="gauges">
+      {STATS.map((stat) => (
+        <li key={stat} data-low={view.gauges[stat] < 2} data-hot={view.crisis?.post === stat && ["crisis", "work"].includes(view.phase)}>
+          <span>{STAT_NAMES[stat]}</span>
+          <div role="meter" aria-label={STAT_NAMES[stat]} aria-valuemin={0} aria-valuemax={10} aria-valuenow={view.gauges[stat]}>
+            <i style={{ width: `${view.gauges[stat] * 10}%` }} />
+          </div>
         </li>
       ))}
     </ul>
   );
 }
 
-function Stage({ view, name, spot, left }: { view: PublicView; name: (id: number | null) => string; spot: FeedItem | null; left: number | null }) {
-  const voters = view.players.filter((p) => p.done).length;
+function Announcement({ item, name }: { item: FeedItem; name: (id: number | null) => string }) {
+  const [title, target, effect] = item.text.split("|");
+  return (
+    <div className="announce ability" key={item.n}>
+      <span>{name(item.who)} {item.kind === "item" ? "достаёт из багажа" : `применяет способность${target ? `, цель: ${target}` : ""}`}</span>
+      <strong>{title}</strong>
+      <p>{effect}</p>
+    </div>
+  );
+}
+
+export function Deltas({ delta }: { delta: Delta }) {
+  const list = STATS.filter((s) => Math.abs(delta[s] ?? 0) >= 0.05);
+  if (!list.length) return null;
+  return (
+    <ul className="deltas">
+      {list.map((s) => (
+        <li key={s} className={delta[s]! > 0 ? "plus" : "minus"}>
+          {STAT_NAMES[s]} {delta[s]! > 0 ? "+" : "−"}{String(Math.abs(delta[s]!)).replace(".", ",")}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const Stars = ({ n }: { n: number }) => <b className="stars" aria-label={`Звёзд: ${n}`}>{"★".repeat(n)}<i>{"★".repeat(3 - n)}</i></b>;
+
+function Stage({ view, name }: { view: PublicView; name: (id: number | null) => string }) {
   switch (view.phase) {
     case "catastrophe":
       return (
         <>
           <h1 className={`huge ${view.catastrophe!.title.length > 24 ? "wordy" : ""}`}>{view.catastrophe!.title}</h1>
           <p className="tale">{view.catastrophe!.text}</p>
-          <p className="fact">Сидеть под землёй придётся {monthsLabel(view.months)}.</p>
+          <p className="fact">Продержитесь {many(view.days, "день", "дня", "дней")}, и прилетит спасательная капсула.</p>
         </>
       );
     case "bunker":
       return (
         <>
-          <h1>Мест {view.places}. Вас {view.players.length}.</h1>
-          <p className="tale">{view.bunker}</p>
-          <h2>Что есть внутри</h2>
-          <ul className="supplies">
-            {view.supplies.map((text) => <li key={text}>{text}</li>)}
+          <h1>Как здесь выжить</h1>
+          <p className="tale brief">{view.bunker} На складе: {view.supplies.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join("; ")}.</p>
+          <ul className="rules">
+            <li><b>Днём</b> каждый выбирает пост на телефоне и проходит мини-игру. Звёзды идут бункеру.</li>
+            <li><b>Ночью</b> каждый тайно решает: помочь, рискнуть или украсть.</li>
+            <li><b>В капсуле {many(view.seats, "место", "места", "мест")}.</b> Если показатель падает до нуля или в конце стоит ниже красной черты, место пропадает.</li>
           </ul>
-          <p className="fact">Свои карты уже на телефонах. Никому не показывайте.</p>
         </>
       );
-    case "reveal":
-      if (spot && spot.kind !== "ability") {
-        return (
-          <div className="spot" key={spot.n}>
-            <span>{name(spot.who)}: {CARD_NAMES[typeOf(spot)].toLowerCase()}</span>
-            <strong>{spot.text}</strong>
+    case "crisis":
+      return (
+        <>
+          <h1 className={`huge ${view.crisis!.title.length > 24 ? "wordy" : ""}`}>{view.crisis!.title}</h1>
+          <p className="tale">{view.crisis!.text}</p>
+          <p className="fact">Горит пост «{posts[view.crisis!.post].name}». Нужно {many(view.crisis!.need, "звезда", "звезды", "звёзд")}. Решайте вслух, кто куда.</p>
+        </>
+      );
+    case "work":
+      return <WorkBoard view={view} />;
+    case "result":
+      return (
+        <>
+          <h1 className="huge">{view.result!.ok ? "Справились" : "Не справились"}</h1>
+          <p className="tale">{view.result!.text}</p>
+          <Deltas delta={view.result!.delta} />
+          <Collapses view={view} />
+        </>
+      );
+    case "night":
+      return (
+        <>
+          <h1 className="huge">Ночь {view.day}</h1>
+          <p className="tale">Свет выключен. Каждый смотрит только в свой телефон и делает, что совесть позволит.</p>
+          <p className="fact">Легли: {view.players.filter((p) => p.done).length} из {view.players.length}</p>
+        </>
+      );
+    case "report":
+      return <Report view={view} />;
+    case "council":
+      return (
+        <>
+          <h1>Кто это сделал?</h1>
+          <p className="tale">{view.report?.clue}</p>
+          <p className="fact">Спорьте и голосуйте. Пойманный вор теряет заначку, а за невиновного падает дух. Из карцера завтра работают вполсилы.</p>
+        </>
+      );
+    case "verdict":
+      return (
+        <div className="exile">
+          <div>
+            <h1 className="huge">{view.verdict!.id === null ? "Никого" : name(view.verdict!.id)}</h1>
+            <p className="tale">
+              {view.verdict!.id === null
+                ? "Не договорились. Вор сегодня спит спокойно и сыто."
+                : view.verdict!.guilty
+                  ? "В карцер, и за дело! Заначку вернули, остатки сгущёнки допили из принципа."
+                  : "В карцер. Обыскали: ничего. Вор где-то рядом и очень вам сочувствует. Дух падает."}
+            </p>
           </div>
-        );
-      }
+          <Tally view={view} name={name} />
+        </div>
+      );
+    case "capsule":
       return (
         <>
-          <h1>{view.round === 1 ? "Кто вы по профессии?" : "Откройте по одной карте"}</h1>
-          <p className="tale">
-            {view.round === 1 ? "В первом круге все открывают профессию. Никого не выгоняем, просто знакомимся." : "Выберите на телефоне, что показать. Остальное придержите: пригодится для торга."}
-          </p>
+          <h1>Капсула прилетела. Мест {view.seats}, вас {view.players.length}</h1>
+          <p className="tale">Все карты открыты. Убеждайте, почему лететь должны вы. Потом голосование.</p>
+          {view.collapses.length > 0 && <p className="fact">В последний день потеряны места: {view.collapses.map((x) => x.text.toLowerCase()).join(", ")}.</p>}
+          <p className="fact">Заначка снимает голос против хозяина. При равенстве летит тот, от кого больше пользы.</p>
         </>
       );
-    case "pick":
+    case "boarding":
       return (
         <>
-          <h1>Снаружи выбирают вам событие</h1>
-          <p className="tale">Те, кого вы выгнали, голосуют за то, что случится в бункере. Надеемся, расстались вы хорошо.</p>
+          <h1 className="huge">Кто остаётся?</h1>
+          <p className="tale">Тайно, на телефонах. {view.players.length - view.seats === 1 ? "Не полетит один человек." : `Не полетят ${view.players.length - view.seats}.`}</p>
+          <p className="fact">Голосов подано: {view.players.filter((p) => p.done).length}</p>
         </>
       );
-    case "event":
-      return (
-        <>
-          <h1 className={`huge ${view.event!.title.length > 24 ? "wordy" : ""}`}>{view.event!.title}</h1>
-          <p className="tale">{view.event!.text}</p>
-          {view.event!.cancelled ? <p className="fact">Обошлось: кто-то применил способность, и бункер не пострадал.</p> : <Deltas delta={view.event!.delta} />}
-          {view.event!.note && <p className="fact">{view.event!.note}</p>}
-        </>
-      );
-    case "discuss":
-      return (
-        <>
-          <h1>{view.round === 1 ? "Знакомьтесь и присматривайтесь" : "Кто здесь лишний?"}</h1>
-          <p className="tale">
-            {view.round === 1 ? "Расскажите, чем вы полезны бункеру. Врать можно, карты всё равно откроются." : "Спорьте вслух. Потом тайное голосование, и один человек уйдёт. Нажмите на игрока, чтобы увидеть его карты целиком."}
-          </p>
-          {view.event && <p className="fact">{view.event.title}. {view.event.note}</p>}
-        </>
-      );
-    case "vote":
-      return (
-        <>
-          <h1 className="huge">Голосуем</h1>
-          <p className="tale">Тайно, на телефонах. Кто останется снаружи?</p>
-          <p className="fact">Голосов подано: {voters}</p>
-        </>
-      );
-    case "tie":
-      return (
-        <>
-          <h1 className="huge">Ничья!</h1>
-          <p className="tale">Поровну голосов: {view.tied.map(name).join(", ")}. {view.tied.length > 4 ? "Сразу второй тур, только между ними." : "Каждому 30 секунд на оправдание, потом второй тур."}</p>
-        </>
-      );
-    case "defend":
-      return (
-        <>
-          <p className="fact">Почему спасти надо именно этого человека?</p>
-          <h1 className="huge">{name(view.speaker)}</h1>
-          <p className="tale">Остальные молчат и делают лица.</p>
-        </>
-      );
-    case "revote":
-      return (
-        <>
-          <h1 className="huge">Второй тур</h1>
-          <p className="tale">Выбираем только из них: {view.tied.map(name).join(", ")}.</p>
-          <p className="fact">Голосов подано: {voters}</p>
-        </>
-      );
-    case "ghost":
-      return (
-        <>
-          <h1>Опять ничья. Решают выбывшие</h1>
-          <p className="tale">Они снаружи, им холодно, и они всё помнят. На кону: {view.tied.map(name).join(", ")}.</p>
-        </>
-      );
-    case "lot":
-      return (
-        <>
-          <p className="fact">Договориться не вышло. Тянем жребий.</p>
-          <LotWheel names={view.tied.map(name)} left={left} />
-        </>
-      );
-    case "exile":
-      return <Exile view={view} name={name} />;
+    case "takeoff":
+      return <Takeoff view={view} name={name} />;
     case "finale":
       return <Finale view={view} name={name} />;
     default:
@@ -550,36 +530,105 @@ function Stage({ view, name, spot, left }: { view: PublicView; name: (id: number
   }
 }
 
-function LotWheel({ names, left }: { names: string[]; left: number | null }) {
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => setI((x) => x + 1), (left ?? 0) > 3 ? 110 : 320);
-    return () => clearInterval(timer);
-  }, [left]);
-  return <h1 className="huge">{names[i % names.length]}</h1>;
+function WorkBoard({ view }: { view: PublicView }) {
+  const crisis = view.crisis!;
+  const idle = view.players.filter((p) => !p.post);
+  return (
+    <div className="work">
+      <p className="fact">{crisis.title}: «{posts[crisis.post].name}» {crisis.got} из {many(crisis.need, "звезды", "звёзд", "звёзд")}{crisis.got >= crisis.need ? ". Хватает!" : ""}</p>
+      <ul className="posts">
+        {STATS.map((stat: Stat) => (
+          <li key={stat} data-hot={stat === crisis.post} data-ok={stat === crisis.post && crisis.got >= crisis.need}>
+            <h2>{posts[stat].name}</h2>
+            <small>{STAT_NAMES[stat]}</small>
+            {view.players.filter((p) => p.post === stat).map((p) => (
+              <p key={p.id}>
+                <span>{p.name}</span>
+                {p.stars === null ? <em>…</em> : <Stars n={p.stars} />}
+              </p>
+            ))}
+          </li>
+        ))}
+      </ul>
+      <p className="idle">{idle.length ? `Выбирают пост: ${idle.map((p) => p.name).join(", ")}` : "Все на местах"}</p>
+    </div>
+  );
 }
 
-function Exile({ view, name }: { view: PublicView; name: (id: number | null) => string }) {
-  const top = Math.max(1, ...view.tally.map((x) => x.n));
-  const how = {
-    vote: "Бункер проголосовал.",
-    ghost: "Так решили те, кто уже снаружи.",
-    lot: "Так решил жребий. Жребию не стыдно.",
-  }[view.out!.how];
+const Collapses = ({ view }: { view: PublicView }) =>
+  view.collapses.length ? <p className="alarm">{view.collapses.map((x) => x.text).join(" ")} Мест в капсуле: {view.seats}.</p> : null;
+
+function Report({ view }: { view: PublicView }) {
+  const { items, spark, news, clue } = view.report!;
+  const dense = items.length + (spark ? 1 : 0) + (news ? 1 : 0) > 5;
+  return (
+    <div className={`report ${dense ? "dense" : ""}`}>
+      <h1>Утро. Что нашли</h1>
+      <ul>
+        {items.map((item, i) => <li key={i} style={{ "--i": i } as CSSProperties}><span>{item.text}</span><Deltas delta={item.delta} /></li>)}
+        {spark && <li className="spark" style={{ "--i": items.length } as CSSProperties}><span>{spark.text}</span><Deltas delta={spark.delta} /></li>}
+        {news && <li className="spark" style={{ "--i": items.length + 1 } as CSSProperties}><span><b>{news.title}.</b> {news.text}</span><Deltas delta={news.delta} /></li>}
+      </ul>
+      {!items.length && !spark && !news && <p className="tale">Ничего. Все спали. Так не бывает.</p>}
+      {clue && <p className="fact">{clue}</p>}
+      <Collapses view={view} />
+    </div>
+  );
+}
+
+function Tally({ view, name }: { view: PublicView; name: (id: number | null) => string }) {
+  const list = view.verdict!.tally.filter((x) => x.n > 0);
+  const top = Math.max(1, ...list.map((x) => x.n));
+  return (
+    <ul className="tally">
+      {list.slice(0, 5).map((x) => (
+        <li key={x.id}>
+          <span>{name(x.id)}</span>
+          <b style={{ width: `${(x.n / top) * 100}%` }}>{x.n}</b>
+          {view.verdict!.ballots && <small>{view.verdict!.ballots.filter((b) => b.to === x.id).map((b) => name(b.from)).join(", ")}</small>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Takeoff({ view, name }: { view: PublicView; name: (id: number | null) => string }) {
+  const flying = view.players.filter((p) => !view.left.includes(p.id));
+  const alone = view.players.length === 1;
+  if (!view.left.length) {
+    return (
+      <>
+        <h1 className="huge">{alone ? "Капсула взлетает!" : "Улетают все!"}</h1>
+        <p className="tale">{alone ? "Бункер выстоял на одном человеке, изоленте и упрямстве. Место у окна ваше." : "Вы сберегли каждое кресло. Человечество начнётся заново, и начнётся, как ни странно, с вас."}</p>
+      </>
+    );
+  }
+  if (!flying.length) {
+    return (
+      <>
+        <h1 className="huge">Капсула улетает пустой</h1>
+        <p className="tale">Её разобрали на запчасти до последнего кресла. Зато в бункере теперь много удобных кресел.</p>
+        {view.collapses.length > 0 && <p className="fact">Не хватило: {view.collapses.map((x) => x.text.toLowerCase()).join(", ")}.</p>}
+      </>
+    );
+  }
   return (
     <div className="exile">
       <div>
-        <h1 className="huge">{name(view.out!.id)}</h1>
-        <p className="tale">За дверь. {how} Теперь события вам выбирают оттуда.</p>
+        <h1>{flying.length > 4 ? `Остаются: ${view.left.map(name).join(", ")}` : `Летят: ${flying.map((p) => p.name).join(", ")}`}</h1>
+        <p className="tale">{flying.length > 4 ? "Остальные пристёгиваются и делают вид, что им неловко." : `Остаются: ${view.left.map(name).join(", ")}. Машут, но не всем и не всей рукой.`}</p>
       </div>
       <ul className="tally">
-        {view.tally.filter((x) => x.n > 0).slice(0, 6).map((x) => (
-          <li key={x.id}>
-            <span>{name(x.id)}</span>
-            <b style={{ width: `${(x.n / top) * 100}%` }}>{x.n}</b>
-            {view.ballots && <small>{view.ballots.filter((b) => b.to === x.id).map((b) => name(b.from)).join(", ")}</small>}
-          </li>
-        ))}
+        {view.leaving.slice(0, 12).map((x) => {
+          const p = view.players.find((y) => y.id === x.id)!;
+          const votes = view.verdict!.tally.find((y) => y.id === x.id)?.n ?? 0;
+          return (
+            <li key={x.id} data-left={view.left.includes(x.id)}>
+              <span>{p.name}</span>
+              <em>{votes} против{p.stash ? `, заначка −${p.stash}` : ""}, польза {p.help}</em>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -588,102 +637,51 @@ function Exile({ view, name }: { view: PublicView; name: (id: number | null) => 
 function Finale({ view, name }: { view: PublicView; name: (id: number | null) => string }) {
   const story = view.story!;
   if (view.step === 0) {
-    const inside = view.players.filter((p) => p.alive);
+    const flew = story.fates.filter((x) => x.flies);
+    const stayed = story.fates.filter((x) => !x.flies);
+    const best = [...view.players].sort((a, b) => b.help - a.help)[0];
     return (
-      <>
-        <h1>Дверь закрыта. Вот что они скрывали</h1>
-        <ul className="secrets" style={{ "--cols": Math.min(3, inside.length) } as CSSProperties}>
-          {inside.map((p) => (
-            <li key={p.id}>
-              <h2>{p.name}</h2>
-              <p>{p.cards.find((c) => c.type === "secret")!.text}</p>
-              <p className="minor">{p.cards.find((c) => c.type === "profession")!.text}</p>
-            </li>
-          ))}
-        </ul>
-        <span className="doors" aria-hidden="true"><i /><i /></span>
-      </>
-    );
-  }
-  if (view.step === 1 || view.step === 2) {
-    return (
-      <>
-        <h1>{view.step === 1 ? "День первый" : "Месяц первый"}</h1>
-        <Tale lines={view.step === 1 ? story.day : story.month} />
-      </>
-    );
-  }
-  if (view.step === 3) {
-    return (
-      <div className="ending" data-kind={story.verdict.kind}>
-        <div>
-          <h1 className="huge">{story.verdict.title}</h1>
-          <p className="fact">{story.verdict.text}</p>
-          <Tale lines={story.end} />
-        </div>
-        <ul className="bars">
-          {story.bars.map((bar) => (
-            <li key={bar.stat} className={bar.value >= 0 ? "plus" : "minus"}>
-              <h3>{STAT_NAMES[bar.stat]} <b>{bar.value > 0 ? `+${bar.value}` : bar.value < 0 ? `−${-bar.value}` : 0}</b></h3>
-              {bar.why.map((why, i) => <p key={i}>{why}</p>)}
-            </li>
-          ))}
-        </ul>
+      <div className={`fates ${flew.length && stayed.length ? "" : "single"}`}>
+        {flew.length > 0 && (
+          <div>
+            <h2>Кто улетел</h2>
+            <ul>{flew.map((x) => <li key={x.id}><b>{name(x.id)}</b> {x.text}</li>)}</ul>
+          </div>
+        )}
+        {stayed.length > 0 && (
+          <div>
+            <h2>Кто остался</h2>
+            <ul>{stayed.map((x) => <li key={x.id}><b>{name(x.id)}</b> {x.text}</li>)}</ul>
+          </div>
+        )}
+        {view.players.length > 1 && best.help > 0 && <p className="fact">Больше всех пользы: {best.name}, {many(best.help, "звезда", "звезды", "звёзд")}.</p>}
       </div>
     );
   }
   return (
     <div className="fates">
       <div>
-        <h2>Кто был внутри</h2>
-        <ul>
-          {story.fates.map((fate) => (
-            <li key={fate.id} className={fate.alive ? "" : "dead"}><b>{name(fate.id)}{fate.alive ? "" : ", посмертно"}</b> {fate.text}</li>
-          ))}
-        </ul>
+        <h2>Кто что делал ночью</h2>
+        <ul className="small">{story.nights.length ? story.nights.map((x, i) => <li key={i}>{x}</li>) : <li>Все честно спали. Верим.</li>}</ul>
       </div>
       <div>
-        <h2>Кого не пустили</h2>
-        <ul>
-          {story.outside.map((fate) => <li key={fate.id}><b>{name(fate.id)}</b> {fate.text}</li>)}
-        </ul>
+        <h2>Как это было</h2>
+        <ul className="small">{story.chronicle.map((x, i) => <li key={i}>{x}</li>)}</ul>
       </div>
-    </div>
-  );
-}
-
-function Tale({ lines }: { lines: string[] }) {
-  return (
-    <div className={`lines ${lines.length > 5 ? "long" : ""}`}>
-      {lines.map((line, i) => <p key={i} style={{ "--i": i } as CSSProperties}>{line}</p>)}
     </div>
   );
 }
 
 function Tile({ player, view, onOpen }: { player: PublicPlayer; view: PublicView; onOpen: () => void }) {
-  const profession = player.cards.find((c) => c.type === "profession");
+  const active = ["work", "night", "council", "boarding"].includes(view.phase);
+  const status = player.jailed ? "В карцере" : player.silent ? "Молчит" : player.immune ? "Под защитой" : "";
   const last = player.cards.at(-1);
-  const waiting = ["reveal", "vote", "revote"].includes(view.phase) && player.alive;
-  const status = !player.alive
-    ? "Снаружи"
-    : player.immune
-      ? "Под защитой"
-      : player.silent
-        ? "Молчит"
-        : waiting && player.done
-          ? view.phase === "reveal" ? "Открыто" : "Голос есть"
-          : waiting
-            ? "Думает"
-            : "";
+  const final = player.stash !== null;
   return (
-    <button type="button" className="tile" data-out={!player.alive} data-done={waiting && player.done} data-tied={view.tied.includes(player.id)} onClick={onOpen}>
-      <span className="tile-top"><strong>{player.name}</strong>{status && <em data-minor={waiting && !player.immune}>{status}</em>}</span>
-      {profession && <span className="tile-job">{profession.text}</span>}
-      {last && last !== profession && <span className="tile-last">{last.text}</span>}
+    <button type="button" className="tile" data-done={active && player.done} data-out={view.left.includes(player.id)} onClick={onOpen}>
+      <span className="tile-top"><strong>{player.name}</strong>{status && <em>{status}</em>}</span>
+      {final ? <span className="tile-job">Польза {player.help}, заначка {player.stash}</span> : player.cards[0] && <span className="tile-job">{player.cards[0].text}</span>}
+      {last && (final || last !== player.cards[0]) && <span className="tile-last">{last.text}</span>}
     </button>
   );
-}
-
-function monthsLabel(n: number) {
-  return n % 12 === 0 ? many(n / 12, "год", "года", "лет") : many(n, "месяц", "месяца", "месяцев");
 }

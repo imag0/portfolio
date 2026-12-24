@@ -1,10 +1,12 @@
 "use client";
 
-import { Lock, X } from "lucide-react";
+import { X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { CARD_NAMES, type CardType, type PlayerView, type PublicView } from "../types";
+import { posts } from "../content/days";
+import { CARD_NAMES, STAT_NAMES, STATS, type Delta, type PlayerView, type PublicView, type Stat } from "../types";
 import { clock, MuteButton, Sign, useSecondsLeft, useWakeLock } from "./common";
+import { MiniGame } from "./MiniGame";
 import { call, messageFor, newToken, phoneToken, rememberRoom, store, useMounted, usePlayer } from "./net";
 import { play, unlock } from "./sound";
 
@@ -217,23 +219,30 @@ function Waiting({ view, id, act, onLeave }: { view: PlayerView; id: number; act
   );
 }
 
-type Sheet = { kind: "reveal"; type: CardType } | { kind: "ability" } | null;
+const signed = (n: number) => `${n > 0 ? "+" : "−"}${String(Math.abs(n)).replace(".", ",")}`;
+const effectText = (delta: Delta) => STATS.filter((s) => delta[s]).map((s) => `${STAT_NAMES[s].toLowerCase()} ${signed(delta[s]!)}`).join(", ");
+
+const READY = ["catastrophe", "bunker", "crisis", "result", "report", "verdict", "capsule", "takeoff"];
 
 function Game({ view, act, offset, poke }: { view: PlayerView; act: Act; offset: number; poke: () => void }) {
   const me = view.me!;
   const left = useSecondsLeft(view, offset);
-  const [tab, setTab] = useState<"mine" | "all">("mine");
-  const [sheet, setSheet] = useState<Sheet>(null);
+  const [tab, setTab] = useState<"now" | "mine" | "all">("now");
+  const [sheet, setSheet] = useState(false);
   const [sent, setSent] = useState<{ key: number; what: string } | null>(null);
+  const [post, setPost] = useState<{ key: number; stat: Stat } | null>(null);
+  const [stars, setStars] = useState<{ key: number; n: number } | null>(null);
   const [problem, setProblem] = useState("");
   const pending = sent?.key === view.key ? sent.what : null;
+  const working = view.phase === "work" && post?.key === view.key && stars?.key !== view.key && me.stars === null ? post.stat : null;
+  const earned = me.stars ?? (stars?.key === view.key ? stars.n : null);
 
-  const mustReveal = view.phase === "reveal" && me.alive && !me.revealed && !pending;
-  const mustVote = me.canVote && me.vote === null && !pending;
-  const mustPick = !!me.options && me.pick === null && !pending;
-  const urgent = mustReveal || mustVote || mustPick;
+  const urgent =
+    (view.phase === "work" && !working && earned === null) ||
+    (view.phase === "night" && me.chosen === null && pending !== "night") ||
+    (me.canVote && me.vote === null && pending !== "vote");
 
-  // телефон лежит на столе: напоминаем вибрацией и звуком
+  // телефон лежит на столе: напоминаем вибрацией и звуком, и сразу открываем нужную вкладку
   const nudged = useRef(0);
   useEffect(() => {
     if (!urgent || nudged.current === view.key) return;
@@ -244,13 +253,16 @@ function Game({ view, act, offset, poke }: { view: PlayerView; act: Act; offset:
     } catch {}
   }, [urgent, view.key]);
 
-  const send = async (kind: "reveal" | "vote" | "pick" | "ability", extra: { type?: CardType; to?: number | null }) => {
+  const send = async (kind: "ready" | "work" | "score" | "night" | "vote" | "ability" | "item", extra: { post?: Stat; to?: number | null } = {}) => {
     unlock();
-    play("card");
-    setSheet(null);
     setProblem("");
-    if (kind !== "ability") setSent({ key: view.key, what: kind });
-    const result = await act(kind, view.key, extra);
+    if (!["ability", "item", "work"].includes(kind)) setSent({ key: view.key, what: kind });
+    let result = await act(kind, view.key, extra);
+    // звёзды жалко терять из-за одного сбоя сети
+    for (let i = 0; i < 3 && kind === "score" && "error" in result && result.error !== "late"; i++) {
+      await new Promise((done) => setTimeout(done, 700));
+      result = await act(kind, view.key, extra);
+    }
     if ("error" in result) {
       setSent(null);
       setProblem(messageFor(result.error));
@@ -260,103 +272,242 @@ function Game({ view, act, offset, poke }: { view: PlayerView; act: Act; offset:
 
   if (view.phase === "finale") return <PhoneFinale view={view} />;
 
+  if (working && !view.paused) {
+    return (
+      <MiniGame
+        key={view.key}
+        post={working}
+        day={view.day}
+        mode={view.mode}
+        onDone={(n) => {
+          play(n ? "star" : "miss");
+          setStars({ key: view.key, n });
+          void send("score", { to: n });
+        }}
+      />
+    );
+  }
+
+  const shown = urgent ? "now" : tab;
   const stuck = left === 0 && !view.paused;
   return (
-    <main className="phone game" data-urgent={urgent} data-out={!me.alive}>
+    <main className="phone game" data-urgent={urgent}>
       <header className="status">
         <div>
           <strong>{me.name}</strong>
-          <p>{view.paused ? "Пауза" : statusText(view, pending)}</p>
+          <p>{view.paused ? "Пауза" : statusText(view)}</p>
           {stuck && <LateNote />}
         </div>
-        {left !== null && !["catastrophe", "bunker"].includes(view.phase) && <span className={`timer ${left <= 10 ? "hurry" : ""}`}>{clock(left)}</span>}
+        {left !== null && ["work", "night", "council", "capsule", "boarding"].includes(view.phase) && <span className={`timer ${left <= 10 ? "hurry" : ""}`}>{clock(left)}</span>}
         <MuteButton />
       </header>
       {problem && <p className="problem" role="alert">{problem}</p>}
+      {!urgent && <nav className="tabs">
+        <button type="button" aria-pressed={shown === "now"} onClick={() => setTab("now")}>Сейчас</button>
+        <button type="button" aria-pressed={shown === "mine"} onClick={() => setTab("mine")}>Мой персонаж</button>
+        <button type="button" aria-pressed={shown === "all"} onClick={() => setTab("all")}>Остальные</button>
+      </nav>}
 
-      {mustVote && <Ballot view={view} onVote={(to) => send("vote", { to })} />}
-      {me.options && (
-        <section className="options">
-          <h2>{me.pick !== null || pending ? "Принято. Ждём остальных" : "Что устроим тем, кто внутри?"}</h2>
-          {!pending && me.pick === null && me.options.map((option) => (
-            <button type="button" key={option.id} onClick={() => send("pick", { to: option.id })}>
-              <strong>{option.title}</strong>
-              <span>{option.text}</span>
+      {shown === "now" && (
+        <section className="now">
+          <Now view={view} earned={earned} pending={pending} onPost={(stat) => { play("card"); setPost({ key: view.key, stat }); void send("work", { post: stat }); }} onNight={(i) => { play("card"); void send("night", { to: i }); }} onVote={(to) => { play("card"); void send("vote", { to }); }} />
+          <Tools view={view} onAbility={() => { play("tap"); if (me.ability!.needsTarget) setSheet(true); else void send("ability", { to: null }); }} onItem={() => { play("card"); void send("item"); }} />
+          {READY.includes(view.phase) && !view.paused && (
+            <button type="button" className="big-button wide" disabled={me.ready || pending === "ready"} onClick={() => { play("tap"); void send("ready"); }}>
+              {me.ready || pending === "ready" ? "Ждём остальных" : "Готово, дальше"}
             </button>
-          ))}
+          )}
         </section>
       )}
-
-      {!mustVote && !(me.options && mustPick) && (
-        <>
-          <nav className="tabs">
-            <button type="button" aria-pressed={tab === "mine"} onClick={() => setTab("mine")}>Моё</button>
-            <button type="button" aria-pressed={tab === "all"} onClick={() => setTab("all")}>Все остальные</button>
-          </nav>
-          {tab === "mine" ? (
-            <>
-              {mustReveal && <p className="call">{view.round === 1 ? "Открой профессию: нажми на неё" : "Нажми на карту, которую покажешь всем"}</p>}
-              <ul className="cards">
-                {me.cards.map((card) => {
-                  const can = mustReveal && !card.open && (view.round > 1 || card.type === "profession");
-                  return (
-                    <li key={card.type} data-open={card.open}>
-                      <button type="button" disabled={!can} onClick={() => { play("tap"); setSheet({ kind: "reveal", type: card.type }); }}>
-                        <span>{CARD_NAMES[card.type]}{card.open ? <em>Видят все</em> : <Lock aria-label="Видишь только ты" />}</span>
-                        <strong>{card.text}</strong>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              {me.ability && (
-                <section className="ability-card" data-used={me.ability.used}>
-                  <h2>Способность, одна на всю игру</h2>
-                  <strong>{me.ability.title}</strong>
-                  <p>{me.ability.rule}</p>
-                  {me.ability.used ? <p className="minor">Уже использована</p> : me.ability.why ? <p className="minor">{me.ability.why}</p> : me.alive && (
-                    <button type="button" className="big-button" disabled={!me.ability.ready} onClick={() => { play("tap"); setSheet({ kind: "ability" }); }}>Применить</button>
-                  )}
-                </section>
-              )}
-            </>
-          ) : (
-            <ul className="people">
-              {view.players.filter((p) => p.id !== me.id).map((p) => (
-                <li key={p.id} data-out={!p.alive}>
-                  <h2>{p.name}{p.alive ? "" : ", снаружи"}</h2>
-                  {p.cards.length ? p.cards.map((card) => <p key={card.type}><b>{CARD_NAMES[card.type]}:</b> {card.text}</p>) : <p className="minor">Пока ничего не показывает</p>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+      {shown === "mine" && <Mine view={view} />}
+      {shown === "all" && (
+        <ul className="people">
+          {view.players.filter((p) => p.id !== me.id).map((p) => (
+            <li key={p.id}>
+              <h2>{p.name}{p.jailed ? ", в карцере" : ""}</h2>
+              <p className="minor">Польза {p.help}{p.stash === null ? "" : `, заначка ${p.stash}`}</p>
+              {p.cards.map((card) => <p key={card.type}><b>{CARD_NAMES[card.type]}:</b> {card.text}</p>)}
+            </li>
+          ))}
+          {view.players.length === 1 && <li><p>Остальных нет. Вы и бункер, один на один.</p></li>}
+        </ul>
       )}
 
-      {sheet?.kind === "reveal" && mustReveal && (
-        <div className="sheet" role="dialog" aria-label="Показать карту">
-          <p>Увидят все. Обратно не закрыть.</p>
-          <strong>{me.cards.find((c) => c.type === sheet.type)!.text}</strong>
-          <button type="button" className="big-button" onClick={() => send("reveal", { type: sheet.type })}>Показать всем</button>
-          <button type="button" className="quiet-button" onClick={() => setSheet(null)}>Передумать</button>
-        </div>
-      )}
-      {sheet?.kind === "ability" && me.ability?.ready && (
+      {sheet && me.ability?.ready && (
         <div className="sheet" role="dialog" aria-label="Применить способность">
-          <button type="button" className="icon-button close" aria-label="Закрыть" onClick={() => setSheet(null)}><X /></button>
+          <button type="button" className="icon-button close" aria-label="Закрыть" onClick={() => setSheet(false)}><X /></button>
           <p>{me.ability.rule}</p>
-          {me.ability.needsTarget ? (
-            <div className="targets">
-              {view.players.filter((p) => p.alive && p.id !== me.id).map((p) => (
-                <button type="button" key={p.id} onClick={() => send("ability", { to: p.id })}>{p.name}</button>
-              ))}
-            </div>
-          ) : (
-            <button type="button" className="big-button" onClick={() => send("ability", { to: null })}>Применить: {me.ability.title}</button>
-          )}
+          <div className="targets">
+            {view.players.filter((p) => p.id !== me.id).map((p) => (
+              <button type="button" key={p.id} onClick={() => { play("card"); setSheet(false); void send("ability", { to: p.id }); }}>{p.name}</button>
+            ))}
+          </div>
         </div>
       )}
     </main>
+  );
+}
+
+/** Главное на экране: что от тебя нужно прямо сейчас. */
+function Now({ view, earned, pending, onPost, onNight, onVote }: { view: PlayerView; earned: number | null; pending: string | null; onPost: (stat: Stat) => void; onNight: (i: number) => void; onVote: (to: number) => void }) {
+  const me = view.me!;
+  const crisis = view.crisis;
+  switch (view.phase) {
+    case "catastrophe":
+    case "bunker":
+    case "crisis":
+      return (
+        <>
+          {view.phase === "crisis" && crisis ? (
+            <div className="notice">
+              <h2>{crisis.title}</h2>
+              <p>Нужны руки на посту «{posts[crisis.post].name}». У тебя там {bonusText(me.bonus[crisis.post])}.</p>
+            </div>
+          ) : (
+            <div className="notice">
+              <h2>Вот кто ты</h2>
+              <p>{me.cards[0]?.text}</p>
+            </div>
+          )}
+          <p className="call">Лучше всего у тебя выходит:</p>
+          <ul className="skills">
+            {[...STATS].sort((a, b) => me.bonus[b] - me.bonus[a]).map((stat) => <li key={stat} data-n={me.bonus[stat]}><b>{posts[stat].name}</b> {bonusText(me.bonus[stat])}</li>)}
+          </ul>
+        </>
+      );
+    case "work":
+      if (earned !== null) return <Earned n={earned} />;
+      return (
+        <>
+          <h2 className="ask">Куда идёшь?</h2>
+          <p>{me.rested ? "Ты хорошо спишь: плюс звезда. " : ""}{view.players.find((p) => p.id === me.id)?.jailed ? "После карцера половина сил. " : ""}Сразу начнётся мини-игра.</p>
+          <div className="choices">
+            {STATS.map((stat) => (
+              <button type="button" key={stat} data-hot={crisis?.post === stat} onClick={() => onPost(stat)}>
+                <strong>{posts[stat].name}</strong>
+                <span>{posts[stat].job}. {STAT_NAMES[stat]} {String(view.gauges[stat]).replace(".", ",")} из 10</span>
+                <em data-n={me.bonus[stat]}>{crisis?.post === stat ? "Горит! " : ""}{bonusText(me.bonus[stat])}</em>
+              </button>
+            ))}
+          </div>
+        </>
+      );
+    case "result":
+      return (
+        <div className="notice">
+          <h2>{view.result?.ok ? "Отбились" : "Не отбились"}</h2>
+          <p>{earned === null ? "Сегодня без тебя. Завтра жми быстрее." : `Твоих звёзд: ${earned}. Вся польза за игру: ${view.players.find((p) => p.id === me.id)?.help}.`}</p>
+        </div>
+      );
+    case "night":
+      if (me.chosen !== null || pending === "night") return <div className="notice"><h2>Тсс</h2><p>Сделано. Прикрой экран и делай невинное лицо.</p></div>;
+      return (
+        <>
+          <h2 className="ask">Все спят. А ты?</h2>
+          <p>Никто не узнает, что именно твоя работа. Наверное.</p>
+          <div className="choices night">
+            {me.night?.map((option, i) => (
+              <button type="button" key={i} data-kind={option.kind} onClick={() => onNight(i)}>
+                <strong>{option.text}</strong>
+                <span>{option.hint}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      );
+    case "report":
+      return (
+        <div className="notice">
+          <h2>{me.whisper ? "Ты кое-что знаешь" : view.report?.clue ? "Среди вас вор" : "Утро"}</h2>
+          <p>{me.whisper ? `${me.whisper} Говорить об этом или нет, решать тебе.` : view.report?.clue || "Смотри на планшет: там всё, что нашли утром."}</p>
+          {me.stash > 0 && <p>Твоя заначка: {me.stash}. Никому ни слова.</p>}
+        </div>
+      );
+    case "council":
+    case "boarding": {
+      if (!me.canVote) return <div className="notice"><h2>Без тебя</h2><p>В этот раз голосуют другие.</p></div>;
+      if (me.vote !== null || pending === "vote") return <div className="notice"><h2>Голос принят</h2><p>Теперь смотри всем в глаза.</p></div>;
+      return <Ballot view={view} onVote={onVote} />;
+    }
+    case "verdict": {
+      const mine = view.verdict?.id === me.id;
+      return <div className="notice"><h2>{mine ? "Тебя сажают в карцер" : view.verdict?.id === null ? "Никого не посадили" : "Дверь карцера хлопнула"}</h2><p>{mine ? "Завтра работаешь вполсилы. Можно мстительно молчать." : "Подробности на планшете."}</p></div>;
+    }
+    case "capsule":
+      return <div className="notice"><h2>Мест {view.seats}, вас {view.players.length}</h2><p>Убеждай, что лететь должен именно твой персонаж. Польза: {view.players.find((p) => p.id === me.id)?.help}. Заначка: {me.stash}, она снимает столько же голосов.</p></div>;
+    case "takeoff": {
+      const stays = view.left.includes(me.id);
+      return <div className="notice"><h2>{stays ? "Капсула улетает без тебя" : "Ты в капсуле!"}</h2><p>{stays ? "Зато весь бункер теперь твой." : "Пристегнись. Ремень один на всех."}</p></div>;
+    }
+    default:
+      return null;
+  }
+}
+
+const bonusText = (n: number) => (n > 0 ? `+${n} ${n === 1 ? "звезда" : "звезды"} за карты` : n < 0 ? "−1 звезда, не твоё" : "без бонуса");
+
+function Earned({ n }: { n: number }) {
+  return (
+    <div className="earned">
+      <b aria-label={`Звёзд: ${n}`}>{"★".repeat(n)}<i>{"★".repeat(3 - n)}</i></b>
+      <h2>{["Мимо всего", "Кое-как", "Хорошая работа", "Блестяще"][n]}</h2>
+      <p>{["Бункер делает вид, что не заметил.", "Скотч держит, и ладно.", "Бункер мурлычет.", "Прошлая смена плачет от зависти."][n]}</p>
+      <p className="hint">Ждём остальных. На планшете видно, где не хватает рук.</p>
+    </div>
+  );
+}
+
+/** Способность и багаж: одноразовые козыри. */
+function Tools({ view, onAbility, onItem }: { view: PlayerView; onAbility: () => void; onItem: () => void }) {
+  const me = view.me!;
+  if (!["crisis", "result", "report", "council", "capsule"].includes(view.phase)) return null;
+  const ability = me.ability?.ready ? me.ability : null;
+  const item = me.item?.ready ? me.item : null;
+  if (!ability && !item) return null;
+  return (
+    <div className="tools">
+      {item && (
+        <button type="button" onClick={onItem}>
+          <small>Достать из багажа, один раз</small>
+          <strong>{item.text}</strong>
+          <span>Бункеру: {effectText(item.delta) || "никакого толку"}</span>
+        </button>
+      )}
+      {ability && (
+        <button type="button" data-ability="true" onClick={onAbility}>
+          <small>Способность, один раз</small>
+          <strong>{ability.title}</strong>
+          <span>{ability.rule}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Mine({ view }: { view: PlayerView }) {
+  const me = view.me!;
+  return (
+    <>
+      <p className="call">Польза {view.players.find((p) => p.id === me.id)?.help}, заначка {me.stash}</p>
+      <ul className="cards">
+        {me.cards.map((card) => (
+          <li key={card.type} data-open={card.open}>
+            <div>
+              <span>{CARD_NAMES[card.type]}<em>{card.open ? "Видят все" : "Знаешь только ты"}</em></span>
+              <strong>{card.text}</strong>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {me.ability && (
+        <section className="ability-card" data-used={me.ability.used}>
+          <h2>Способность, одна на всю игру</h2>
+          <strong>{me.ability.title}</strong>
+          <p>{me.ability.rule}</p>
+          <p className="minor">{me.ability.used ? "Уже использована" : me.ability.why || "Кнопка на вкладке «Сейчас»"}</p>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -373,60 +524,60 @@ function LateNote() {
 function Ballot({ view, onVote }: { view: PlayerView; onVote: (to: number) => void }) {
   const me = view.me!;
   const [chosen, setChosen] = useState<number | null>(null);
+  const council = view.phase === "council";
   const list = view.players.filter((p) => me.candidates.includes(p.id));
   const target = list.find((p) => p.id === chosen);
   return (
     <section className="ballot">
-      <h2>{view.phase === "ghost" ? "Твоё слово решающее. Кто выходит к вам?" : "Кто останется снаружи?"}</h2>
+      <h2>{council ? "Кого в карцер?" : "Кто не летит?"}</h2>
+      {council && <p>{view.report?.clue} {me.whisper}</p>}
       {list.map((p) => (
         <button type="button" key={p.id} aria-pressed={chosen === p.id} onClick={() => { play("tap"); setChosen(p.id); }}>
           <strong>{p.name}</strong>
-          <span>{p.cards.map((c) => c.text).join(". ")}</span>
+          <span>Польза {p.help}{p.stash === null ? "" : `, заначка ${p.stash}`}. {p.cards.map((c) => c.text).join(". ")}</span>
         </button>
       ))}
+      {council && (
+        <button type="button" aria-pressed={chosen === -1} onClick={() => { play("tap"); setChosen(-1); }}>
+          <strong>Никого</strong>
+          <span>Улик мало, а людей жалко</span>
+        </button>
+      )}
       <div className="ballot-bar">
-        <button type="button" className="big-button" disabled={!target} onClick={() => target && onVote(target.id)}>
-          {target ? `За дверь: ${target.name}` : "Выбери, кто уходит"}
+        <button type="button" className="big-button" disabled={chosen === null} onClick={() => chosen !== null && onVote(chosen)}>
+          {chosen === -1 ? "Никого не трогать" : target ? (council ? `В карцер: ${target.name}` : `Не летит: ${target.name}`) : "Выбери"}
         </button>
       </div>
     </section>
   );
 }
 
-function statusText(view: PlayerView, pending: string | null): string {
+function statusText(view: PlayerView): string {
   const me = view.me!;
-  const speaker = view.players.find((p) => p.id === view.speaker);
   switch (view.phase) {
     case "catastrophe":
     case "bunker":
-      return "Смотри на планшет, а потом изучи, кто ты";
-    case "reveal":
-      if (!me.alive) return "Тебя выгнали, но история только начинается";
-      return me.revealed || pending ? "Карта открыта. Ждём остальных" : "Открой одну карту";
-    case "pick":
-      return me.options ? "Ты снаружи, и теперь ты судьба" : "Те, кого выгнали, выбирают вам событие";
-    case "event":
-      return view.event?.title ?? "Что-то случилось";
-    case "discuss":
-      if (!me.alive) return "Слушай, как они ругаются";
-      if (view.players.find((p) => p.id === me.id)?.silent) return "Ты молчишь до голосования. Мычать можно";
-      return view.round === 1 ? "Расскажи, чем полезен твой персонаж" : "Убеждай, что без тебя им конец";
-    case "vote":
-    case "revote":
-      if (!me.alive) return "Голосуют без тебя";
-      if (me.vote !== null || pending) return "Голос принят. Ждём остальных";
-      return me.canVote ? "Голосуй" : "В этот раз без твоего голоса";
-    case "tie":
-      return "Ничья! Смотри на планшет";
-    case "defend":
-      return view.speaker === me.id ? "Говори! Почему тебя надо спасти?" : `Слово: ${speaker?.name ?? ""}. Не перебивай`;
-    case "ghost":
-      if (me.alive) return "Решают те, кто снаружи";
-      return me.vote !== null || pending ? "Голос принят" : "Решай";
-    case "lot":
-      return "Жребий. Дыши";
-    case "exile":
-      return view.out?.id === me.id ? "Тебя выгнали. Зато теперь ты выбираешь им события" : "Дверь хлопнула";
+      return "Слушай планшет и знакомься с собой";
+    case "crisis":
+      return `День ${view.day}. Договоритесь, кто куда`;
+    case "work":
+      return "За работу!";
+    case "result":
+      return "Итог дня";
+    case "night":
+      return "Ночь. Никому не показывай экран";
+    case "report":
+      return "Утро. Кто-то врёт?";
+    case "council":
+      return view.players.find((p) => p.id === me.id)?.silent ? "Ты молчишь. Мычать можно" : "Ищем вора";
+    case "verdict":
+      return "Решение принято";
+    case "capsule":
+      return "Капсула здесь. Убеждай!";
+    case "boarding":
+      return "Последнее голосование";
+    case "takeoff":
+      return "Взлёт";
     default:
       return "";
   }
@@ -434,16 +585,14 @@ function statusText(view: PlayerView, pending: string | null): string {
 
 function PhoneFinale({ view }: { view: PlayerView }) {
   const me = view.me!;
-  const story = view.story!;
-  const fate = story.fates.find((x) => x.id === me.id);
-  const outside = story.outside.find((x) => x.id === me.id);
-  const done = view.step === 4;
+  const fate = view.story!.fates.find((x) => x.id === me.id)!;
   return (
     <main className="phone door ending-phone">
       <Sign className="sign" />
-      <h1>{!done ? "Дверь закрыта" : fate ? (fate.alive ? "Твой персонаж выживает" : "Твой персонаж не выживает") : "Тебя не пустили"}</h1>
-      <p>{!done ? "Вся история на планшете. Поднимите головы." : fate?.text ?? outside?.text}</p>
-      {done && <p className="hint">Чтобы сыграть ещё, оставайтесь на этой странице: новая партия начнётся с планшета.</p>}
+      <h1>{fate.flies ? "Твой персонаж улетает" : "Твой персонаж остаётся"}</h1>
+      <p>{fate.text}</p>
+      <p>Польза {view.players.find((p) => p.id === me.id)?.help}, заначка {me.stash}</p>
+      <p className="hint">Чтобы сыграть ещё, оставайтесь на этой странице: новая партия начнётся с планшета.</p>
       <MuteButton />
     </main>
   );

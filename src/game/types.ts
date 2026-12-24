@@ -22,42 +22,42 @@ export type Phase =
   | "lobby"
   | "catastrophe"
   | "bunker"
-  | "reveal"
-  | "pick"
-  | "event"
-  | "discuss"
-  | "vote"
-  | "tie"
-  | "defend"
-  | "revote"
-  | "ghost"
-  | "lot"
-  | "exile"
+  /** утро: что сломалось сегодня */
+  | "crisis"
+  /** посты и мини-игры */
+  | "work"
+  | "result"
+  /** тайный выбор на телефоне */
+  | "night"
+  /** что нашли утром */
+  | "report"
+  /** кого запереть */
+  | "council"
+  | "verdict"
+  /** последний разговор перед капсулой */
+  | "capsule"
+  | "boarding"
+  | "takeoff"
   | "finale";
 
-export type Story = {
-  day: string[];
-  month: string[];
-  end: string[];
-  verdict: { kind: "triumph" | "ok" | "loss" | "one" | "dead"; title: string; text: string };
-  bars: { stat: Stat; value: number; why: string[] }[];
-  fates: { id: number; alive: boolean; text: string }[];
-  outside: { id: number; text: string }[];
-};
-
 export type OpenCard = { type: CardType; text: string };
+export type Delta = Partial<Stats>;
 
-/** Что видно всем: без закрытых карт и без чужих голосов. */
+/** Что видно всем: без закрытых карт, ночных выборов и чужих голосов. */
 export type PublicPlayer = {
   id: number;
   name: string;
-  alive: boolean;
   cards: OpenCard[];
   hidden: number;
   done: boolean;
+  post: Stat | null;
+  stars: number | null;
+  points: number | null;
+  help: number;
+  stash: number | null;
+  jailed: boolean;
   immune: boolean;
   silent: boolean;
-  usedAbility: boolean;
 };
 
 export type PublicView = {
@@ -65,30 +65,30 @@ export type PublicView = {
   now: number;
   code: string;
   mode: Mode;
-  minutes: number;
+  days: number;
   phase: Phase;
   key: number;
   game: number;
-  round: number;
-  rounds: number;
+  day: number;
   until: number;
   total: number;
   paused: boolean;
-  places: number;
-  months: number;
+  seats: number;
+  gauges: Stats;
   catastrophe: { title: string; text: string } | null;
   bunker: string;
   supplies: string[];
-  event: { title: string; text: string; delta: Partial<Stats>; note: string; cancelled: boolean } | null;
-  tied: number[];
-  speaker: number | null;
-  tally: { id: number; n: number }[];
-  ballots: { from: number; to: number }[] | null;
-  out: { id: number; how: "vote" | "ghost" | "lot" } | null;
+  crisis: { title: string; text: string; post: Stat; need: number; got: number } | null;
+  result: { ok: boolean; text: string; delta: Delta } | null;
+  collapses: { stat: Stat; text: string }[];
+  report: { items: { text: string; delta: Delta }[]; spark: { text: string; delta: Delta } | null; news: { title: string; text: string; delta: Delta } | null; clue: string } | null;
+  verdict: { id: number | null; guilty: boolean; tally: { id: number; n: number }[]; ballots: { from: number; to: number }[] | null } | null;
+  leaving: { id: number; score: number }[];
+  left: number[];
   feed: { n: number; text: string; who: number | null; kind: string }[];
   claim: { id: number; c: string } | null;
   step: number;
-  story: Story | null;
+  story: { chronicle: string[]; nights: string[]; fates: { id: number; flies: boolean; text: string }[] } | null;
   players: PublicPlayer[];
 };
 
@@ -98,14 +98,20 @@ export type PlayerView = PublicView & {
   me: {
     id: number;
     name: string;
-    alive: boolean;
     cards: MyCard[];
+    bonus: Stats;
+    rested: boolean;
     ability: { title: string; rule: string; needsTarget: boolean; used: boolean; ready: boolean; why: string } | null;
-    revealed: boolean;
+    item: { text: string; delta: Delta; used: boolean; ready: boolean } | null;
+    ready: boolean;
+    post: Stat | null;
+    stars: number | null;
+    night: { kind: string; text: string; hint: string }[] | null;
+    chosen: number | null;
+    whisper: string;
+    stash: number;
     vote: number | null;
-    pick: number | null;
     canVote: boolean;
     candidates: number[];
-    options: { id: number; title: string; text: string }[] | null;
   } | null;
 };

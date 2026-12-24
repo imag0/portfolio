@@ -2,7 +2,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { advance, cleanName, createRoom, hash, MAX_PLAYERS, playerView, publicView, waitingFor, type HostAction, type Inbox, type Room } from "@/game/engine";
 import { loadBox, loadBoxes, loadClaim, loadRoom, saveBox, saveClaim, saveRoom } from "@/game/store";
-import { CARD_TYPES, type CardType } from "@/game/types";
+import { STATS, type Stat } from "@/game/types";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +51,7 @@ function hostAction(value: unknown): HostAction | null {
     return {
       do: "settings",
       ...(a.mode === "family" || a.mode === "adult" ? { mode: a.mode } : {}),
-      ...(whole(a.minutes) > 0 ? { minutes: whole(a.minutes) } : {}),
+      ...(whole(a.days) > 0 ? { days: whole(a.days) } : {}),
     };
   return null;
 }
@@ -142,9 +142,12 @@ async function act(body: Body, room: Room) {
   const k = room.key;
   const old = await loadBox(room.code, id);
   const box: Inbox = { ...(old?.tok === tok ? old : {}), tok, name: seat.name };
-  if (body.kind === "reveal" && CARD_TYPES.includes(body.type as CardType)) box.reveal = { k, type: body.type as CardType };
+  if (body.kind === "ready") box.ready = { k };
+  else if (body.kind === "work" && STATS.includes(body.post as Stat)) box.work = { k, post: body.post as Stat };
+  else if (body.kind === "score") box.score = { k, stars: whole(body.to) };
+  else if (body.kind === "night") box.night = { k, i: whole(body.to) };
   else if (body.kind === "vote") box.vote = { k, to: whole(body.to) };
-  else if (body.kind === "pick") box.pick = { k, e: whole(body.to) };
+  else if (body.kind === "item") box.item = { g: room.game, k };
   else if (body.kind === "ability") box.ability = { g: room.game, k, to: whole(body.to) >= 0 ? whole(body.to) : null };
   else return fail("bad");
   await saveBox(room.code, id, box);

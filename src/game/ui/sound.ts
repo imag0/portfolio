@@ -69,6 +69,12 @@ function noise(start: number, length: number, volume: number, cutoff: number) {
 
 const SOUNDS = {
   tap: () => tone(520, 640, 0, 0.07, 0.1),
+  miss: () => tone(190, 120, 0, 0.16, 0.16, "sawtooth"),
+  star: () => {
+    tone(660, 660, 0, 0.12);
+    tone(990, 990, 0.1, 0.25);
+  },
+  night: () => [294, 247, 220, 175].forEach((f, i) => tone(f, f, i * 0.28, 0.5, 0.14, "sine")),
   join: () => {
     tone(392, 392, 0, 0.12);
     tone(587, 587, 0.1, 0.2);
@@ -94,11 +100,6 @@ const SOUNDS = {
     tone(294, 294, 0.18, 0.14);
     tone(440, 440, 0.36, 0.3);
   },
-  tie: () => {
-    tone(440, 415, 0, 0.3, 0.2, "sawtooth");
-    tone(440, 415, 0.32, 0.45, 0.2, "sawtooth");
-  },
-  lot: () => Array.from({ length: 14 }, (_, i) => tone(700, 600, i * 0.09 + i * i * 0.017, 0.05, 0.14, "square")),
   // тяжёлая дверь
   door: () => {
     noise(0, 0.9, 0.5, 260);

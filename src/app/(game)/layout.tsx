@@ -9,7 +9,7 @@ const display = Sofia_Sans_Extra_Condensed({ variable: "--font-sofia", subsets: 
 export const metadata: Metadata = {
   metadataBase: new URL("https://echlon.dev"),
   title: "Бункер",
-  description: "Игра для компании: катастрофа одна, а мест в бункере вдвое меньше, чем людей.",
+  description: "Игра для компании: держите бункер, играйте с телефонов и ищите того, кто по ночам ест сгущёнку.",
   robots: { index: false },
 };
 

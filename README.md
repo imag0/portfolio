@@ -63,10 +63,13 @@ Every figure comes from the benchmark reports and is shown with the conditions i
 
 ## The game («Бункер»)
 
-It works with 1 to 12 players and needs no database, keys or environment variables. Rooms live for six hours in the [Runtime Cache](https://vercel.com/docs/runtime-cache) that comes with every Vercel plan; `npm run dev` and `npm start` use process memory instead.
+A co-operative survival game with a thief in it, for 1 to 12 players. Each day the tablet shows a crisis; every phone picks a post and plays a mini-game, and the stars feed five gauges. At night each phone secretly helps, gambles or steals. In the morning the table looks for the thief. A gauge that hits zero, or ends below the red line, costs a seat in the escape capsule. If there are not enough seats, the players vote.
 
-- `src/game/engine.ts` holds the rules as one pure function, `advance()`. Only the tablet's requests change a room. A phone writes only to its own inbox entry, which the tablet's next request reads. Every cache entry therefore has a single writer, and no locking is needed.
-- `publicView()` and `playerView()` decide what leaves the server. A closed card goes only to the phone that holds it. The phone proves who it is with a secret kept in its `localStorage`, which is also how it gets its character back after a reload. Another phone can take the character over only after someone taps «Пустить» on the tablet.
-- `src/game/content/*.ts` holds the cards, one per line: `text|tags`. Letters are the five numbers behind the ending (`f` food, `h` health, `t` tech, `o` order, `m` morale), words are flags. `family-*` and `adult-*` are separate pools. To add a card, add a line.
-- `src/game/ending.ts` turns the survivors' tags and flags into the story. `src/game/rules.ts` describes the abilities.
-- Devices ask the server every one to two seconds and stop after 15 idle minutes. The Hobby plan includes 1M cache reads and 200K writes a month, shared by all projects of the account.
+It needs no database, keys or environment variables. Rooms live for six hours in the [Runtime Cache](https://vercel.com/docs/runtime-cache) that comes with every Vercel plan; `npm run dev` and `npm start` use process memory instead.
+
+- `src/game/engine.ts` holds the rules as one pure function, `advance()`. Only the tablet's requests change a room. A phone writes only to its own inbox entry, which the tablet's next request reads. Every cache entry therefore has a single writer, and no locking is needed. The difficulty is in `decay`, `GAIN`, `RED` and `startDay()`.
+- `publicView()` and `playerView()` decide what leaves the server. Closed cards and night choices go only to the phone they belong to. The phone proves who it is with a secret kept in its `localStorage`, which is also how it gets its character back after a reload. Another phone can take the character over only after someone taps «Пустить» on the tablet.
+- `src/game/ui/MiniGame.tsx` holds the ten mini-games, two per post. The phone reports its own stars, so a determined player could cheat.
+- `src/game/content/*.ts` holds the texts, one per line: `text|tags`. Letters are the gauges (`f` food, `h` health, `t` tech, `o` order, `m` morale), words are flags. `family-*` and `adult-*` are separate pools, `days.ts` has the night choices. To add a card, add a line.
+- `src/game/ending.ts` turns pairs of flags into the morning stories and final fates. `src/game/rules.ts` describes the abilities.
+- Devices ask the server about once a second and stop after 15 idle minutes. The Hobby plan includes 1M cache reads and 200K writes a month, shared by all projects of the account.

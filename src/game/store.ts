@@ -7,9 +7,9 @@ import type { Claim, Inbox, Room } from "./engine";
  */
 
 const TTL = 6 * 3600;
-const memory = ((globalThis as { __bunker?: Map<string, Room> }).__bunker ??= new Map<string, Room>());
-const roomKey = (code: string) => `bunker:${code}`;
-const boxKey = (code: string, id: number) => `bunker:${code}:${id}`;
+const memory = ((globalThis as { __bunker2?: Map<string, Room> }).__bunker2 ??= new Map<string, Room>());
+const roomKey = (code: string) => `bunker2:${code}`;
+const boxKey = (code: string, id: number) => `bunker2:${code}:${id}`;
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -55,5 +55,5 @@ export async function loadBoxes(code: string, ids: number[]): Promise<Map<number
 export const saveBox = (code: string, id: number, box: Inbox) => getCache().set(boxKey(code, id), box, { ttl: TTL, name: "bunker-inbox" });
 
 /** Одна запись на комнату: просьба вернуть персонажа. Если просят двое сразу, второй телефон просто попросит ещё раз. */
-export const loadClaim = async (code: string) => ((await getCache().get(`bunker:${code}:claim`)) as Claim | null | undefined) ?? null;
-export const saveClaim = (code: string, claim: Claim) => getCache().set(`bunker:${code}:claim`, claim, { ttl: 120, name: "bunker-claim" });
+export const loadClaim = async (code: string) => ((await getCache().get(`bunker2:${code}:claim`)) as Claim | null | undefined) ?? null;
+export const saveClaim = (code: string, claim: Claim) => getCache().set(`bunker2:${code}:claim`, claim, { ttl: 120, name: "bunker-claim" });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { CardType, Mode, PlayerView, PublicView } from "../types";
+import type { Mode, PlayerView, PublicView, Stat } from "../types";
 
 export type Failure = string;
 
@@ -179,7 +179,7 @@ function usePolling<V extends PublicView>(
 // ---------- планшет ----------
 
 export type HostSeat = { code: string; token: string };
-type HostMove = { do: "start" | "again" } | { do: "pause"; on: boolean } | { do: "next"; key: number } | { do: "kick"; id: number } | { do: "claim"; c: string; ok: boolean } | { do: "settings"; mode?: Mode; minutes?: number };
+type HostMove = { do: "start" | "again" } | { do: "pause"; on: boolean } | { do: "next"; key: number } | { do: "kick"; id: number } | { do: "claim"; c: string; ok: boolean } | { do: "settings"; mode?: Mode; days?: number };
 
 const HOST_KEY = "bunker-host";
 export const savedHost = (): HostSeat | null => {
@@ -214,16 +214,15 @@ export function useHost(seat: HostSeat | null) {
       switch (view?.phase) {
         case "lobby":
           return 1300;
-        case "reveal":
-        case "vote":
-        case "revote":
-        case "pick":
-        case "ghost":
-          return 1000;
+        case "work":
+        case "night":
+        case "council":
+        case "boarding":
+          return 900;
         case "finale":
           return 5000;
         default:
-          return 1800;
+          return 1200;
       }
     },
   );
@@ -280,14 +279,13 @@ export function usePlayer(code: string, token: string, id: number | null) {
       switch (view?.phase) {
         case "lobby":
           return 2000;
-        case "reveal":
-        case "vote":
-        case "revote":
-        case "pick":
-        case "ghost":
-        case "tie":
-        case "lot":
-          return 1500;
+        case "work":
+        case "crisis":
+        case "night":
+        case "council":
+        case "boarding":
+        case "result":
+          return 1200;
         case "finale":
           return 3500;
         default:
@@ -296,7 +294,7 @@ export function usePlayer(code: string, token: string, id: number | null) {
     },
   );
   const act = useCallback(
-    (kind: "reveal" | "vote" | "pick" | "ability" | "leave", key: number, extra: { type?: CardType; to?: number | null } = {}) =>
+    (kind: "ready" | "work" | "score" | "night" | "vote" | "ability" | "item" | "leave", key: number, extra: { post?: Stat; to?: number | null } = {}) =>
       call<{ ok: true }>("act", { code, token, id, kind, key, ...extra }),
     [code, token, id],
   );
