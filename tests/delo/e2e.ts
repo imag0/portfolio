@@ -137,6 +137,14 @@ async function answer(phone: Phone): Promise<boolean> {
       // именно касанием, а не мышью: только так видно, что телефон не прокручивает страницу вместо жеста
       const box = (await ask.locator(".pile").first().boundingBox({ timeout: 800 }))!;
       await swipeUp(page, box.x + box.width / 2, box.y + 40, 130);
+    } else if (kind === "tap") {
+      for (let i = 0; i < 6; i++) await ask.locator(".speed").click({ timeout: 400, force: true });
+    } else if (kind === "quick") {
+      await ask.locator(".speed.ready").click({ timeout: 800 });
+      await shot(page, "phone-quick-wait");
+      await ask.locator(".speed.go").waitFor({ timeout: 7000 });
+      await shot(page, "phone-quick-go");
+      await ask.locator(".speed.go").click({ timeout: 800 });
     } else if (kind === "deal") {
       await deal(phone);
     } else {

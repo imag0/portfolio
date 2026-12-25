@@ -250,9 +250,12 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
   return (
     <>
       <header className="top">
+        <div className="corner-left">
         <div className="clock">
           <b>Круг {view.round}</b>
           <span>{view.last ? "последний круг" : minutes === null ? "длинная партия" : `ещё ${minutes} мин`}</span>
+        </div>
+          {shown.news && <p className="news-chip">{shown.news}</p>}
         </div>
         {!final && (
           <div className="now" aria-live="polite">
@@ -314,6 +317,7 @@ function Banner({ log, view }: { log: Log; view: PublicView }) {
       <div className={`paper ${caption.tone ?? ""}`}>
         <h2>{caption.title}</h2>
         <p>{caption.sub}</p>
+        {caption.badge && <b className="news-chip">{caption.badge}</b>}
       </div>
     );
   return (

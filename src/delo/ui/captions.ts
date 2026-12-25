@@ -6,7 +6,7 @@ import type { PublicView } from "../view";
 import type { Sound } from "./sound";
 
 /** Что написать крупно, пока планшет показывает запись, и что при этом сыграть. */
-export type Caption = { title: string; sub?: string; amount?: string; tone?: "good" | "bad"; paper?: boolean; /** подпись не с начала, а к развязке: иначе она выдаст итог */ after?: number };
+export type Caption = { title: string; sub?: string; amount?: string; tone?: "good" | "bad"; paper?: boolean; badge?: string; /** подпись не с начала, а к развязке: иначе она выдаст итог */ after?: number };
 
 const JOB_TONE = (win: unknown): Caption["tone"] => (win ? "good" : "bad");
 
@@ -17,11 +17,20 @@ export function captionFor(log: Log, view: PublicView): Caption | null {
     case "turn":
       return { title: log.text };
     case "roll": {
-      const [a, b] = d.dice as [number, number];
-      return { title: String(a + b), sub: name(log.pid), after: 0.5 };
+      return { title: (d.dice as number[]).join(" "), sub: `${name(log.pid)}: ход на сумму двух любых`, after: 0.5 };
     }
     case "event":
       return { title: log.text, sub: String(d.text), paper: true, tone: d.good ? "good" : "bad" };
+    case "news":
+      return { title: log.text, sub: String(d.text), paper: true, badge: `${d.short}, два круга` };
+    case "gift":
+      return { title: log.text, sub: (d.cells as number[]).map((c) => CELLS[c].name).join(", "), tone: "good" };
+    case "mission":
+      return { title: `${name(log.pid)} выполняет поручение Дона`, sub: log.text, amount: `+${money(Number(d.amount))}`, tone: "good" };
+    case "triple":
+      return { title: log.text, amount: `+${money(Number(d.amount))}`, tone: "good" };
+    case "pig":
+      return d.put ? { title: log.text, sub: "Кто из чужих наступит, платит $250", tone: "bad" } : { title: log.text, amount: "−$250", tone: "bad" };
     case "lap":
       return { title: `${name(log.pid)}: круг пройден`, sub: d.washed ? `Зарплата ${money(Number(d.salary))}, отмыто ${money(Number(d.washed))}` : "Зарплата чистыми", amount: `+${money(Number(d.salary) + Number(d.washed))}`, tone: "good" };
     case "buy":
@@ -38,7 +47,7 @@ export function captionFor(log: Log, view: PublicView): Caption | null {
       return { title: "Облава!", sub: log.text, amount: d.amount ? `−${money(Number(d.amount))}` : undefined, tone: "bad" };
     case "duel": {
       const reason = d.reason as { kind: string; amount?: number; cell?: number };
-      return { title: `${name(d.a)} против ${name(d.b)}`, sub: reason.kind === "rent" ? `Спорят из-за дани ${money(reason.amount!)}` : reason.kind === "steal" ? `Спорят за точку: ${CELLS[reason.cell!].name}` : "Не разойтись на тротуаре" };
+      return { title: `${name(d.a)} против ${name(d.b)}`, sub: reason.kind === "rent" ? `Спорят из-за дани ${money(reason.amount!)}` : reason.kind === "steal" ? `Спорят за точку: ${CELLS[reason.cell!].name}` : reason.kind === "shake" ? `Спорят из-за долга ${money(reason.amount!)}, которого не было` : "Не разойтись на тротуаре" };
     }
     case "duelwin":
       return { title: log.text, tone: "good", after: 0.55 };
@@ -80,6 +89,16 @@ export function soundFor(log: Log): Sound | null {
   switch (log.kind) {
     case "roll":
       return "roll";
+    case "gift":
+      return "buy";
+    case "news":
+      return "event";
+    case "mission":
+      return "win";
+    case "triple":
+      return "rain";
+    case "pig":
+      return "oink";
     case "lap":
       return "rain";
     case "buy":
@@ -130,13 +149,17 @@ export function sceneText(view: PublicView): { title: string; sub: string; until
   const s = view.scene;
   const name = (id: number | null) => view.players.find((p) => p.id === id)?.name ?? "";
   switch (s.t) {
+    case "choose": {
+      const sums = s.ways.map((w) => w.sum);
+      return { title: `${name(s.pid)} выбирает: ${sums.length > 1 ? `${sums.slice(0, -1).join(", ")} или ${sums.at(-1)}` : sums[0]}`, sub: "Советовать можно. Верить советам не обязательно", until: 0 };
+    }
     case "auction":
       return { title: s.by === null ? `Торг: ${CELLS[s.cell].name}` : `${name(s.by)} даёт ${money(s.bid)}`, sub: s.by === null ? `Начинаем с ${money(s.bid + 100)}` : `${CELLS[s.cell].name}. Кто больше?`, until: s.until };
     case "duel": {
       const versus = `${name(s.a)} против ${name(s.b)}`;
       if (s.stage === "pick") return { title: versus, sub: `${s.stake}. ${name(s.a)} выбирает игру`, until: 0 };
       if (s.stage === "bet") return { title: `${versus}: ${s.name}`, sub: "Остальные ставят $100 на победителя", until: s.until };
-      return { title: s.name, sub: s.game === "arm" ? "Локти на стол! Потом оба отмечают победителя" : s.stake, until: 0 };
+      return { title: s.name, sub: s.game === "tap" ? "Пять секунд, кто больше натапает" : s.game === "quick" ? "Кто первым нажмёт по сигналу. Поторопился и проиграл" : s.game === "arm" ? "Локти на стол! Потом оба отмечают победителя" : s.stake, until: 0 };
     }
     case "brawl":
       return { title: "Общая заварушка", sub: `${DUEL_NAMES[s.game as DuelGame][0]}. Банк ${money(s.pot)}`, until: 0 };

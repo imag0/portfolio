@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { COLORS, type PieceId } from "../content";
+import { scoreText } from "../engine";
 import type { Log, PlayingCard } from "../types";
 import type { PublicPlayer, Scene } from "../view";
-import { Build, ease, mix, noise, out, part, pop } from "./kit";
+import { Build, signboard, ease, mix, noise, out, part, pop } from "./kit";
 import { makePerson, makePiece, makeStand } from "./pieces";
 import { Bills, Confetti, bounce, makeBag, makeBoxers, makeCard, makeCoin, makeDie, makeGavel, makeGrid, makeHand, makeHorse, makeTrousers, makeWheel, tumble } from "./props";
 
@@ -40,15 +41,16 @@ export function rollShow(dice: number[], power: number): Show {
     const die = makeDie();
     die.scale.setScalar(2.3);
     group.add(die);
-    return { die, value, side: i ? 1 : -1 };
+    return { die, value, side: i - (dice.length - 1) / 2, late: i * 0.07 };
   });
   return show(
     group,
     (t) => {
-      for (const { die, value, side } of list) {
-        const k = part(t, side > 0 ? 0.08 : 0, 1.25);
+      for (const { die, value, side, late } of list) {
+        const k = part(t, late, 1.2 + late);
+        const from = side || 0.35;
         const wild = 0.6 + power * 0.9;
-        die.position.set(side * 1.75 + (1 - out(k)) * (7 + 3 * wild) * side, 1.15 + bounce(k) * 5 * wild, 0.2 - (1 - out(k)) * 3 * wild + side * 0.15);
+        die.position.set(side * 3 + (1 - out(k)) * (7 + 3 * wild) * from, 1.15 + bounce(k) * 5 * wild, 0.2 - (1 - out(k)) * 3 * wild + side * 0.15);
         tumble(die, value, k, side * 9 + value, side * 0.22);
       }
     },
@@ -131,6 +133,18 @@ function handProps(group: THREE.Group, x: number, color: string, rolls?: [number
   return () => {};
 }
 
+/** Табличка с результатом игры на скорость. */
+function scoreProp(group: THREE.Group, x: number, color: string, text: string, scale = 1) {
+  const board = signboard(text, 1.1 + text.length * 0.42, 1.5, "#ffffff", "#14161a", color);
+  group.add(board);
+  return (t: number) => {
+    const k = pop(part(t, 0.25, 0.7));
+    board.scale.setScalar(Math.max(0.01, k) * scale * 0.86);
+    board.position.set(x, 1.1 * scale, 2.1);
+    board.rotation.x = -0.3;
+  };
+}
+
 export function winShow(cast: Cast, data: Record<string, unknown>, finish: boolean): Show {
   const group = new THREE.Group();
   const game = data.game as string;
@@ -144,7 +158,8 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
   // общая заварушка: все в ряд
   if (data.brawl) {
     const picks = data.picks as Record<string, string> | undefined;
-    const ids = Object.keys(rolls ?? hands ?? picks ?? {}).map(Number);
+    const scores = data.scores as Record<string, number> | undefined;
+    const ids = Object.keys(rolls ?? hands ?? picks ?? scores ?? {}).map(Number);
     if (winner !== null && !ids.includes(winner)) ids.push(winner);
     const gap = Math.min(3.6, 11 / ids.length);
     const scale = ids.length > 2 ? 0.74 : 0.95;
@@ -153,6 +168,7 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
       const who = actor(cast.get(id), 1.05);
       group.add(who.group);
       moves.push(handProps(group, x, colorOf(cast, id), rolls?.[id], hands?.[id], scale));
+      if (scores) moves.push(scoreProp(group, x, colorOf(cast, id), scoreText(game, scores[id]), scale));
       const left = data.left as number[] | undefined;
       moves.push((t, total) => {
         const end = part(t, total * 0.5, total * 0.5 + 0.5);
@@ -175,6 +191,9 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
   const { left, right } = pair(cast, group, { a, b });
   if (game === "dice" || game === "ochko") {
     moves.push(handProps(group, -2.35, colorOf(cast, a), rolls?.[a], hands?.[a]), handProps(group, 2.35, colorOf(cast, b), rolls?.[b], hands?.[b]));
+  } else if (game === "tap" || game === "quick") {
+    const scores = data.scores as Record<string, number>;
+    moves.push(scoreProp(group, -2.35, colorOf(cast, a), scoreText(game, scores[a])), scoreProp(group, 2.35, colorOf(cast, b), scoreText(game, scores[b])));
   } else if (game === "coin") {
     const coin = makeCoin();
     group.add(coin);
@@ -517,6 +536,30 @@ export function loanShow(cast: Cast, pid: number, collect: boolean): Show {
   );
 }
 
+/** Дон Батон выдаёт награду за поручение. */
+export function missionShow(cast: Cast, pid: number): Show {
+  const group = new THREE.Group();
+  const who = actor(cast.get(pid), 1.3);
+  const don = makePerson({ suit: "#2a2d33", tie: "#d7263d", hat: "#d7263d", moustache: true });
+  don.scale.setScalar(1.5);
+  const bag = makeBag();
+  const confetti = new Confetti();
+  group.add(who.group, don, bag, confetti.mesh);
+  return show(
+    group,
+    (t) => {
+      const k = ease(part(t, 0.5, 1.2));
+      don.position.set(3.2, Math.abs(Math.sin(t * 5)) * 0.12, -0.3);
+      don.rotation.y = -0.6;
+      who.group.position.set(-2.8, Math.abs(Math.sin(part(t, 1.2, 2.4) * Math.PI * 3)) * 0.7, 0.4);
+      who.group.rotation.y = 0.6;
+      bag.position.set(mix(2.2, -1.1, k), Math.sin(k * Math.PI) * 1.8, 1.3);
+      confetti.burst(t - 1.2, -2.8);
+    },
+    { eye: [3.8, 11, 1.7], veil: 0.7, table: true },
+  );
+}
+
 export function jobShow(cast: Cast, pid: number, win: boolean): Show {
   const group = new THREE.Group();
   const who = actor(cast.get(pid), 1.3);
@@ -641,6 +684,10 @@ export function showFor(log: Log, cast: Cast): Show | null {
       return payShow(cast, pid, d.to as number | "each" | null, Number(d.amount));
     case "lap":
       return rainShow(cast, pid, 60);
+    case "mission":
+      return missionShow(cast, pid);
+    case "triple":
+      return rainShow(cast, pid, 100);
     case "loan":
       return loanShow(cast, pid, !!d.collect);
     case "job":

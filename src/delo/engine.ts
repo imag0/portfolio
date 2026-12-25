@@ -904,7 +904,7 @@ function tricksOf(g: Game, p: Player): Option[] {
   };
   return (Object.keys(CARDS) as CardKind[]).filter((c) => can[c] && p.cards.includes(c)).map((c) => ({ id: c, label: CARDS[c].title, sub: CARDS[c].text, tone: "danger" }));
 }
-const useUp = (p: Player, card: CardKind) => {
+const playCard = (p: Player, card: CardKind) => {
   p.cards.splice(p.cards.indexOf(card), 1);
   count(p, "trick");
 };
@@ -1252,7 +1252,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       else if (id === "fbi") push(g, { t: "sic", pid: p.id });
       else if (id === "shake") push(g, { t: "shake", pid: p.id });
       else if (id === "pig") {
-        useUp(p, "pig");
+        playCard(p, "pig");
         g.pigs[p.at] = p.id;
         log(g, "pig", p.id, `${p.name} оставляет свинью: ${CELLS[p.at].name}`, { cell: p.at, put: true });
       }
@@ -1260,7 +1260,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
     case "shake":
       pop(g);
       if (id === "back") return true;
-      useUp(p, "shake");
+      playCard(p, "shake");
       p.stats.rat++;
       log(g, "card", p.id, `${p.name} трясёт долг с игрока ${pl(g, Number(id)).name}`, { victim: Number(id) });
       push(g, { t: "shaken", pid: Number(id), from: p.id, amount: SHAKE });
@@ -1313,7 +1313,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
     case "steal": {
       pop(g);
       if (id === "back") return true;
-      useUp(p, "steal");
+      playCard(p, "steal");
       p.stats.rat++;
       startDuel(g, p.id, g.assets[Number(id)].owner!, { kind: "steal", cell: Number(id) }, rnd);
       return true;
@@ -1322,7 +1322,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       pop(g);
       if (id === "back") return true;
       const victim = pl(g, Number(id));
-      useUp(p, "fbi");
+      playCard(p, "fbi");
       p.stats.rat += 2;
       log(g, "card", p.id, `${p.name} звонит в Бюро: ${victim.name}`, { victim: victim.id });
       raid(g, victim, `${victim.name}, вам привет от друга.`);
@@ -1347,7 +1347,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       if (id === "pass") f.out.push(p.id);
       else if (id === "outbid") {
         const victim = f.by!;
-        useUp(p, "outbid");
+        playCard(p, "outbid");
         p.stats.rat += 1;
         g.betrayals.push({ pid: p.id, victim, score: 120 + f.bid / 2, text: `${p.name} перекупает лот из-под носа: ${pl(g, victim).name} остаётся с открытым ртом` });
         f.by = p.id;

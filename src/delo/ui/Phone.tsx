@@ -208,6 +208,7 @@ function PieceStep({ code, token, name, note, onDone, onBack, onError }: { code:
           <button key={p.id} type="button" disabled={taken.includes(p.id) || busy !== null} className={busy === p.id ? "picked" : ""} onClick={() => choose(p.id)}>
             <Piece id={p.id} color={0} />
             <span>{taken.includes(p.id) ? "Занято" : p.name}</span>
+            <small>{p.perk}</small>
           </button>
         ))}
       </div>
@@ -292,8 +293,16 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
       <Districts cells={mine.cells} />
       <p className="facts">
         {me.debt > 0 && <b className="debt">Долг {money(me.debt)}</b>}
-        {me.wash > 0 && <span>Отмоешь за круг: до {money(me.wash)}</span>}
+        {!short && me.wash > 0 && <span>Отмоешь за круг: до {money(me.wash)}</span>}
       </p>
+      {me.mission && (
+        <p className="mission">
+          <b>{me.mission.text}</b>
+          <span>
+            {me.mission.progress && `${me.mission.progress}. `}Награда {money(me.mission.pay)}
+          </span>
+        </p>
+      )}
       {!short && (
         <>
           {cells.length ? (
@@ -312,6 +321,10 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
           ) : (
             <p className="empty">Пока ни одной точки. Встань на свободную и купи.</p>
           )}
+          <p className="perk">
+            <Piece id={mine.piece} color={mine.color} />
+            Твоё свойство: {me.perk}
+          </p>
           {me.cards.length > 0 && (
             <ul className="tricks">
               {me.cards.map((c, i) => (

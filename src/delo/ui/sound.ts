@@ -131,6 +131,10 @@ const SOUNDS = {
   }),
   bid: () => ding(0, 1175),
   loan: () => [147, 139, 131, 98].forEach((f, i) => bass(i * 0.2, f)),
+  oink: () => [0, 0.2, 0.52].forEach((at, i) => {
+    tone(210 + i * 30, 120, at, 0.15, 0.24, "sawtooth");
+    noise(at, 0.12, 0.3, 700);
+  }),
   tick: () => tone(1100, 900, 0, 0.04, 0.12, "square"),
 };
 export type Sound = keyof typeof SOUNDS;

@@ -142,6 +142,10 @@ function Body({ prompt, answer, sent }: { prompt: Prompt; answer: Answer; sent: 
           </div>
         </>
       );
+    case "tap":
+      return <Tapper seconds={prompt.seconds} sent={sent} onDone={(n) => answer("score", n)} />;
+    case "quick":
+      return <Signal sent={sent} onDone={(ms) => answer("score", ms)} />;
     case "rps":
       return (
         <div className="hands">
@@ -165,6 +169,79 @@ function Body({ prompt, answer, sent }: { prompt: Prompt; answer: Answer; sent: 
         </div>
       );
   }
+}
+
+/** Натапать как можно больше. Часы идут с первого касания. */
+function Tapper({ seconds, sent, onDone }: { seconds: number; sent: boolean; onDone: (count: number) => void }) {
+  const [count, setCount] = useState(0);
+  const [left, setLeft] = useState<number | null>(null);
+  const total = useRef(0);
+  const end = useRef(0);
+  const running = left !== null && !sent;
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => {
+      const rest = end.current - performance.now();
+      setLeft(Math.max(0, rest));
+      if (rest > 0) return;
+      clearInterval(timer);
+      onDone(total.current);
+    }, 80);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- таймер один на всю попытку
+  }, [running]);
+  const hit = () => {
+    if (sent) return;
+    if (left === null) {
+      end.current = performance.now() + seconds * 1000;
+      setLeft(seconds * 1000);
+    } else if (performance.now() > end.current) return;
+    total.current++;
+    setCount(total.current);
+    navigator.vibrate?.(8);
+  };
+  return (
+    <button type="button" className="speed tap" disabled={sent} style={{ "--k": left === null ? 1 : left / (seconds * 1000) } as React.CSSProperties} onPointerDown={hit} onKeyDown={(e) => e.key === " " && !e.repeat && hit()}>
+      <strong>{left === null ? "Тапай!" : count}</strong>
+      <span>{sent ? "Время вышло" : left === null ? "Время пойдёт с первого касания" : `${Math.ceil(left / 1000)} с`}</span>
+    </button>
+  );
+}
+
+/** Нажать, как только позеленеет. Раньше времени — фальстарт. */
+function Signal({ sent, onDone }: { sent: boolean; onDone: (ms: number) => void }) {
+  const [stage, setStage] = useState<"ready" | "wait" | "go" | "early">("ready");
+  const shown = useRef(0);
+  useEffect(() => {
+    if (stage !== "wait") return;
+    const timer = setTimeout(() => {
+      setStage("go");
+      navigator.vibrate?.(60);
+    }, 1600 + Math.random() * 3000);
+    return () => clearTimeout(timer);
+  }, [stage]);
+  // время считаем с кадра, на котором зелёный действительно появился
+  useEffect(() => {
+    if (stage !== "go") return;
+    const frame = requestAnimationFrame(() => (shown.current = performance.now()));
+    return () => cancelAnimationFrame(frame);
+  }, [stage]);
+  const press = () => {
+    if (sent || stage === "early") return;
+    if (stage === "ready") return setStage("wait");
+    if (stage === "wait") {
+      setStage("early");
+      return onDone(9999);
+    }
+    onDone(Math.max(1, Math.round(performance.now() - (shown.current || performance.now()))));
+  };
+  const words = { ready: ["Готов?", "Нажми и жди зелёного"], wait: ["Жди…", "Рано нажмёшь и проиграешь"], go: ["БЕЙ!", ""], early: ["Рано!", "Фальстарт"] }[stage];
+  return (
+    <button type="button" className={`speed signal ${stage}`} disabled={sent} onPointerDown={press} onKeyDown={(e) => e.key === " " && !e.repeat && press()}>
+      <strong>{words[0]}</strong>
+      <span>{words[1]}</span>
+    </button>
+  );
 }
 
 /** Зажать, растёт сила, отпустить. */

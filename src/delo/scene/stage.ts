@@ -4,8 +4,9 @@ import { COLORS } from "../content";
 import type { Log } from "../types";
 import type { PublicView } from "../view";
 import { City, type AssetLook } from "./city";
-import { Build, dispose, ease, mix, part, setFont } from "./kit";
+import { Build, dispose, ease, mix, part, setFont, signboard } from "./kit";
 import { makePiece, makeStand } from "./pieces";
+import { makePig } from "./props";
 import { finalShow, showFor, stillFor, type Cast, type Show } from "./shows";
 
 /**
@@ -42,6 +43,9 @@ export class Stage {
   private seen = 0;
   private playing: { log: Log; start: number; length: number; show: Show | null; path: number[]; step: number } | null = null;
   private still: { key: string; show: Show; start: number } | null = null;
+  private pigs = new Map<number, THREE.Object3D>();
+  /** стрелки над клетками, куда может пойти игрок */
+  private signs: { key: string; root: THREE.Group } | null = null;
   private frame = 0;
   private last = 0;
   private clock = 0;
@@ -201,7 +205,45 @@ export class Stage {
     for (const [id, token] of this.tokens) if (!alive.has(id)) this.drop(id, token);
     for (const p of view.players) this.token(p.id, p.piece, COLORS[p.color], p.at);
     this.arrange();
+    for (const [cell, pig] of this.pigs) if (!view.pigs.includes(cell)) {
+      dispose(pig);
+      this.pigs.delete(cell);
+    }
+    for (const cell of view.pigs) this.pig(cell);
     this.events.onSettled();
+  }
+
+  private pig(cell: number) {
+    if (this.pigs.has(cell)) return;
+    const pig = makePig();
+    const at = this.city.stand(cell, 0, 1);
+    // сбоку от клетки, чтобы не стоять под фигуркой
+    pig.position.set(at.x + 0.75, 0.16, at.z + 0.55);
+    pig.scale.setScalar(0.85);
+    this.scene.add(pig);
+    this.pigs.set(cell, pig);
+  }
+
+  private setSigns(ways: { sum: number; cell: number }[], color: string) {
+    const key = ways.length ? `${color}${JSON.stringify(ways)}` : "";
+    if ((this.signs?.key ?? "") === key) return;
+    if (this.signs) dispose(this.signs.root);
+    this.signs = null;
+    if (!key) return;
+    const root = new THREE.Group();
+    for (const { sum, cell } of ways) {
+      const at = this.city.stand(cell, 0, 1);
+      const sign = new THREE.Group();
+      const board = signboard(String(sum), sum > 9 ? 2.3 : 1.9, 1.9, color, color === COLORS[2] ? "#14161a" : "#ffffff");
+      board.position.y = 2.5;
+      board.rotation.x = -0.55;
+      const arrow = new Build().add(new THREE.ConeGeometry(0.62, 1, 4), 0, 1.05, 0, color, { rx: Math.PI }).mesh();
+      sign.add(board, arrow);
+      sign.position.set(at.x, 0, at.z);
+      root.add(sign);
+    }
+    this.scene.add(root);
+    this.signs = { key, root };
   }
 
   private drop(id: number, token: Token) {
@@ -258,6 +300,8 @@ export class Stage {
     this.playing = { log, start: this.clock, length, show, path: (log.data.path as number[]) ?? [], step: 0 };
     const cell = log.data.cell as number | undefined;
     if (cell !== undefined && ["buy", "build", "sell", "steal"].includes(log.kind) && this.view!.assets[cell]) this.city.dress(cell, this.look3(cell), true);
+    if (["gift", "news"].includes(log.kind)) for (const c of (log.data.cells as number[]) ?? []) if (this.view!.assets[c]) this.city.dress(c, this.look3(c), true);
+    if (log.kind === "pig" && log.data.put) this.pig(cell!);
     this.events.onLog(log);
   }
 
@@ -342,7 +386,11 @@ export class Stage {
       if (this.still) this.still.show.update(this.clock - this.still.start, 6);
       const scene = this.view.scene;
       if (scene.t === "auction") focus = this.shot(this.city.home(scene.cell), 14, 2.3);
+      if (scene.t === "choose") focus = this.span(scene.ways.map((w) => w.cell));
     }
+    const choosing = !play && this.view?.scene.t === "choose" ? this.view.scene : null;
+    this.setSigns(choosing?.ways ?? [], choosing ? COLORS[this.view!.players.find((p) => p.id === choosing.pid)?.color ?? 0] : "");
+    this.signs?.root.children.forEach((sign, i) => (sign.position.y = Math.abs(Math.sin(this.clock * 2.6 + i * 0.7)) * 0.5));
 
     for (const token of this.tokens.values()) {
       token.hop = Math.min(1, token.hop + dt / 0.28);
@@ -385,6 +433,17 @@ export class Stage {
     return { eye: new THREE.Vector3(at.x * 0.94, d * 0.72, at.z + d * 0.95), look: new THREE.Vector3(at.x, aim, at.z + 0.6) };
   }
 
+  /** План, в который помещаются все эти клетки. */
+  private span(cells: number[]) {
+    const spots = cells.map((c) => SPOTS[c]);
+    const xs = spots.map(([x]) => x);
+    const zs = spots.map(([, z]) => z);
+    const mid = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2);
+    const size = Math.max((Math.max(...xs) - Math.min(...xs)) / this.camera.aspect, Math.max(...zs) - Math.min(...zs));
+    mid.z -= 2.4;
+    return this.shot(mid, Math.min(40, 19 + size * 1.25), 1.2);
+  }
+
   private act(play: NonNullable<Stage["playing"]>, t: number) {
     const { log, path } = play;
     const token = log.pid === null ? undefined : this.tokens.get(log.pid);
@@ -403,6 +462,10 @@ export class Stage {
     }
     const cell = log.data.cell as number | undefined;
     if (cell !== undefined && ["buy", "build", "sell", "steal"].includes(log.kind)) return this.shot(this.city.home(cell), 13.5, 2.3);
+    if (cell !== undefined && log.kind === "pig") return this.shot(this.city.stand(cell, 0, 1), 12, 1);
+    const cells = log.data.cells as number[] | undefined;
+    if (cells?.length && log.kind === "gift") return this.shot(this.city.home(cells[Math.min(cells.length - 1, Math.floor((t / play.length) * cells.length))]), 13.5, 2.3);
+    if (cells?.length && log.kind === "news") return this.span(cells);
     if (["event", "turn", "lap", "note", "card"].includes(log.kind) && token) return part(t, 0, 0.1) >= 0 ? this.shot(token.root.position, log.kind === "turn" ? 22 : 15) : null;
     return play.show ? { eye: this.eye, look: this.look } : null;
   }

@@ -844,7 +844,7 @@ describe("Меньше четырёх игроков", () => {
     for (const p of g.players) p.mission = { id: "lap", from: 0, goal: 1e9 };
     g.stack = [{ t: "turn", pid: bot.id, stage: "start", n: 1 }];
     g.busy = 0;
-    for (let now = 1000; now < 60000 && g.logN < 3; now += 1000) tick(g, new Map(), now, null, rnd);
+    for (let now = 1000; now < 60000 && !g.log.some((l) => l.kind === "roll"); now += 1000) tick(g, new Map(), now, null, rnd);
     assert.ok(g.log.some((l) => l.kind === "roll" && l.pid === bot.id));
   });
 });

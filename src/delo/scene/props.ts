@@ -328,6 +328,28 @@ export function makeBoxers() {
   return group;
 }
 
+export function makePig() {
+  const pink = "#ff9fb0";
+  const b = new Build();
+  b.ball(0.62, 0, 0.72, 0, pink, { s: [0.95, 0.86, 1.2] });
+  b.ball(0.42, 0, 0.98, 0.72, pink);
+  b.cyl(0.19, 0.21, 0.2, 0, 0.82, 1.16, "#f2788f", 18, { rx: Math.PI / 2 });
+  for (const s of [-1, 1]) {
+    b.ball(0.045, s * 0.08, 0.92, 1.28, "#8c2f45");
+    b.ball(0.08, s * 0.17, 1.14, 1.03, "#ffffff");
+    b.ball(0.05, s * 0.17, 1.14, 1.09, "#16181c");
+    b.add(new THREE.ConeGeometry(0.16, 0.3, 4), s * 0.27, 1.38, 0.64, "#f2788f", { rz: s * -0.5, rx: 0.3 });
+    for (const z of [-0.4, 0.4]) b.cyl(0.13, 0.12, 0.34, s * 0.32, 0, z, "#f2788f", 10);
+  }
+  b.ring(0.12, 0.045, 0, 0.9, -0.78, "#f2788f", { rx: 0.3 });
+  // бантик: подарок же
+  for (const s of [-1, 1]) b.ball(0.17, s * 0.17, 1.42, 0.5, "#d7263d", { s: [1.2, 0.75, 0.5] });
+  b.ball(0.09, 0, 1.42, 0.54, "#a8142a");
+  const group = new THREE.Group();
+  group.add(b.mesh());
+  return group;
+}
+
 export function makeGavel() {
   const group = new THREE.Group();
   group.add(new Build().cyl(0.1, 0.12, 2.2, 0, 0, 0, "#8f5528", 14, { rz: Math.PI / 2 }).cyl(0.42, 0.42, 1.3, 1.2, -0.65, 0, "#7a4520", 24).cyl(0.46, 0.46, 0.14, 1.2, 0.3, 0, "#f3c84a", 24).cyl(0.46, 0.46, 0.14, 1.2, -0.44, 0, "#f3c84a", 24).mesh());
