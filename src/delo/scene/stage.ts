@@ -590,8 +590,10 @@ export class Stage {
     const zs = spots.map(([, z]) => z);
     const mid = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2);
     const size = Math.max((Math.max(...xs) - Math.min(...xs)) / this.camera.aspect, Math.max(...zs) - Math.min(...zs));
-    mid.z -= 2.4;
-    return this.shot(mid, Math.min(40, 19 + size * 1.25), 1.2);
+    // клетки должны оказаться ниже заголовка
+    const d = Math.min(46, 22 + size * 1.25);
+    mid.z -= d * 0.19;
+    return this.shot(mid, d, 1.2);
   }
 
   private act(play: NonNullable<Stage["playing"]>, t: number) {

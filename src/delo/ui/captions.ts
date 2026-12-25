@@ -178,8 +178,8 @@ export function sceneText(view: PublicView): { title: string; sub: string; until
   const name = (id: number | null) => view.players.find((p) => p.id === id)?.name ?? "";
   switch (s.t) {
     case "choose": {
-      const sums = s.ways.map((w) => w.sum);
-      return { title: `${name(s.pid)} выбирает: ${sums.length > 1 ? `${sums.slice(0, -1).join(", ")} или ${sums.at(-1)}` : sums[0]}`, sub: "Советовать можно. Верить советам не обязательно", until: 0 };
+      const sums = [...new Set(s.ways.filter((w) => !w.alley).map((w) => w.sum))].sort((a, b) => a - b);
+      return { title: `${name(s.pid)} выбирает: ${sums.length > 1 ? `${sums.slice(0, -1).join(", ")} или ${sums.at(-1)}` : sums[0]}`, sub: s.ways.some((w) => w.alley) ? "Серые стрелки ведут через переулок. Советовать можно" : "Советовать можно. Верить советам не обязательно", until: 0 };
     }
     case "auction":
       return { title: s.by === null ? `Торг: ${CELLS[s.cell].name}` : `${name(s.by)} даёт ${money(s.bid)}`, sub: s.by === null ? `Начинаем с ${money(s.bid + 100)}` : `${CELLS[s.cell].name}. Кто больше?`, until: s.until };
