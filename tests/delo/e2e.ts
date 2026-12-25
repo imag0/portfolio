@@ -134,13 +134,9 @@ async function answer(phone: Phone): Promise<boolean> {
       if (kind === "roll") await shot(page, "phone-holding");
       await page.mouse.up();
     } else if (kind === "pay") {
+      // именно касанием, а не мышью: только так видно, что телефон не прокручивает страницу вместо жеста
       const box = (await ask.locator(".pile").first().boundingBox({ timeout: 800 }))!;
-      const x = box.x + box.width / 2;
-      await page.mouse.move(x, box.y + 40);
-      await page.mouse.down();
-      await page.mouse.move(x, box.y - 40, { steps: 3 });
-      await page.mouse.move(x, box.y - 110, { steps: 3 });
-      await page.mouse.up();
+      await swipeUp(page, box.x + box.width / 2, box.y + 40, 130);
     } else if (kind === "deal") {
       await deal(phone);
     } else {
@@ -158,6 +154,15 @@ async function answer(phone: Phone): Promise<boolean> {
   } catch {
     return false; // вопрос успел смениться
   }
+}
+
+async function swipeUp(page: Page, x: number, from: number, way: number) {
+  const touch = await page.context().newCDPSession(page);
+  const point = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x, y }] });
+  await point("touchStart", from);
+  for (let i = 1; i <= 6; i++) await point("touchMove", from - (way * i) / 6);
+  await point("touchEnd");
+  await touch.detach();
 }
 
 async function deal(phone: Phone) {

@@ -221,20 +221,21 @@ function Pay({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "pay" }
     ...(prompt.clean ? [{ source: "clean" as const, label: "Чистыми" }] : []),
     ...(prompt.mix ? [{ source: "mix" as const, label: "Всё, что есть" }] : []),
   ];
+  const [tried, setTried] = useState(false);
   return (
     <>
       <p className="sum">{money(prompt.amount)}</p>
       <div className="piles">
         {piles.map((p) => (
-          <Pile key={p.source} label={p.label} source={p.source} sent={sent} onPay={() => answer("pay", p.source)} />
+          <Pile key={p.source} label={p.label} source={p.source} sent={sent} tried={tried} onTry={() => setTried(true)} onPay={() => answer("pay", p.source)} />
         ))}
       </div>
-      <p className="swipe">{sent ? "Деньги ушли" : "Смахни пачку вверх"}</p>
+      <p className="swipe">{sent ? "Деньги ушли" : tried ? "Смахни вверх или нажми ещё раз" : "Смахни пачку вверх"}</p>
     </>
   );
 }
 
-function Pile({ label, source, sent, onPay }: { label: string; source: Source; sent: boolean; onPay: () => void }) {
+function Pile({ label, source, sent, tried, onTry, onPay }: { label: string; source: Source; sent: boolean; tried: boolean; onTry: () => void; onPay: () => void }) {
   const [lift, setLift] = useState(0);
   const [flown, setFlown] = useState(false);
   const from = useRef<number | null>(null);
@@ -260,12 +261,17 @@ function Pile({ label, source, sent, onPay }: { label: string; source: Source; s
         const way = from.current === null ? 0 : from.current - e.clientY;
         from.current = null;
         setLift(0);
-        if (way > 70) go();
-        else setNudge(true);
+        // не вышло смахнуть с первого раза: второе касание тоже платит
+        if (way > 45 || tried) return go();
+        setNudge(true);
+        onTry();
       }}
       onPointerCancel={() => {
         from.current = null;
         setLift(0);
+        // система перехватила жест, но рука уже шла вверх
+        if (lift > 25) go();
+        else onTry();
       }}
       onAnimationEnd={() => setNudge(false)}
       onKeyDown={(e) => e.key === "Enter" && go()}

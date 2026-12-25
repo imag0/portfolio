@@ -9,7 +9,7 @@ import type { Stage } from "../scene/stage";
 import type { Log } from "../types";
 import type { PublicPlayer, PublicView } from "../view";
 import { captionFor, sceneText, soundFor } from "./captions";
-import { Districts, MuteButton, Piece, money, useSeconds, useWakeLock } from "./common";
+import { Districts, FullButton, MuteButton, goFull, Piece, money, useSeconds, useWakeLock } from "./common";
 import { forgetHost, messageFor, openGame, savedHost, useHost, useMounted, type HostMove, type HostSeat } from "./net";
 import { play, unlock } from "./sound";
 
@@ -83,6 +83,7 @@ function Table() {
 
   const begin = async () => {
     unlock();
+    void goFull();
     play("tap");
     setBusy(true);
     setFailure(null);
@@ -102,10 +103,11 @@ function Table() {
     <main className="tablet" onPointerDown={unlock}>
       <div className="city" ref={canvas} />
       {broken && <p className="notice">Этот браузер не показывает 3D. Открой страницу в свежем Chrome.</p>}
-      {!seat && <Title stage={stage} saved={!!saved} busy={busy} failure={failure} onNew={begin} onResume={() => { unlock(); play("tap"); setSeat(saved); }} />}
+      {!seat && <Title stage={stage} saved={!!saved} busy={busy} failure={failure} onNew={begin} onResume={() => { unlock(); void goFull(); play("tap"); setSeat(saved); }} />}
       {seat && !view && !error && <p className="notice">Открываю партию…</p>}
       {view && phase === "lobby" && <Lobby view={view} move={move} onLeave={leave} />}
       {view && shown && phase !== "lobby" && <Hud view={view} shown={shown} log={log} offset={offset} move={move} stage={stage} onLeave={leave} />}
+      {(!seat || phase === "lobby") && <FullButton className="corner" />}
       {view?.claim && <Claim view={view} move={move} />}
       {error && <Trouble error={error} known={!!view} seat={seat} onLeave={leave} />}
       {asleep && (
@@ -271,6 +273,7 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
           <button type="button" className="round-button" aria-label="Помощь и отмена" onClick={() => setHelp(true)}>
             <CircleHelp />
           </button>
+          <FullButton />
           <MuteButton />
         </div>
       </header>

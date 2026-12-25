@@ -1,7 +1,7 @@
 "use client";
 
-import { Volume2, VolumeX } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DISTRICTS, pointsOf } from "../board";
 import type { PieceId } from "../content";
 import { play, toggleMute, unlock, useMuted } from "./sound";
@@ -50,6 +50,31 @@ export function MuteButton() {
       }}
     >
       {muted ? <VolumeX /> : <Volume2 />}
+    </button>
+  );
+}
+
+// ---------- полный экран ----------
+
+const watchFull = (changed: () => void) => {
+  document.addEventListener("fullscreenchange", changed);
+  return () => document.removeEventListener("fullscreenchange", changed);
+};
+/** Браузер разрешает полный экран только в ответ на касание, поэтому зовём из обработчиков кнопок. */
+export async function goFull() {
+  if (document.fullscreenElement || !document.fullscreenEnabled) return;
+  try {
+    await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    // планшет лежит на столе: переворачивать картинку не нужно
+    await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.("landscape");
+  } catch {}
+}
+export function FullButton({ className = "" }: { className?: string }) {
+  const full = useSyncExternalStore(watchFull, () => !!document.fullscreenElement, () => false);
+  if (typeof document === "undefined" || !document.fullscreenEnabled) return null;
+  return (
+    <button type="button" className={`round-button ${className}`} aria-label={full ? "Выйти из полного экрана" : "На весь экран"} onClick={() => void (full ? document.exitFullscreen().catch(() => {}) : goFull())}>
+      {full ? <Minimize /> : <Maximize />}
     </button>
   );
 }
