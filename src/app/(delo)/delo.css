@@ -237,7 +237,7 @@ html:has(.tablet) body { overflow: hidden; }
   .question p { font-size: 1.25rem; font-weight: 500; line-height: 1.32; margin-top: .4rem; text-wrap: pretty; }
   .question em { display: inline-grid; place-items: center; min-width: 3rem; height: 3rem; margin-top: .5rem; padding: 0 .5rem; border-radius: 1.5rem; background: #ffd23e; border: .16rem solid var(--color-ink); font: 900 1.9rem/1 var(--font-display); }
 
-  .speed { display: grid; place-content: center; justify-items: center; gap: .4rem; width: 100%; flex: 1 1 0; min-height: min(18rem, 40dvh); max-height: 26rem; border-radius: 1.6rem; color: #ffffff; touch-action: none; background: var(--color-green); }
+  .speed { display: grid; place-content: center; justify-items: center; gap: .4rem; width: 100%; flex: 1 1 0; min-height: min(18rem, 40dvh); border-radius: 1.6rem; color: #ffffff; touch-action: none; background: var(--color-green); }
   .speed strong { font: 900 5.2rem/.9 var(--font-display); }
   .speed span { font-size: 1.25rem; font-weight: 600; }
   .speed.tap { background: linear-gradient(0deg, var(--color-green) calc(var(--k) * 100%), #54606b 0); }
@@ -319,7 +319,8 @@ html:has(.tablet) body { overflow: hidden; }
 }
 @media (max-height: 640px) and (max-width: 500px) {
   .balances strong { font-size: 3rem; }
-  .btn { min-height: 4rem; }
+  .btn { min-height: 3.7rem; padding-block: .4rem; font-size: 1.35rem; }
+  .question h1 { font-size: 2rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .banner, .paper, .pile.nudge { animation-duration: .01s; }

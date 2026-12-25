@@ -375,7 +375,7 @@ const buildable = (g: Game, p: Player) => ownedBy(g, p.id).filter((c) => c !== C
 
 // ---------- выбор хода ----------
 
-export type Landing = { sum: number; cell: number; path: number[]; fork: boolean };
+export type Landing = { sum: number; cell: number; path: number[] };
 /** Куда можно прийти: сумма любых двух кубиков из трёх. */
 export function landings(p: Player, dice: number[]): Landing[] {
   const sums = new Set<number>();
@@ -383,13 +383,11 @@ export function landings(p: Player, dice: number[]): Landing[] {
   return [...sums].sort((a, b) => a - b).map((sum) => {
     const path: number[] = [];
     let at = p.at;
-    let fork = false;
     for (let i = 0; i < sum; i++) {
-      if (CELLS[at].next.length > 1) fork = true;
       at = CELLS[at].next[0];
       path.push(at);
     }
-    return { sum, cell: at, path, fork };
+    return { sum, cell: at, path };
   });
 }
 
@@ -419,8 +417,7 @@ function landingText(g: Game, p: Player, l: Landing): Option {
   const extra = [
     g.pigs[l.cell] !== undefined && g.pigs[l.cell] !== p.id && `Свинья! Минус ${money(PIG)}`,
     others(g, p.id).some((x) => x.at === l.cell && !x.broke) && cell.kind !== "start" && !(cell.kind === "point" && owner !== null && owner !== p.id) && "Будет разборка",
-    l.path.includes(0) && l.cell !== 0 && "и зарплата по пути",
-    l.fork && "есть переулок",
+    l.path.includes(0) && l.cell !== 0 && "По пути зарплата",
   ].filter(Boolean);
   if (g.pigs[l.cell] !== undefined && g.pigs[l.cell] !== p.id) tone = "danger";
   return { id: String(l.sum), label: `${l.sum}: ${cell.name}`, sub: [sub, ...extra].filter(Boolean).join(". "), tone };
@@ -961,10 +958,10 @@ export function promptFor(g: Game, pid: number): Prompt | null {
   switch (f.t) {
     case "turn":
       if (f.pid !== pid || f.stage === "end") return null;
-      return { kind: "roll", key, title: "Твой ход", text: "Три кубика, ходишь суммой двух любых", wait: "бросает кубики", affairs: affairsOf(g, p).length > 0 };
+      return { kind: "roll", key, title: "Твой ход", text: "Ход: сумма двух кубиков из трёх", wait: "бросает кубики", affairs: affairsOf(g, p).length > 0 };
     case "choose":
       if (f.pid !== pid) return null;
-      return choice("Куда идём?", landings(p, f.dice).map((l) => landingText(g, p, l)), "выбирает, куда идти", `Выпало ${f.dice.join(", ")}. Возьми сумму двух`);
+      return choice("Куда идём?", landings(p, f.dice).map((l) => landingText(g, p, l)), "выбирает, куда идти", `Выпало ${f.dice.join(", ")}`);
     case "mission":
       if (!f.open[pid]) return null;
       return choice("Поручение Дона", f.open[pid].map((id) => ({ id, label: MISSIONS[id].text, sub: `Награда ${money(MISSIONS[id].pay)} чистыми` })), "выбирает поручение", "Выбери одно. Вслух не читай");

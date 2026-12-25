@@ -70,6 +70,7 @@ A board game for 1 to 4 people. The tablet shows a 3D city; every decision is ma
 It needs no database, keys or environment variables: a game lives for 30 days in the same Runtime Cache that «Бункер» uses.
 
 - `src/delo/engine.ts` holds the rules as pure functions. A game is a stack of questions; the top one waits for an answer, which removes it and opens the next. A save in the middle of a duel is therefore the same as a save between turns. Money and randomness exist only here.
+- A turn is three dice, of which the player uses any two. Secret missions (`MISSIONS`), town news that changes the rules every second round (`NEWS`), one perk per piece and the trick cards all live in `content.ts`; games saved before they existed are filled in by `upgrade()`.
 - `src/delo/tick.ts` is one step of time. Only the tablet's requests run it, so each cache entry has a single writer. Every question has a key that changes after the answer, which makes a second tap harmless.
 - `src/delo/view.ts` decides what leaves the server. A player's dirty money is sent only to that player's phone, except for the sum found in a raid and the final results.
 - `src/delo/seal.ts`: after every change the tablet receives an encrypted copy of the game, and only the phones hold the key. If the cache loses the game, the two together restore it.

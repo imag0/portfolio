@@ -52,7 +52,7 @@ function Body({ prompt, answer, sent }: { prompt: Prompt; answer: Answer; sent: 
           <Throw label="Зажми и отпусти" sent={sent} onThrow={(power) => answer("roll", power)} />
           {prompt.affairs && (
             <button type="button" className="btn" disabled={sent} onClick={() => answer("affairs")}>
-              Дела<small>сделки, стройка, долги</small>
+              Дела<small>сделки, стройка, подлянки</small>
             </button>
           )}
         </>
