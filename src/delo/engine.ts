@@ -39,7 +39,7 @@ export const TOLL = 0.3;
 export const PASS = 0.12;
 /** На сколько кругов закрывает санэпидстанция. */
 export const CLOSED_FOR = 1;
-/** Во сколько раз дороже цены предложение, от которого нельзя отказаться. */
+/** Во сколько раз дороже цены предлагают за чужую точку. Решает всё равно хозяин. */
 export const TAKEOVER = 2;
 export const POCKET = 300;
 export const STEP = 100;
@@ -235,7 +235,6 @@ export function upgrade(g: Game): Game {
     if (f.t === "sic") return [{ t: "target", pid: f.pid, what: "fbi", n: frame.n }];
     if (f.t === "shake") return [{ t: "target", pid: f.pid, what: "shake", n: frame.n }];
     if (f.t === "steal") return [{ t: "spot", pid: f.pid, what: "steal", n: frame.n }];
-    if (f.t === "build") return [];
     // армрестлинга больше нет
     if (f.t === "duel" && f.options?.includes("arm")) {
       f.options = f.options.map((x) => (x === "arm" ? "stop" : x));
@@ -524,7 +523,7 @@ function wayText(g: Game, p: Player, l: Way): WayChoice {
     } else if (owner === p.id) sub = "Твоя точка, отдыхай";
     else if (shut(g, l.cell)) sub = "Закрыто санэпидстанцией, дани нет";
     else {
-      sub = `Дань ${money(rentOf(g, l.cell))}: ${pl(g, owner).name}${canTake(g, p, l.cell) ? `. Можно забрать за ${money(priceOf(l.cell) * TAKEOVER)}` : ""}`;
+      sub = `Дань ${money(rentOf(g, l.cell))}: ${pl(g, owner).name}${canTake(g, p, l.cell) ? `. Можно предложить ${money(priceOf(l.cell) * TAKEOVER)} за неё` : ""}`;
       tone = "danger";
     }
   }
@@ -1098,7 +1097,7 @@ const raceBettors = (g: Game) => g.players.filter(affordBet);
 const canBid = (g: Game, f: Extract<Frame, { t: "auction" }>) =>
   g.players.filter((p) => !p.broke && p.id !== f.by && !f.out.includes(p.id) && (p.clean >= f.bid + 100 || (f.by !== null && p.cards.includes("outbid") && p.clean >= f.bid)));
 
-/** Можно ли выкупить чужую точку силой: в районе уже есть своя, ремонта нет, денег хватает. */
+/** Можно ли предложить выкуп: в районе уже есть своя, ремонта нет, денег хватает. */
 export const canTake = (g: Game, p: Player, cell: number) => {
   const owner = ownerOf(g, cell);
   return CELLS[cell].kind === "point" && owner !== null && owner !== p.id && loose(g, cell) && !p.broke && p.clean >= priceOf(cell) * TAKEOVER && pointsOf(CELLS[cell].district).some((c) => ownerOf(g, c) === p.id);
@@ -1228,9 +1227,9 @@ export function promptFor(g: Game, pid: number): Prompt | null {
       const owner = pl(g, ownerOf(g, f.cell)!);
       const mine = pointsOf(CELLS[f.cell].district).filter((c) => ownerOf(g, c) === pid).length;
       return choice(CELLS[f.cell].name, [
-        { id: "take", label: `Забрать за ${money(priceOf(f.cell) * TAKEOVER)}`, sub: `Двойная цена чистыми. Отказаться ${owner.name} не может`, tone: "main" },
+        { id: "take", label: `Предложить ${money(priceOf(f.cell) * TAKEOVER)}`, sub: `Это двойная цена. ${owner.name} может отказаться`, tone: "main" },
         { id: "pass", label: "Не сейчас", tone: "quiet" },
-      ], "делает предложение, от которого не отказываются", `${DISTRICTS[CELLS[f.cell].district].name}: у тебя ${mine} из 3`);
+      ], "думает, предложить ли выкуп", `Точка игрока ${owner.name}. ${DISTRICTS[CELLS[f.cell].district].name}: у тебя ${mine} из 3`);
     }
     case "robbed":
       if (f.pid !== pid) return null;
@@ -1630,13 +1629,9 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       if (id === "take" && canTake(g, p, f.cell)) {
         const owner = pl(g, ownerOf(g, f.cell)!);
         const amount = priceOf(f.cell) * TAKEOVER;
-        p.clean -= amount;
-        owner.clean += amount;
-        g.assets[f.cell].owner = p.id;
-        count(p, "buy");
-        p.stats.rat++;
-        g.betrayals.push({ pid: p.id, victim: owner.id, score: priceOf(f.cell) * 0.8, text: `${p.name} делает предложение, и точка «${CELLS[f.cell].sign}» уходит от игрока ${owner.name}` });
-        log(g, "buy", p.id, `${p.name} делает предложение, от которого не отказываются`, { cell: f.cell, amount, from: owner.id });
+        // это обычная сделка: деньги и точка переходят, только если хозяин согласен
+        log(g, "note", p.id, `${p.name} предлагает ${money(amount)} за точку: ${CELLS[f.cell].name}`, {}, 1200);
+        push(g, { t: "dealwait", from: p.id, to: owner.id, give: { cells: [], money: amount }, take: { cells: [f.cell], money: 0 } });
       }
       return true;
     case "robbed": {

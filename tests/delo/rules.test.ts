@@ -291,6 +291,32 @@ describe("7. Ход", () => {
     const prompt = ask(g, a.id);
     assert.ok(prompt.kind === "build" && !prompt.lots.some((c) => c.id === x), "выше третьего не строим");
   });
+  it("окно стройки переживает сохранение на сервере", () => {
+    const { g, a } = table();
+    own(g, a.id, ...pointsOf(2));
+    a.clean = 5000;
+    act(g, a.id, { a: "affairs" }, rnd);
+    say(g, a.id, "build");
+    const stored = upgrade(JSON.parse(JSON.stringify(g)) as Game);
+    assert.equal(ask(stored, a.id).kind, "build");
+  });
+  it("чужую точку можно только предложить купить: решает хозяин", () => {
+    for (const answer of ["no", "yes"]) {
+      const { g, a, b } = table();
+      const [x, y] = pointsOf(2);
+      own(g, a.id, y);
+      own(g, b.id, x);
+      put(g, { t: "takeover", pid: a.id, cell: x });
+      const money = [a.clean, b.clean];
+      say(g, a.id, "take");
+      assert.equal(g.assets[x].owner, b.id, "пока хозяин не ответил, точка его");
+      assert.equal(ask(g, b.id).kind, "offer");
+      assert.ok(act(g, b.id, { a: answer }, rnd));
+      const paid = answer === "yes" ? priceOf(x) * TAKEOVER : 0;
+      assert.equal(g.assets[x].owner, answer === "yes" ? a.id : b.id);
+      assert.deepEqual([a.clean, b.clean], [money[0] - paid, money[1] + paid]);
+    }
+  });
   it("дань растёт каждые четыре круга, но не больше чем втрое", () => {
     const { g } = table();
     const at = (round: number) => heat({ ...g, round });
@@ -1171,7 +1197,7 @@ describe("Третья версия: глубже и честнее", () => {
     assert.equal(g.log.filter((l) => l.kind === "build").length, 1, "одна анимация на всё");
   });
 
-  it("предложение, от которого не отказываются: двойная цена, и точка твоя", () => {
+  it("выкуп предлагают, только если в районе уже есть своя точка", () => {
     const { g, a, b } = table();
     own(g, b.id, 3);
     const rent: Frame = { t: "rent", pid: a.id, cell: 3, amount: 40 };
@@ -1181,10 +1207,7 @@ describe("Третья версия: глубже и честнее", () => {
     own(g, a.id, 1);
     put(g, rent);
     say(g, a.id, "clean", rnd, "pay");
-    const before = [a.clean, b.clean];
-    say(g, a.id, "take");
-    assert.equal(g.assets[3].owner, a.id);
-    assert.deepEqual([a.clean, b.clean], [before[0] - priceOf(3) * TAKEOVER, before[1] + priceOf(3) * TAKEOVER]);
+    assert.deepEqual(ids(ask(g, a.id)), ["take", "pass"]);
   });
 
   it("казино: ставят все сразу, каждый на своё, и чужая ставка не сбрасывает мою", () => {

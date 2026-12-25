@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { upgrade } from "../../src/delo/engine";
 import type { Game } from "../../src/delo/types";
 import { publicView } from "../../src/delo/view";
 import { simulate } from "./sim";
@@ -13,6 +14,9 @@ function healthy(g: Game) {
     if (p.broke) assert.ok(!Object.values(g.assets).some((a) => a.owner === p.id));
   }
   assert.ok(g.stack.length < 12, "стопка вопросов не растёт");
+  // сервер читает партию через upgrade: у новой партии он не должен ничего менять
+  const stored = JSON.stringify(g);
+  assert.equal(JSON.stringify(upgrade(JSON.parse(stored) as Game)), stored, `upgrade портит партию на вопросе ${g.stack.at(-1)?.t}`);
   if (g.phase === "play") for (const p of publicView(g, 0).players) assert.ok(!("dirty" in p));
 }
 
