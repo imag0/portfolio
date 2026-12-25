@@ -114,6 +114,9 @@ html:has(.tablet) body { overflow: hidden; }
   .card .worth { font-family: var(--font-display); font-weight: 900; font-size: 4rem; line-height: .88; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .card .districts { grid-column: 1 / -1; font-size: 1.12rem; justify-content: space-between; gap: .1em; margin-top: .35rem; padding-left: .2rem; }
   .card-note { grid-column: 1 / -1; font-size: 1.1rem; font-weight: 600; color: var(--color-soft); padding: .25rem 0 0 .3rem; line-height: 1.1; }
+  .card { text-align: left; cursor: pointer; }
+  .card-place { grid-column: 1 / -1; display: flex; align-items: center; gap: .45rem; margin-top: .4rem; padding-left: .2rem; font-size: 1.2rem; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; }
+  .card-place i { flex: none; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: .14rem solid var(--color-ink); background: var(--c); }
   .card.broke { background: #f1ece6; }
   .card.broke > .piece { filter: grayscale(1); }
 
@@ -244,7 +247,62 @@ html:has(.tablet) body { overflow: hidden; }
   .speed.tap:active { filter: brightness(1.12); }
   .speed.signal.ready { background: var(--color-ink); }
   .speed.signal.wait, .speed.signal.early { background: var(--color-red); }
-  .kind-tap .question, .kind-quick .question { margin-block: 0; }
+  .kind-tap .question, .kind-quick .question, .kind-stop .question { margin-block: 0; }
+  .speed.safe { background: var(--color-ink); justify-items: stretch; padding-inline: 1.2rem; text-align: center; }
+  .speed.safe.run { background: #2b3440; }
+  .dial { position: relative; display: block; width: min(29rem, 84vw); height: 5.4rem; margin-block: 1rem; border-radius: .8rem; border: .24rem solid #ffffff; background: linear-gradient(90deg, #c01f33, #ff9d3c 27%, #ffd23e 38%, #2fbf6b 47% 53%, #ffd23e 62%, #ff9d3c 73%, #c01f33); }
+  .dial b { position: absolute; top: -1rem; bottom: -1rem; width: .7rem; margin-left: -.35rem; border-radius: .35rem; background: #ffffff; box-shadow: 0 0 0 .22rem var(--color-ink); }
+
+  /* ---------- где я ---------- */
+  .here { display: flex; align-items: center; gap: .55rem; padding: .4rem 1rem .45rem; font-size: 1.15rem; font-weight: 500; line-height: 1.15; background: #eef3f6; border-bottom: .12rem solid var(--color-line); }
+  .here i { flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: .16rem solid var(--color-ink); }
+  .here b { font-weight: 800; }
+  .map { display: block; width: 100%; height: auto; max-height: 34dvh; font-family: var(--font-golos), system-ui, sans-serif; }
+  .property .map { margin-bottom: .5rem; }
+  .map-ring { transform-box: fill-box; transform-origin: center; animation: here 1.4s ease-in-out infinite; }
+  @keyframes here { 50% { transform: scale(1.35); opacity: .45; } }
+
+  .kind-go { gap: .5rem; }
+  .kind-go .question { margin-block: 0; }
+  .kind-go .question h1 { font-size: 2.1rem; }
+  .kind-go .question p { margin-top: .1rem; font-size: 1.1rem; }
+  .phone:has(.kind-go) .property, .phone:has(.kind-build) .property, .phone:has(.kind-bet) .property { display: none; }
+  .phone:has(.kind-go) .decision, .phone:has(.kind-build) .decision, .phone:has(.kind-bet) .decision { padding-top: .5rem; }
+  .kind-go .map { flex: 0 1 auto; min-height: 9rem; }
+  .tabs { display: flex; gap: .4rem; }
+  .tabs button { flex: 1 1 0; min-height: 3rem; padding: .3rem .3rem .35rem; border-radius: .8rem; border: .16rem solid var(--color-line); font-size: 1.05rem; line-height: 1.1; font-weight: 700; }
+  .tabs small { display: block; font-size: .92rem; font-weight: 500; }
+  .tabs button[aria-selected="true"] { background: var(--color-ink); border-color: var(--color-ink); color: #ffffff; }
+  .ways { display: grid; gap: .5rem; overflow-y: auto; min-height: 9.4rem; align-content: start; flex: 1 1 0; }
+  .way { display: grid; grid-template-columns: 3.7rem 1fr; align-items: center; gap: .7rem; min-height: 4.3rem; padding: .35rem .8rem .4rem .4rem; text-align: left; border-radius: .9rem; border: .19rem solid var(--color-line); }
+  .way strong { display: grid; place-items: center; align-self: stretch; border-radius: .6rem; background: var(--color-ink); border-bottom: .55rem solid var(--c); color: #ffffff; font: 900 2.4rem/1 var(--font-display); }
+  .way b { display: block; font-size: 1.22rem; line-height: 1.12; font-weight: 800; }
+  .way small { display: block; font-size: 1.02rem; line-height: 1.2; font-weight: 500; margin-top: .1rem; }
+  .way.main { border-color: var(--color-green); background: #eaf7ea; }
+  .way.danger { border-color: var(--color-red); background: #fdeeee; }
+  .way:active:not(:disabled) { transform: scale(.985); }
+  .way:disabled { opacity: .45; }
+
+  .kind-build .question, .kind-bet .question { margin-block: 0; }
+  .lots-plan { display: grid; gap: .5rem; overflow-y: auto; min-height: 0; align-content: start; flex: 1 1 0; }
+  .lot { display: grid; grid-template-columns: 3.6rem 1fr 3.6rem; align-items: center; gap: .6rem; padding: .4rem; border-radius: .9rem; border: .16rem solid var(--color-line); border-left: .9rem solid var(--c); }
+  .lot button { height: 3.8rem; border-radius: .8rem; border: .19rem solid var(--color-ink); font: 900 2.4rem/1 var(--font-display); }
+  .lot button:disabled { opacity: .25; }
+  .lot b { display: block; font-size: 1.12rem; line-height: 1.12; }
+  .lot small { display: block; font-size: 1rem; line-height: 1.2; font-weight: 500; }
+  .lot i { display: flex; gap: .25rem; margin-block: .25rem; }
+  .lot em { flex: 1 1 0; height: .75rem; border-radius: .2rem; box-shadow: inset 0 0 0 .12rem var(--color-line); }
+  .lot em.had { background: var(--color-ink); box-shadow: none; }
+  .lot em.new { background: var(--color-green); box-shadow: none; }
+
+  .chips { display: flex; justify-content: center; gap: .9rem; }
+  .chips button { width: 6.2rem; height: 6.2rem; border-radius: 50%; border: .5rem dashed #ffffff; outline: .19rem solid var(--color-ink); background: #54606b; color: #ffffff; font: 900 1.8rem/1 var(--font-display); }
+  .chips button:nth-child(2) { background: #1f56b0; }
+  .chips button:nth-child(3) { background: var(--color-red); }
+  .chips button[aria-checked="true"] { transform: translateY(-.4rem) scale(1.08); outline: .4rem solid #ffd23e; }
+  .pot { text-align: center; font-size: 1.1rem; font-weight: 600; }
+  .spots { margin-top: auto; }
+  .whole-perk { display: block; font-weight: 700 !important; color: var(--color-green) !important; }
   .mission { margin-top: .6rem; padding: .45rem .8rem .55rem; border-radius: .7rem; background: var(--color-ink); color: #ffffff; line-height: 1.25; }
   .mission b { display: block; font-size: 1.12rem; }
   .mission span { font-size: 1.02rem; font-weight: 500; }
@@ -321,7 +379,15 @@ html:has(.tablet) body { overflow: hidden; }
   .balances strong { font-size: 3rem; }
   .btn { min-height: 3.7rem; padding-block: .4rem; font-size: 1.35rem; }
   .question h1 { font-size: 2rem; }
+  .here { padding-block: .25rem .3rem; font-size: 1.05rem; }
+  .map { max-height: 27dvh; }
+  .kind-go .map { min-height: 7.5rem; }
+  .way { min-height: 3.6rem; }
+  .way b { font-size: 1.1rem; }
+  .way small { font-size: .95rem; }
+  .chips button { width: 5rem; height: 5rem; font-size: 1.5rem; }
+  .stack.two .btn small { font-size: .95rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .banner, .paper, .pile.nudge { animation-duration: .01s; }
+  .banner, .paper, .pile.nudge, .map-ring { animation-duration: .01s; }
 }

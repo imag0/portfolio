@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { PlayingCard } from "../types";
-import { Build, canvas, fontOf, line, noise } from "./kit";
+import { Build, canvas, fontOf, line, noise, signboard } from "./kit";
 
 /** Реквизит крупных сцен. */
 
@@ -402,4 +402,93 @@ export class Confetti {
     }
     this.mesh.instanceMatrix.needsUpdate = true;
   }
+}
+
+/** Пыль из-под подставки: общий запас клубов на все фигурки. */
+export class Puffs {
+  readonly mesh: THREE.InstancedMesh;
+  private list: { at: THREE.Vector3; age: number; seed: number }[] = [];
+  private dummy = new THREE.Object3D();
+  private next = 0;
+  constructor(private count = 28) {
+    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.3, 1), new THREE.MeshBasicMaterial({ color: "#fffaf0", transparent: true, opacity: 0.75, depthWrite: false }), count);
+    this.mesh.frustumCulled = false;
+    this.list = Array.from({ length: count }, (_, seed) => ({ at: new THREE.Vector3(), age: 9, seed }));
+    this.tick(0);
+  }
+  puff(at: THREE.Vector3, amount = 4) {
+    for (let i = 0; i < amount; i++) {
+      const p = this.list[this.next++ % this.count];
+      p.at.copy(at);
+      p.age = 0;
+    }
+  }
+  /** true, пока есть что рисовать */
+  tick(dt: number) {
+    let busy = false;
+    this.list.forEach((p, i) => {
+      p.age += dt;
+      const k = p.age / 0.45;
+      if (k < 1) busy = true;
+      const a = p.seed * 2.4;
+      this.dummy.position.set(p.at.x + Math.cos(a) * (0.7 + k * 0.7), 0.25 + k * 0.3, p.at.z + Math.sin(a) * (0.5 + k * 0.5));
+      this.dummy.scale.setScalar(k < 1 ? Math.sin(k * Math.PI) * 0.9 : 0);
+      this.dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, this.dummy.matrix);
+    });
+    this.mesh.visible = busy;
+    if (busy) this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/** Кабина лифта в шахте: видно крышу, трос и пассажиров. */
+export function makeLift() {
+  const shaft = new Build().box(0.3, 14, 0.5, -3.1, -2, -1.2, "#7d8b99").box(0.3, 14, 0.5, 3.1, -2, -1.2, "#7d8b99").box(6.4, 14, 0.2, 0, -2, -1.6, "#d9e2e8");
+  for (let i = 0; i < 9; i++) shaft.box(6, 0.1, 0.12, 0, -1.6 + i * 1.5, -1.45, "#b6c3cc");
+  const cage = new Build()
+    .rbox(5.4, 0.22, 2.4, 0.08, 0, -0.22, 0, "#7a4520").rbox(5.4, 0.24, 2.4, 0.1, 0, 3.5, 0, "#d9a521").box(5.2, 3.5, 0.08, 0, 0, -1.15, "#a5392f")
+    .cyl(0.32, 0.32, 0.2, 0, 3.74, 0, "#3b4047", 20);
+  for (const x of [-2.6, 2.6]) for (const z of [-1.1, 1.1]) cage.cyl(0.07, 0.07, 3.5, x, 0, z, "#f0c23c", 12);
+  for (let i = 0; i < 6; i++) cage.box(0.04, 3.3, 0.03, -2.15 + i * 0.86, 0.1, -1.08, "#d9a521");
+  const cabin = new THREE.Group();
+  cabin.add(cage.mesh());
+  const rope = new Build().cyl(0.05, 0.05, 9, 0, 0, 0, "#3b4047", 8).mesh();
+  rope.position.y = 3.9;
+  cabin.add(rope);
+  const group = new THREE.Group();
+  const back = shaft.mesh();
+  group.add(back, cabin);
+  return { group, cabin, rope, back };
+}
+
+export function makeTyre() {
+  const group = new THREE.Group();
+  group.add(new Build().ring(0.95, 0.36, 0, 0, 0, "#26282c").cyl(0.62, 0.62, 0.3, 0, -0.15, 0, "#e7ebee", 24, { rx: Math.PI / 2 }).cyl(0.2, 0.2, 0.36, 0, -0.18, 0, "#8a949c", 16, { rx: Math.PI / 2 }).mesh());
+  return group;
+}
+export function makeNail() {
+  const group = new THREE.Group();
+  group.add(new Build().cyl(0.28, 0.28, 0.08, 0, 1.5, 0, "#aab4bb", 20).cyl(0.08, 0.08, 1.3, 0, 0.2, 0, "#c5ced4", 12).add(new THREE.ConeGeometry(0.08, 0.3, 12), 0, 0.06, 0, "#c5ced4", { rx: Math.PI }).mesh());
+  return group;
+}
+export function makeUmbrella(color: string) {
+  const b = new Build();
+  for (let i = 0; i < 8; i++) b.add(new THREE.SphereGeometry(2.1, 4, 8, (i / 8) * Math.PI * 2, Math.PI / 4, 0, Math.PI / 2.5), 0, 0, 0, i % 2 ? "#ffffff" : color, { s: [1, 0.72, 1] });
+  b.cyl(0.05, 0.05, 2.6, 0, -1, 0, "#7a4520", 10).ball(0.09, 0, 1.6, 0, "#7a4520");
+  b.tube([[0, -1, 0], [0, -1.22, 0], [0.13, -1.34, 0], [0.26, -1.2, 0]], 0.06, "#7a4520", 12);
+  const group = new THREE.Group();
+  group.add(b.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide })));
+  return group;
+}
+/** Телефонная будка: из неё звонят в Бюро. */
+export function makeBooth() {
+  const b = new Build().rbox(1.7, 0.2, 1.7, 0.05, 0, 0, 0, "#8d1f2a").rbox(1.8, 0.34, 1.8, 0.1, 0, 3.3, 0, "#c3303d").box(1.5, 3.1, 0.08, 0, 0.2, -0.75, "#c3303d");
+  for (const x of [-0.78, 0.78]) for (const z of [-0.78, 0.78]) b.box(0.13, 3.1, 0.13, x, 0.2, z, "#c3303d");
+  b.rbox(0.6, 0.8, 0.25, 0.06, 0.2, 1.4, -0.6, "#23262b").cyl(0.17, 0.17, 0.06, 0.2, 1.75, -0.44, "#e7ebee", 18, { rx: Math.PI / 2 }).pill(0.07, 0.35, -0.2, 1.8, -0.4, "#14161a");
+  const group = new THREE.Group();
+  group.add(b.mesh());
+  const sign = signboard("ТЕЛЕФОН", 1.5, 0.3, "#ffffff", "#8d1f2a", "#ffffff");
+  sign.position.set(0, 3.47, 0.92);
+  group.add(sign);
+  return group;
 }

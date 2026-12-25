@@ -326,5 +326,7 @@ export function useAfterShow(view: PhoneView | null, offset: number): { view: Ph
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- shown нужен только для первого показа
   }, [view, offset]);
-  return { view: shown, watching: !!view && view !== shown && view.phase !== "lobby" };
+  // мой вопрос не изменился, а новость пришла из-за чужого ответа: экран не трогаем, иначе собьётся начатое
+  const same = !!shown?.me?.prompt && shown.me.prompt.key === view?.me?.prompt?.key;
+  return { view: shown, watching: !!view && view !== shown && view.phase !== "lobby" && !same };
 }

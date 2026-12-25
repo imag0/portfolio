@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { CASINO, CELLS, DISTRICTS, pointsOf } from "../board";
-import { CARDS, COLORS, PIECES, type CardKind, type PieceId } from "../content";
+import { CARDS, COLORS, DISTRICT_PERKS, PIECES, type CardKind, type PieceId } from "../content";
 import type { PhoneView, PublicPlayer } from "../view";
 import { Decision } from "./Decision";
+import { CityMap, Here } from "./Map";
 import { Districts, Piece, money, useWakeLock } from "./common";
 import { call, lastGame, messageFor, newToken, phoneToken, rememberGame, store, useAfterShow, useMounted, usePlayer } from "./net";
 
@@ -286,10 +287,11 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
           <strong>{money(me.dirty)}</strong>
         </div>
       </header>
+      <Here view={view} id={id} />
       <Property view={view} mine={mine} me={me} short={!!prompt} />
       {error && error !== "stale" && <p className="offline" role="status">{messageFor(error === "room" ? "net" : error)}</p>}
       <section className="decision" aria-live="polite">
-        {prompt ? <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} /> : <Idle view={view} watching={watching} id={id} />}
+        {prompt ? <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} view={view} id={id} /> : <Idle view={view} watching={watching} id={id} />}
       </section>
     </main>
   );
@@ -299,9 +301,11 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
   const cells = [...mine.cells].sort((a, b) => a - b);
   return (
     <section className="property">
+      {!short && <CityMap view={view} id={mine.id} />}
       <Districts cells={mine.cells} />
       <p className="facts">
         {me.debt > 0 && <b className="debt">Долг {money(me.debt)}</b>}
+        {!short && <span>{me.grit > 0 ? "Можешь один раз отказаться платить" : "Отказ потрачен, новый на старте"}</span>}
         {!short && me.wash > 0 && <span>Отмоешь за круг: до {money(me.wash)}</span>}
       </p>
       {me.mission && (
@@ -322,7 +326,8 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
                 return (
                   <li key={c} style={{ "--c": district >= 0 ? DISTRICTS[district].color : "#ffd23e" } as React.CSSProperties}>
                     <b>{CELLS[c].name}</b>
-                    <span>{c === CASINO ? "проигрыши твои" : `дань ${money(view.assets[c].rent)}${whole ? ", район твой" : ""}`}</span>
+                    <span>{c === CASINO ? "проигрыши твои" : view.assets[c].shut ? "закрыто санэпидстанцией" : `дань ${money(view.assets[c].rent)}${view.assets[c].level ? `, уровень ${view.assets[c].level}` : ""}`}</span>
+                    {whole && c === pointsOf(district)[0] && <span className="whole-perk">Район твой: {DISTRICT_PERKS[district]}</span>}
                   </li>
                 );
               })}

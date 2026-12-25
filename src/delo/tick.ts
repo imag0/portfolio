@@ -1,5 +1,5 @@
 import { botAction } from "./bot";
-import { act, addBot, addPlayer, createGame, upgrade, expire, finishGame, fits, log, pace, pl, promptFor, startGame, waiting } from "./engine";
+import { act, addBot, addPlayer, createGame, upgrade, expire, finishGame, fits, log, pace, pl, promptFor, settle, startGame, waiting } from "./engine";
 import type { Action, Claim, Game, Mode, Rng } from "./types";
 import type { PieceId } from "./content";
 
@@ -49,6 +49,8 @@ export function tick(g: Game, boxes: Map<number, Inbox>, now: number, action: Ho
       if (box?.move && box.tok === p.tok && fits(g, id, box.move)) act(g, id, { a: box.move.a, v: box.move.v }, rnd);
     }
     expire(g, now, rnd);
+    // партию из старой версии могли открыть на вопросе, которого больше нет
+    if (!waiting(g).length) settle(g, rnd);
     if (now >= g.busy + 700 / pace.k) {
       const bot = waiting(g).find((id) => pl(g, id).bot);
       if (bot !== undefined) act(g, bot, botAction(g, bot, promptFor(g, bot)!, rnd), rnd);

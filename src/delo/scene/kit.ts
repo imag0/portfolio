@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /** Конструктор: всё в городе собрано из простых тел с цветом в вершинах, поэтому дом целиком рисуется за один вызов. */
@@ -43,6 +44,18 @@ export class Build {
   }
   pill(r: number, h: number, x: number, y: number, z: number, color: string, place?: Place) {
     return this.add(new THREE.CapsuleGeometry(r, h, 6, 12), x, y, z, color, place);
+  }
+  /** коробка со скруглёнными рёбрами: блик на ребре отличает предмет от заготовки */
+  rbox(w: number, h: number, d: number, r: number, x: number, y: number, z: number, color: string, place?: Place) {
+    return this.add(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), x, y + h / 2, z, color, place);
+  }
+  /** гнутая трубка через точки */
+  tube(points: [number, number, number][], r: number, color: string, seg = 20) {
+    return this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), seg, r, 12), 0, 0, 0, color);
+  }
+  /** тело вращения: пары «радиус, высота» снизу вверх */
+  spin(profile: [number, number][], x: number, y: number, z: number, color: string, place?: Place, seg = 28) {
+    return this.add(new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), seg), x, y, z, color, place);
   }
   /** двускатная крыша */
   gable(w: number, h: number, d: number, x: number, y: number, z: number, color: string, ry = 0) {
@@ -97,11 +110,12 @@ export function signboard(text: string, w: number, h: number, back: string, ink:
     c.fillRect(H * 0.07, H * 0.07, W - H * 0.14, H - H * 0.14);
     line(c, text, W / 2, H / 2, H * 0.78, W * 0.88, ink);
   });
-  const side = new THREE.MeshStandardMaterial({ color: "#3b3f45", roughness: 0.8 });
-  const face = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), [side, side, side, side, face, side]);
-  mesh.castShadow = true;
-  return mesh;
+  // щит и надпись отдельно: коробка с шестью материалами стоила шесть вызовов отрисовки
+  const board = new Build().box(w, h, 0.12, 0, -h / 2, 0, "#3b3f45").mesh();
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  face.position.z = 0.062;
+  board.add(face);
+  return board;
 }
 
 // ---------- уборка ----------

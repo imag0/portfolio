@@ -5,7 +5,7 @@ import { Build, canvas, dispose, line, mix, noise, paint, pop, signboard } from 
 
 /** Город: суша, река, мосты, дома, деревья, машины. Меняется только то, что куплено. */
 
-export type AssetLook = { owner: string | null; level: number; rent: number; price: number };
+export type AssetLook = { owner: string | null; level: number; rent: number; price: number; shut?: boolean };
 
 const WATER = -0.55;
 /** Русло: z → x. Пересекает дорогу дважды, там мосты. */
@@ -99,6 +99,7 @@ function tileTexture(id: number, look: AssetLook | null) {
       disc(124, district.color);
       disc(96, look.owner ?? "#ffffff");
       const ink = look.owner ? inkOn(look.owner) : "#14161a";
+      if (look.shut) return line(c, "ЗАКРЫТО", 128, 130, 70, 172, ink);
       line(c, look.owner ? "ДАНЬ" : "ЦЕНА", 128, 82, 42, 120, ink, 800);
       line(c, String(look.owner ? look.rent : look.price), 128, 142, 104, 172, ink);
       return;
@@ -120,6 +121,8 @@ export class City {
   private boats: { mesh: THREE.Object3D; phase: number; base: THREE.Vector3; way: number }[] = [];
   private waves: THREE.Texture;
   private clouds: THREE.Object3D[] = [];
+  /** тень города запечена: её пора перерисовать */
+  stale = true;
 
   constructor() {
     this.waves = this.water();
@@ -130,6 +133,13 @@ export class City {
     this.traffic();
     this.skyline();
     for (const cell of CELLS) this.lot(cell.id);
+    const rims = new Build();
+    for (const cell of CELLS) {
+      const [x, z] = SPOTS[cell.id];
+      const r = cell.id < RING_SIZE ? 1.3 : 1;
+      rims.cyl(r, r + 0.06, 0.16, x, 0.02, z, "#ffffff", 32);
+    }
+    this.root.add(rims.mesh());
   }
 
   /** Где стоит фигурка: до четырёх на клетке, чтобы не слипались. */
@@ -147,16 +157,9 @@ export class City {
   private lot(id: number) {
     const group = new THREE.Group();
     const [x, z] = SPOTS[id];
-    const tile = new THREE.Mesh(new THREE.CylinderGeometry(id < RING_SIZE ? 1.3 : 1, id < RING_SIZE ? 1.36 : 1.06, 0.16, 40), [
-      new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.8 }),
-      new THREE.MeshBasicMaterial({ toneMapped: false }),
-      new THREE.MeshStandardMaterial({ color: "#ffffff" }),
-    ]);
-    // верх цилиндра развёрнут так, чтобы надпись читалась с камеры
-    tile.rotation.y = Math.PI / 2;
-    tile.geometry.rotateY(0);
-    tile.position.set(x, 0.1, z);
-    tile.receiveShadow = true;
+    const tile = new THREE.Mesh(new THREE.CircleGeometry(id < RING_SIZE ? 1.3 : 1, 40), new THREE.MeshBasicMaterial({ toneMapped: false }));
+    tile.rotation.x = -Math.PI / 2;
+    tile.position.set(x, 0.186, z);
     this.root.add(tile);
     const home = this.home(id);
     group.position.copy(home);
@@ -175,7 +178,8 @@ export class City {
     if (hop) lot.hop = 1;
     if (key === lot.key) return;
     lot.key = key;
-    const [, face] = lot.tile.material as THREE.MeshBasicMaterial[];
+    this.stale = true;
+    const face = lot.tile.material as THREE.MeshBasicMaterial;
     face.map?.dispose();
     face.map = tileTexture(id, full);
     face.needsUpdate = true;
@@ -190,6 +194,12 @@ export class City {
       const pad = new Build().box(2.9, 0.07, 2.7, 0, 0.0, 0.1, DISTRICTS[cell.district].color).box(2.7, 0.08, 2.5, 0, 0.01, 0.1, "#efe9dc").mesh();
       pad.castShadow = false;
       body.add(pad);
+    }
+    if (full?.shut) {
+      // лента крест-накрест
+      const tape = new Build();
+      for (const s of [-1, 1]) for (let i = 0; i < 9; i++) tape.box(0.34, 0.2, 0.04, (i - 4) * 0.29, 0.75 + s * (i - 4) * 0.13, 1.12 + s * 0.02, i % 2 ? "#ffffff" : "#d7263d", { rz: s * 0.42 });
+      body.add(tape.mesh());
     }
     const w = Math.min(2.7, 0.7 + cell.sign.length * 0.25);
     const colors: [string, string, string] = cell.district >= 0 ? (owned ? [DISTRICTS[cell.district].dark, "#ffffff", "#ffd23e"] : ["#ffffff", "#14161a", DISTRICTS[cell.district].color]) : ["#14161a", "#ffffff", "#ffffff"];
@@ -350,7 +360,9 @@ export class City {
   }
 
   private trees() {
-    const round = new Build().cyl(0.08, 0.12, 0.5, 0, 0, 0, "#7a5230", 6).ball(0.44, 0, 0.85, 0, "#4f9d4a", { s: [1, 1.1, 1] }).ball(0.3, 0.2, 1.1, 0.1, "#67b356").mesh();
+    // деревьев три сотни: крона из икосаэдра вчетверо легче шара, а издалека не отличить
+    const leaf = (r: number, detail = 1) => new THREE.IcosahedronGeometry(r, detail);
+    const round = new Build().cyl(0.08, 0.12, 0.5, 0, 0, 0, "#7a5230", 5).add(leaf(0.45), 0, 0.85, 0, "#4f9d4a", { s: [1, 1.1, 1] }).add(leaf(0.31), 0.2, 1.12, 0.1, "#67b356").add(leaf(0.26), -0.24, 1.0, 0.12, "#5aa950").mesh();
     const pine = new Build().cyl(0.07, 0.1, 0.3, 0, 0, 0, "#7a5230", 6).add(new THREE.ConeGeometry(0.44, 0.9, 9), 0, 0.72, 0, "#2f7f4c").add(new THREE.ConeGeometry(0.32, 0.7, 9), 0, 1.18, 0, "#3c9159").mesh();
     const spots: [number, number, number][] = [];
     for (let i = 0; i < 2600 && spots.length < 300; i++) {
@@ -391,6 +403,7 @@ export class City {
         const b = new Build();
         car(b, 0, 0, color, 0, long);
         const mesh = b.mesh();
+        mesh.castShadow = false;
         mesh.scale.setScalar(1.35);
         this.root.add(mesh);
         const lengths = [0];
@@ -405,6 +418,7 @@ export class City {
       if (i % 2) b.box(0.8, 0.5, 0.5, -0.2, 0.2, 0, "#ffffff").cyl(0.12, 0.12, 0.4, -0.3, 0.7, 0, "#d7263d", 10);
       else b.cyl(0.04, 0.04, 1.9, 0, 0.2, 0, "#7a5230", 6).add(new THREE.ConeGeometry(0.75, 1.5, 3), 0.1, 1.2, 0, "#ffffff", { s: [1, 1, 0.08] });
       const mesh = b.mesh();
+      mesh.castShadow = false;
       mesh.scale.setScalar(i === 4 ? 0.62 : 1.2);
       this.root.add(mesh);
       this.boats.push({ mesh, phase: i * 1.7, base: new THREE.Vector3(x, WATER + 0.12, z), way });
@@ -466,6 +480,7 @@ export class City {
     for (const lot of this.lots.values()) {
       if (lot.hop <= 0) continue;
       lot.hop = Math.max(0, lot.hop - dt / 1.1);
+      this.stale = true;
       const k = 1 - lot.hop;
       lot.body.scale.set(1, Math.max(0.05, pop(k)), 1);
       lot.body.position.y = Math.sin(k * Math.PI) * 0.8;

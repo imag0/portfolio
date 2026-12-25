@@ -126,6 +126,36 @@ async function answer(phone: Phone): Promise<boolean> {
     await shot(page, kind === "choice" ? `phone-choice ${title.replace(/[^\p{L}\d ]/gu, "")}` : `phone-${kind}`, kind === "choice" ? 1 : 2);
     if (kind === "roll" && Math.random() < 0.35 && (await ask.locator("button:has-text('Дела')").count())) {
       await ask.locator("button:has-text('Дела')").click({ timeout: 800 });
+    } else if (kind === "roll" && Math.random() < 0.3 && (await ask.locator("button:has-text('В крысу')").count())) {
+      await ask.locator("button:has-text('В крысу')").click({ timeout: 800 });
+    } else if (kind === "go") {
+      const tabs = ask.locator(".tabs button");
+      const n = await tabs.count();
+      if (n && Math.random() < 0.5) {
+        await tabs.nth(Math.floor(Math.random() * n)).click({ timeout: 500 });
+        await shot(page, `phone-go-${await ask.locator(".tabs [aria-selected=true]").innerText({ timeout: 500 })}`.replace(/[^\p{L}\- ]/gu, ""));
+      }
+      const ways = ask.locator(".way:enabled");
+      await ways.nth(Math.floor(Math.random() * (await ways.count()))).click({ timeout: 800 });
+    } else if (kind === "build") {
+      await ask.locator("button:has-text('На все деньги')").click({ timeout: 800 });
+      await shot(page, "phone-build-all");
+      await ask.locator(".btn.main").click({ timeout: 800 });
+    } else if (kind === "bet") {
+      const chips = ask.locator(".chips button");
+      await chips.nth(Math.floor(Math.random() * (await chips.count()))).click({ timeout: 500 });
+      if (Math.random() < 0.2) await ask.locator("button:has-text('Не играю')").click({ timeout: 800 });
+      else {
+        const spots = ask.locator(".spots .btn");
+        await spots.nth(Math.floor(Math.random() * (await spots.count()))).click({ timeout: 800 });
+      }
+    } else if (kind === "stop") {
+      await ask.locator(".speed.ready").click({ timeout: 800 });
+      await pause(300 + Math.random() * 900);
+      await shot(page, "phone-stop-run");
+      await ask.locator(".speed.run").click({ timeout: 800 });
+    } else if (kind === "pay" && Math.random() < 0.4 && (await ask.locator(".stack .btn").count())) {
+      await ask.locator(".stack .btn").first().click({ timeout: 800 });
     } else if (kind === "roll" || kind === "throw") {
       const box = (await ask.locator(".throw").boundingBox({ timeout: 800 }))!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -138,7 +168,15 @@ async function answer(phone: Phone): Promise<boolean> {
       const box = (await ask.locator(".pile").first().boundingBox({ timeout: 800 }))!;
       await swipeUp(page, box.x + box.width / 2, box.y + 40, 130);
     } else if (kind === "tap") {
-      for (let i = 0; i < 6; i++) await ask.locator(".speed").click({ timeout: 400, force: true });
+      const key = await ask.locator(".speed").elementHandle({ timeout: 500 });
+      for (let i = 0; i < 12; i++) {
+        await ask.locator(".speed").click({ timeout: 400, force: true });
+        await pause(150);
+      }
+      // пока тапаешь, соперник уже ответил: экран не должен начаться заново
+      const now = page.locator(".ask .speed.tap");
+      if ((await now.count()) && !(await now.evaluate((el, old) => el === old, key))) crashes.push(`${phone.name}: счёт касаний сбросился`);
+      await shot(page, "phone-tap-run");
     } else if (kind === "quick") {
       await ask.locator(".speed.ready").click({ timeout: 800 });
       await shot(page, "phone-quick-wait");

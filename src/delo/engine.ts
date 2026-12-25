@@ -1,5 +1,5 @@
 import { ALLEYS, CASINO, CELLS, DISTRICTS, MAX_LEVEL, alleyAt, buildCost, bypassed, isAsset, pointsOf, priceOf } from "./board";
-import { ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, DISTRICT_PERKS, EVENTS, FRIENDS, HORSES, JOBS, MISSIONS, NEWS, ODD_JOBS, PIECES, type CardKind, type GameEvent, type Mission, type MissionId, type NewsId, type PieceId } from "./content";
+import { ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, EVENTS, FRIENDS, HORSES, JOBS, MISSIONS, NEWS, ODD_JOBS, PIECES, type CardKind, type GameEvent, type Mission, type MissionId, type NewsId, type PieceId } from "./content";
 import type { Action, Award, BetResult, CasinoGame, CellChoice, Claim, DuelGame, Frame, Game, Hands, Log, Option, Player, PlayingCard, Prompt, Reason, Rng, Side, Source, TargetFor, Way, WayChoice } from "./types";
 
 /**
@@ -1852,7 +1852,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       checkBrawl(g, f, rnd);
       return true;
     case "casino":
-      return casinoAct(g, f, p, action, id, rnd);
+      return casinoAct(g, f, p, action, id);
     case "races":
       if (id === "pass") f.bets[p.id] = -1;
       else {
@@ -2122,7 +2122,7 @@ function duelAct(g: Game, d: Duel, p: Player, action: Action, id: string, rnd: R
   return true;
 }
 
-function casinoAct(g: Game, f: Casino, p: Player, action: Action, id: string, rnd: Rng): boolean {
+function casinoAct(g: Game, f: Casino, p: Player, action: Action, id: string): boolean {
   switch (f.stage) {
     case "door":
       if (id === "play") f.stage = "game";

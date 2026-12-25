@@ -3,7 +3,7 @@
 import { CircleHelp, Undo2, X } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
-import { CASINO } from "../board";
+import { CASINO, CELLS, DISTRICTS } from "../board";
 import { COLORS } from "../content";
 import type { Stage } from "../scene/stage";
 import type { Log } from "../types";
@@ -288,7 +288,7 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
 
       <footer className={`cards of${seated.players.length} ${final ? "gone" : ""}`} ref={bottom}>
         {seated.players.map((p) => (
-          <Card key={p.id} p={p} active={shown.turn === p.id} />
+          <Card key={p.id} p={p} active={shown.turn === p.id} onFind={() => { play("tap"); stage.current?.find(p.id); }} />
         ))}
       </footer>
       {help && <Help view={view} move={move} onClose={() => setHelp(false)} onLeave={onLeave} />}
@@ -296,9 +296,11 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
   );
 }
 
-function Card({ p, active }: { p: PublicPlayer; active: boolean }) {
+/** Карточка игрока. Нажал, и камера показывает, где он стоит. */
+function Card({ p, active, onFind }: { p: PublicPlayer; active: boolean; onFind: () => void }) {
+  const cell = CELLS[p.at];
   return (
-    <article className={`card ${active ? "active" : ""} ${p.broke ? "broke" : ""}`} style={{ "--p": COLORS[p.color] } as React.CSSProperties}>
+    <button type="button" aria-label={`Где ${p.name}? Клетка «${cell.name}»`} onClick={onFind} className={`card ${active ? "active" : ""} ${p.broke ? "broke" : ""}`} style={{ "--p": COLORS[p.color] } as React.CSSProperties}>
       <Piece id={p.piece} color={p.color} />
       <div>
         <h2>{p.name}</h2>
@@ -306,7 +308,11 @@ function Card({ p, active }: { p: PublicPlayer; active: boolean }) {
       </div>
       <Districts cells={p.cells} />
       <p className="card-note">{p.broke ? "на мели, ищет подработку" : [p.cells.includes(CASINO) && "своё казино", p.debt > 0 && `долг ${money(p.debt)}`].filter(Boolean).join(", ") || "чистый капитал"}</p>
-    </article>
+      <p className="card-place" style={{ "--c": cell.district >= 0 ? DISTRICTS[cell.district].color : "#ffd23e" } as React.CSSProperties}>
+        <i aria-hidden="true" />
+        {cell.sign ? cell.name.replace(/^.*«(.+)».*$/, "$1") : cell.name}
+      </p>
+    </button>
   );
 }
 
