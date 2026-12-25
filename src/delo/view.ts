@@ -1,8 +1,8 @@
 import { CELLS } from "./board";
-import { HORSES, NEWS, PIECES, type PieceId } from "./content";
-import { CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, missionOf, newsText, pl, promptFor, propertyOf, rentOf, shut, waiting, washOf, waysOf, worthOf } from "./engine";
+import { LAWS, NEWS, PIECES, type PieceId } from "./content";
+import { asideFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, shut, waiting, washOf, waysOf, worthOf } from "./engine";
 import { canUndo } from "./tick";
-import type { Asset, CasinoGame, DuelGame, Game, Log, Mode, Prompt, Result } from "./types";
+import type { Aside, Asset, CasinoGame, DuelGame, Game, Log, Mode, Prompt, Result } from "./types";
 
 /**
  * Кто что видит. Грязные деньги есть только в `me` у владельца; остальным их негде прочитать даже в сетевых ответах.
@@ -33,8 +33,10 @@ export type Scene =
   | { t: "auction"; cell: number; bid: number; by: number | null; until: number; left: number[] }
   | { t: "duel"; a: number; b: number; stage: "pick" | "bet" | "play"; game: DuelGame | null; name: string; bets: number; until: number; board: string; counts: Record<number, number>; ready: number[]; stake: string }
   | { t: "brawl"; game: string; pot: number; alive: number[]; ready: number[]; counts: Record<number, number> }
-  | { t: "races"; until: number; ready: number; total: number; horses: string[] }
-  | { t: "casino"; pid: number; game: CasinoGame | null; stage: string; name: string; until: number; bets: { pid: number; stake: number; on: string }[]; ready: number[]; level: number; pays: number; inside: number[]; counts: Record<number, number> }
+  | { t: "races"; stage: "bet" | "half"; until: number; bets: { pid: number; stake: number; on: string }[]; ready: number[]; order: number[]; chances: number[] }
+  | { t: "van"; pid: number; cash: number; cell: number }
+  | { t: "council"; until: number; laws: { title: string; text: string }[]; ready: number[] }
+  | { t: "casino"; pid: number; game: CasinoGame | null; stage: string; name: string; until: number; by: number | null; bets: { pid: number; stake: number; on: string }[]; ready: number[]; level: number; pays: number; inside: number[]; counts: Record<number, number> }
   | { t: "pay"; pid: number; amount: number; to: string };
 
 export type PublicView = {
@@ -59,11 +61,13 @@ export type PublicView = {
   /** короткая строка с действующей новостью */
   news: string | null;
   pigs: number[];
+  van: { at: number; cash: number } | null;
+  jackpot: number;
   result: Result | null;
 };
 
 export type PhoneView = PublicView & {
-  me: { id: number; name: string; clean: number; dirty: number; debt: number; worth: number; wash: number; broke: boolean; cards: string[]; perk: string; grit: number; mission: { text: string; pay: number; progress: string } | null; prompt: Prompt | null } | null;
+  me: { id: number; name: string; clean: number; dirty: number; debt: number; worth: number; wash: number; broke: boolean; cards: string[]; perk: string; grit: number; mission: { text: string; pay: number; progress: string } | null; prompt: Prompt | null; aside: Aside | null } | null;
   /** половина сохранения: планшет хранит шифр, телефоны хранят ключ */
   key: string | null;
 };
@@ -88,10 +92,15 @@ function scene(g: Game): Scene {
     case "brawl":
       return { t: "brawl", game: f.game, pot: f.pot, alive: f.alive, ready: f.alive.filter((id) => f.rolls[id] || f.picks[id] || f.hands[id]?.done), counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])) };
     case "races":
-      return { t: "races", until: f.until, ready: Object.keys(f.bets).length, total: Object.keys(f.bets).length + waiting(g).length, horses: HORSES.map((h) => h.name) };
+      return { t: "races", stage: f.stage, until: f.until, bets: Object.entries(f.bets).map(([pid, b]) => ({ pid: Number(pid), stake: b.stake, on: b.on })), ready: Object.keys(f.picks).map(Number), order: f.order, chances: f.chances };
+    case "van":
+      return { t: "van", pid: f.pid, cash: g.van?.cash ?? 0, cell: g.van?.at ?? 0 };
+    case "council":
+      // кто уже занёс конверт, видно всем; за что и сколько, узнают в конце
+      return { t: "council", until: f.until, laws: f.laws.map((x) => ({ title: lawText(x), text: LAWS[x.id].text })), ready: [...Object.keys(f.bets).map(Number), ...f.out] };
     case "casino":
       return {
-        t: "casino", pid: f.pid, game: f.game, stage: f.stage, name: f.game ? CASINO_GAMES[f.game][0] : "", until: f.stage === "bet" || f.stage === "play" ? f.until : 0,
+        t: "casino", pid: f.pid, game: f.game, stage: f.stage, name: f.game ? CASINO_GAMES[f.game][0] : "", until: f.stage === "bet" || f.stage === "throw" || f.stage === "play" ? f.until : 0, by: f.by ?? null,
         bets: Object.entries(f.bets).map(([pid, b]) => ({ pid: Number(pid), stake: b.stake, on: b.on })), ready: Object.keys(f.bets).map(Number).filter((id) => f.picks[id] || f.hands[id]?.done),
         level: f.level, pays: LIFT[f.level], inside: Object.keys(f.bets).map(Number).filter((id) => f.gone[id] === undefined), counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])),
       };
@@ -129,6 +138,8 @@ export function publicView(g: Game, now: number): PublicView {
     undo: canUndo(g),
     news: g.news ? newsText(g, NEWS[g.news.id].short) : null,
     pigs: Object.keys(g.pigs).map(Number),
+    van: g.van,
+    jackpot: g.jackpot,
     result: g.result,
   };
 }
@@ -141,6 +152,6 @@ export function phoneView(g: Game, id: number, tok: string, now: number): PhoneV
   return {
     ...view,
     key: g.key,
-    me: { id, name: p.name, clean: p.clean, dirty: p.dirty, debt: p.debt, worth: worthOf(g, p), wash: washOf(g, id), broke: p.broke, cards: [...p.cards], grit: p.grit, perk: PIECES.find((x) => x.id === p.piece)?.perk ?? "", mission: mission && { text: mission.text, pay: mission.pay, progress: mission.progress }, prompt: promptFor(g, id) },
+    me: { id, name: p.name, clean: p.clean, dirty: p.dirty, debt: p.debt, worth: worthOf(g, p), wash: washOf(g, id), broke: p.broke, cards: [...p.cards], grit: p.grit, perk: PIECES.find((x) => x.id === p.piece)?.perk ?? "", mission: mission && { text: mission.text, pay: mission.pay, progress: mission.progress }, prompt: promptFor(g, id), aside: asideFor(g, id) },
   };
 }

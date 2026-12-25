@@ -228,6 +228,7 @@ export const MISSIONS = {
   sneak: { text: "Сделай два дела в крысу", goal: 2, pay: 250 },
   crew: { text: "Сходи на дело с напарником", goal: 1, pay: 350 },
   toll: { text: "Собери за проход переулком $60", goal: 60, pay: 300, cash: true },
+  guess: { text: "Угадай три чужих хода", goal: 3, pay: 250 },
 } satisfies Record<string, { text: string; goal: number; pay: number; own?: boolean; cash?: boolean }>;
 export type MissionId = keyof typeof MISSIONS;
 export type Mission = { text: string; goal: number; pay: number; own?: boolean; cash?: boolean };
@@ -249,6 +250,26 @@ export const NEWS = {
   bricks: { title: "Кирпич упал с фуры", text: "Вся фура. Ремонт вполцены, кто вопросов не задаёт.", short: "Стройка −50%" },
 } satisfies Record<string, { title: string; text: string; short: string }>;
 export type NewsId = keyof typeof NEWS;
+
+/**
+ * Законы Семейного совета. Те, что названы как новости, действуют два круга, остальные срабатывают один раз.
+ * sharp — кому-то выгодно, кому-то больно: один такой есть в каждой паре.
+ */
+export const LAWS = {
+  fest: { title: "Гуляния: {d}", text: "Дань в этом районе вдвое больше, два круга", sharp: true },
+  robin: { title: "Раскулачить богатого", text: "Самый богатый отдаёт $400 самому бедному", sharp: true },
+  floors: { title: "Налог на этажи", text: "С каждого построенного этажа по $60", sharp: true },
+  amnesty: { title: "Простить долги", text: "Дядя Процент списывает каждому до $500", sharp: true },
+  purge: { title: "Большая чистка", text: "ФБР сразу придёт ко всем", sharp: true },
+  bricks: { title: "Кирпич всем", text: "Стройка вполцены, два круга", sharp: true },
+  hot: { title: "Поднять дань", text: "Вся дань в полтора раза больше, два круга", sharp: false },
+  sale: { title: "Распродажа", text: "Свободные точки на треть дешевле, два круга", sharp: false },
+  salary: { title: "Поднять зарплату", text: "За круг платят $400, два круга", sharp: false },
+  laundry: { title: "Вторая смена в прачечной", text: "Отмыв вдвое больше, два круга", sharp: false },
+  calm: { title: "Сухарева в отпуск", text: "Облав не будет, два круга", sharp: false },
+  luck: { title: "Сторожей на рыбалку", text: "Шанс в крупных делах выше на 15%, два круга", sharp: false },
+} satisfies Record<string, { title: string; text: string; sharp: boolean }>;
+export type LawId = keyof typeof LAWS;
 
 /** Работа для банкрота. {boss} — имя того, у кого подрабатывает. */
 export const ODD_JOBS = [

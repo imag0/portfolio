@@ -109,6 +109,9 @@ html:has(.phone) { font-size: 13px; }
 
   .cards { position: absolute; inset: auto 0 0; display: grid; grid-auto-columns: minmax(0, 23rem); grid-auto-flow: column; justify-content: center; gap: .7rem; padding: 0 1rem .6rem; z-index: 10; }
   .cards.gone { visibility: hidden; }
+  /* фигурка в пути: карточки целиком уходят за нижний край */
+  .cards { transition: translate .32s cubic-bezier(.3, 0, .2, 1), visibility 0s; }
+  .cards.away { translate: 0 115%; visibility: hidden; transition: translate .32s cubic-bezier(.4, 0, .7, .4), visibility 0s .32s; }
   .card { display: grid; grid-template-columns: 4rem minmax(0, 1fr); column-gap: .5rem; align-items: center; align-content: start; padding: .25rem .6rem .4rem .4rem; background: #ffffff; border: .22rem solid var(--p); border-radius: .8rem; }
   .card.active { box-shadow: 0 0 0 .3rem var(--color-ink); }
   .card > .piece { width: 4rem; height: 4rem; }
@@ -305,6 +308,11 @@ html:has(.phone) { font-size: 13px; }
   .chips button:nth-child(2) { background: #1f56b0; }
   .chips button:nth-child(3) { background: var(--color-red); }
   .chips button[aria-checked="true"] { transform: translateY(-.4rem) scale(1.08); outline: .4rem solid #ffd23e; }
+  .chips button[data-zero] { background: #ffffff; color: var(--color-ink); border-color: var(--color-line); }
+  .hunch { display: flex; flex-direction: column; gap: .7rem; min-height: 0; flex: 1 1 0; }
+  .hunch .question { text-align: center; }
+  .hunch .way.picked { border-color: var(--color-ink); background: #fff3c4; opacity: 1; }
+  .phone:has(.hunch) .property { display: none; }
   .pot { text-align: center; font-size: 1.1rem; font-weight: 600; }
   .spots { margin-top: auto; }
   .whole-perk { display: block; font-weight: 700 !important; color: var(--color-green) !important; }

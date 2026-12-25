@@ -1,11 +1,16 @@
-import type { CardKind, MissionId, NewsId, PieceId } from "./content";
+import type { CardKind, LawId, MissionId, NewsId, PieceId } from "./content";
 
 export type Mode = "fast" | "long";
 export type Source = "clean" | "dirty" | "mix";
 export type DuelGame = "dice" | "ochko" | "rps" | "ttt" | "coin" | "stop" | "tap" | "quick";
 export type CasinoGame = "roulette" | "dice" | "ochko" | "lift";
 /** Итог одной ставки за общим столом. */
-export type BetResult = { pid: number; stake: number; on: string; back: number };
+export type BetResult = { pid: number; stake: number; on: string; back: number; /** доля джекпота */ jack?: number };
+export type Bets = Record<number, { stake: number; on: string }>;
+/** Закон на голосовании; район нужен только гуляниям. */
+export type Law = { id: LawId; district: number };
+/** Что сделать с билетом на повороте. */
+export type RaceMove = "hold" | "sell" | "whip" | "banana";
 export type PlayingCard = { rank: string; suit: string; value: number };
 
 export type Player = {
@@ -51,7 +56,9 @@ export type Hands = Record<number, { cards: PlayingCard[]; done: boolean }>;
 /** n — номер вопроса: по нему отличают свежий ответ от старого. */
 export type Frame = { n?: number } & (
   | { t: "turn"; pid: number; stage: "start" | "end"; collected?: boolean; /** уже сходил в крысу */ ratted?: boolean; /** кубики с грузиком */ loaded?: boolean; /** уже купил подлянку */ bought?: boolean }
-  | { t: "choose"; pid: number; dice: number[]; loaded?: boolean }
+  | { t: "choose"; pid: number; dice: number[]; loaded?: boolean; /** чуйка: кто на какую клетку поставил */ guess?: Record<number, number> }
+  | { t: "van"; pid: number }
+  | { t: "council"; laws: [Law, Law]; bets: Bets; out: number[]; until: number }
   | { t: "rat"; pid: number }
   | { t: "takeover"; pid: number; cell: number }
   | { t: "target"; pid: number; what: TargetFor; cell?: number; amount?: number; job?: number }
@@ -95,9 +102,9 @@ export type Frame = { n?: number } & (
       /** общий стол: ставят все, кто хочет; pid — кто привёл */
       t: "casino";
       pid: number;
-      stage: "door" | "game" | "bet" | "play" | "again";
+      stage: "door" | "game" | "bet" | "throw" | "play" | "again";
       game: CasinoGame | null;
-      bets: Record<number, { stake: number; on: string }>;
+      bets: Bets;
       out: number[];
       until: number;
       plays: number;
@@ -108,8 +115,10 @@ export type Frame = { n?: number } & (
       /** кто вышел из лифта и на каком этаже */
       gone: Record<number, number>;
       picks: Record<number, "up" | "exit">;
+      /** кто бросает за весь стол: самая большая ставка */
+      by?: number;
     }
-  | { t: "races"; bets: Record<number, number>; until: number }
+  | { t: "races"; stage: "bet" | "half"; bets: Bets; out: number[]; until: number; /** порядок на повороте, первый впереди */ order: number[]; /** шанс каждой лошади после поворота, % */ chances: number[]; picks: Record<number, RaceMove> }
   | { t: "shark"; pid: number }
   | { t: "repay"; pid: number }
   | { t: "job"; pid: number; job: number; /** уже звал и получил отказ */ alone?: boolean }
@@ -157,6 +166,14 @@ export type Game = {
   pigs: Record<number, number>;
   /** закрытые точки: клетка → номер хода, до которого закрыта */
   closed: Record<number, number>;
+  /** инкассаторский фургон: едет навстречу игрокам и копит деньги */
+  van: { at: number; cash: number } | null;
+  /** на каком ходу появится следующий */
+  vanAt: number;
+  /** общий джекпот казино */
+  jackpot: number;
+  /** до какого круга действует нынешняя новость или закон совета */
+  hold: number;
   betrayals: { pid: number; victim: number; score: number; text: string }[];
   result: Result | null;
   banned: string[];
@@ -186,18 +203,21 @@ export type Prompt = Base &
     | { kind: "roll"; affairs: boolean; rat: boolean }
     | { kind: "go"; at: number; ways: WayChoice[]; stepCost: number }
     | { kind: "build"; lots: Lot[]; clean: number }
-    | { kind: "bet"; stakes: number[]; spots: Option[]; pot: string }
-    | { kind: "throw" }
+    | { kind: "bet"; stakes: number[]; spots: Option[]; pot: string; /** подпись отказа */ pass?: string }
+    | { kind: "throw"; label?: string }
     | { kind: "fork"; ways: { id: string; label: string; sub: string }[] }
     | { kind: "choice"; options: Option[] }
     | { kind: "cells"; cells: CellChoice[]; back: boolean }
     | { kind: "pay"; amount: number; to: string; clean: boolean; dirty: boolean; mix: boolean; extra?: Option[] }
     | { kind: "deal"; partners: { id: number; name: string; clean: number; cells: CellChoice[] }[]; mine: CellChoice[]; clean: number }
     | { kind: "offer"; from: string; give: string[]; take: string[]; ok: boolean }
-    | { kind: "cards"; hand: PlayingCard[]; total: number; dealer?: PlayingCard[] }
+    | { kind: "cards"; hand: PlayingCard[]; total: number; dealer?: PlayingCard[]; /** сколько доплатить, чтобы удвоить ставку */ double?: number }
     | { kind: "rps" }
     | { kind: "tap"; seconds: number }
     | { kind: "quick" }
     | { kind: "stop" }
     | { kind: "ttt"; board: string; mark: string }
   );
+
+/** Чуйка: пока другой выбирает ход, остальные угадывают, куда он пойдёт. Никого не задерживает. */
+export type Aside = { key: string; pid: number; pay: number; picked: number | null; ways: { cell: number; name: string; steps: number; alley: boolean }[] };

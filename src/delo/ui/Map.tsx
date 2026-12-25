@@ -51,6 +51,14 @@ export function CityMap({ view, id, targets = [] }: { view: PublicView; id: numb
         crowd.set(p.at, n + 1);
         return <image key={p.id} href={`/delo/${p.piece}-${p.color}.webp`} x={x - 1.9 + n * 1.5} y={z - 2.9} width={3.8} height={3.8} />;
       })}
+      {view.van && (
+        <g>
+          <rect x={SPOTS[view.van.at][0] - 2.7} y={SPOTS[view.van.at][1] - 1.35} width={5.4} height={2.7} rx={0.7} fill="#0b6b3a" stroke="#ffd23e" strokeWidth={0.45} />
+          <text x={SPOTS[view.van.at][0]} y={SPOTS[view.van.at][1] + 0.72} textAnchor="middle" fontSize={2} fontWeight={900} fill="#ffffff">
+            ${view.van.cash}
+          </text>
+        </g>
+      )}
       {targets.map((t) => {
         const [x, z] = SPOTS[t.cell];
         return (

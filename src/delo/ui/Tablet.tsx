@@ -247,6 +247,9 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
   // всё, что зависит от хода, берём из уже показанного состояния: иначе итог мелькнёт раньше анимации
   const final = shown.phase === "final" && calm;
   const bottom = useMargins(stage, !final);
+  // бросил кости и ходит, играют в казино или на скачках: карточки уезжают, низ экрана свободен
+  const away = log ? AWAY.has(log.kind) : shown.scene.t === "choose" || shown.scene.t === "races" || (shown.scene.t === "casino" && !["door", "game", "again"].includes(shown.scene.stage));
+  useEffect(() => stage.current?.setClear(away && !final), [stage, away, final]);
   const waiting = shown.wait.ids.map((id) => shown.players.find((p) => p.id === id)!).filter(Boolean);
   const minutes = view.left === null ? null : Math.ceil(view.left / 60_000);
   return (
@@ -286,7 +289,7 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
       {log ? <Banner key={log.n} log={log} view={view} /> : !final && <Waiting view={shown} offset={offset} />}
       {final && <Final stage={stage} view={shown} move={move} onLeave={onLeave} />}
 
-      <footer className={`cards of${seated.players.length} ${final ? "gone" : ""}`} ref={bottom}>
+      <footer className={`cards of${seated.players.length} ${final ? "gone" : ""} ${away ? "away" : ""}`} aria-hidden={away} ref={bottom}>
         {seated.players.map((p) => (
           <Card key={p.id} p={p} active={shown.turn === p.id} onFind={() => { play("tap"); stage.current?.find(p.id); }} />
         ))}
@@ -295,6 +298,8 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
     </>
   );
 }
+
+const AWAY = new Set(["roll", "triple", "toll", "move", "ride", "caught", "race", "roulette", "casino", "lift"]);
 
 /** Карточка игрока. Нажал, и камера показывает, где он стоит. */
 function Card({ p, active, onFind }: { p: PublicPlayer; active: boolean; onFind: () => void }) {

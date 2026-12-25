@@ -137,7 +137,7 @@ export class City {
     for (const cell of CELLS) {
       const [x, z] = SPOTS[cell.id];
       const r = cell.id < RING_SIZE ? 1.3 : 1;
-      rims.cyl(r, r + 0.06, 0.16, x, 0.02, z, "#ffffff", 32);
+      rims.cyl(r, r + 0.06, 0.15, x, 0.04, z, "#ffffff", 32);
     }
     this.root.add(rims.mesh());
   }
@@ -159,7 +159,7 @@ export class City {
     const [x, z] = SPOTS[id];
     const tile = new THREE.Mesh(new THREE.CircleGeometry(id < RING_SIZE ? 1.3 : 1, 40), new THREE.MeshBasicMaterial({ toneMapped: false }));
     tile.rotation.x = -Math.PI / 2;
-    tile.position.set(x, 0.186, z);
+    tile.position.set(x, 0.235, z);
     this.root.add(tile);
     const home = this.home(id);
     group.position.copy(home);
@@ -191,7 +191,7 @@ export class City {
     const body = new THREE.Group();
     body.add(mesh);
     if (cell.district >= 0) {
-      const pad = new Build().box(2.9, 0.07, 2.7, 0, 0.0, 0.1, DISTRICTS[cell.district].color).box(2.7, 0.08, 2.5, 0, 0.01, 0.1, "#efe9dc").mesh();
+      const pad = new Build().box(2.9, 0.1, 2.7, 0, -0.01, 0.1, DISTRICTS[cell.district].color).box(2.7, 0.1, 2.5, 0, 0.03, 0.1, "#efe9dc").mesh();
       pad.castShadow = false;
       body.add(pad);
     }
@@ -261,14 +261,15 @@ export class City {
   }
 
   private roads() {
-    this.root.add(ribbon(RING_PATH, 3.3, 0.012, "#e4dccb", true), ribbon(RING_PATH, 2.5, 0.03, "#6d747c", true));
-    ALLEY_PATHS.forEach((path) => this.root.add(ribbon(path, 2.2, 0.008, "#cfc6b4", false), ribbon(path, 1.6, 0.022, "#8b7f74", false)));
+    // слои дороги разнесены по высоте, иначе они мерцают; порядок: обочина переулка, обочина кольца, переулок, кольцо
+    this.root.add(ribbon(RING_PATH, 3.3, 0.03, "#e4dccb", true), ribbon(RING_PATH, 2.5, 0.07, "#6d747c", true));
+    ALLEY_PATHS.forEach((path) => this.root.add(ribbon(path, 2.2, 0.01, "#cfc6b4", false), ribbon(path, 1.6, 0.05, "#8b7f74", false)));
     const b = new Build();
     // разметка кольца
     for (let i = 0; i < RING_PATH.length; i += 6) {
       const [x, z] = RING_PATH[i];
       const [nx, nz] = RING_PATH[(i + 1) % RING_PATH.length];
-      b.box(0.1, 0.02, 0.5, x, 0.03, z, "#ffffff", { ry: Math.atan2(nx - x, nz - z) });
+      b.box(0.1, 0.03, 0.5, x, 0.07, z, "#ffffff", { ry: Math.atan2(nx - x, nz - z) });
     }
     // мосты над рекой
     const crossings = RING_PATH.filter(([x, z]) => Math.abs(x - riverX(z)) < riverHalf(z) + 0.5);
@@ -279,7 +280,7 @@ export class City {
       const slope = Math.atan2(zone.at(-1)![1] - zone[0][1], zone.at(-1)![0] - zone[0][0]);
       const ry = -(Math.abs(slope) > Math.PI / 2 ? slope - Math.PI * Math.sign(slope) : slope);
       const put = (dx: number, dz: number): XZ => [x0 + dx * Math.cos(ry) + dz * Math.sin(ry), z0 - dx * Math.sin(ry) + dz * Math.cos(ry)];
-      b.box(span, 0.34, 3.3, x0, -0.36, z0, "#b9a98f", { ry });
+      b.box(span, 0.34, 3.3, x0, -0.42, z0, "#b9a98f", { ry });
       for (const side of [-1.62, 1.62]) {
         const [rx, rz] = put(0, side);
         b.box(span, 0.09, 0.1, rx, 0.42, rz, "#c23b30", { ry });
@@ -302,8 +303,8 @@ export class City {
     }
     // шоссе за городом
     this.root.add(b.mesh());
-    this.root.add(ribbon([[-72, -24], [-40, -23], [-20, -21.5], [0, -20.5], [16, -20], [27, -21], [60, -26], [100, -30]], 2.6, 0.05, "#6d747c", false));
-    this.root.add(ribbon([[-72, -24], [-40, -23], [-20, -21.5], [0, -20.5], [16, -20], [27, -21], [60, -26], [100, -30]], 0.12, 0.07, "#ffd23e", false));
+    this.root.add(ribbon([[-72, -24], [-40, -23], [-20, -21.5], [0, -20.5], [16, -20], [27, -21], [60, -26], [100, -30]], 2.6, 0.09, "#6d747c", false));
+    this.root.add(ribbon([[-72, -24], [-40, -23], [-20, -21.5], [0, -20.5], [16, -20], [27, -21], [60, -26], [100, -30]], 0.12, 0.13, "#ffd23e", false));
   }
 
   /** tall — насколько тело закрывает то, что севернее него. */
@@ -339,10 +340,12 @@ export class City {
         } else b.box(0.4, 0.22, 0.4, x - 0.4, h, z - 0.2, "#c6ccd0");
       }
     // пригород за шоссе
-    for (let i = 0; i < 60; i++) {
+    const far: [number, number][] = [];
+    for (let i = 0; i < 90; i++) {
       const x = -58 + noise(i) * 82;
       const z = -26 - noise(i + 90) * 20;
-      if (Math.abs(x - riverX(z)) < 4) continue;
+      if (Math.abs(x - riverX(z)) < 4 || far.some(([a, c]) => Math.abs(a - x) < 2.7 && Math.abs(c - z) < 2.4)) continue;
+      far.push([x, z]);
       house(b, { x, z, w: 2.2, d: 1.8, floors: 1 + Math.floor(noise(i + 7) * 4), fh: 0.7, wall: walls[i % walls.length], trim: trims[i % 4], cols: 3 });
     }
     // парк с прудом и беседкой
@@ -439,7 +442,7 @@ export class City {
       const near36 = Math.min(Math.abs(x - 36), Math.abs(x - 60));
       const y = 1 + 9 * Math.max(0, 1 - near36 / 13) ** 1.6;
       for (const s of [-1.35, 1.35]) b.box(0.08, y, 0.08, x, 0, z + s, "#8c4433");
-      b.box(1.72, 0.25, 2.9, x, -0.22, z, "#a5563f", { ry: 0.151 });
+      b.box(1.72, 0.25, 2.9, x, -0.32, z, "#a5563f", { ry: 0.151 });
     }
     for (let i = 0; i < 46; i++) {
       const x = 48 + noise(i) * 70;
@@ -469,7 +472,7 @@ export class City {
       while (c.lengths[i] < s) i++;
       const k = (s - c.lengths[i - 1]) / (c.lengths[i] - c.lengths[i - 1]);
       const [a, b] = [c.path[i - 1], c.path[i]];
-      c.mesh.position.set(mix(a[0], b[0], k), 0.06, mix(a[1], b[1], k));
+      c.mesh.position.set(mix(a[0], b[0], k), 0.12, mix(a[1], b[1], k));
       c.mesh.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
     }
     for (const b of this.boats) {

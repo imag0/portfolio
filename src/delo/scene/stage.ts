@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { CELLS, SPOTS, isAsset } from "../board";
+import { CELLS, RING_SIZE, SPOTS, behind, isAsset } from "../board";
 import { COLORS } from "../content";
 import type { Log } from "../types";
 import type { PublicView } from "../view";
 import { City, type AssetLook } from "./city";
 import { Build, canvas, dispose, ease, fontOf, mix, part, setFont, signboard } from "./kit";
 import { makePiece, makeStand } from "./pieces";
-import { Puffs, makePig } from "./props";
+import { Puffs, makePig, makeVan } from "./props";
 import { finalShow, showFor, stillFor, type Cast, type Show } from "./shows";
 
 /**
@@ -79,7 +79,7 @@ export class Stage {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(31, 1.6, 1, 260);
   private front = new THREE.Scene();
-  private frontCamera = new THREE.PerspectiveCamera(33, 1.6, 0.1, 120);
+  private frontCamera = new THREE.PerspectiveCamera(33, 1.6, 1.5, 90);
   private veil: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private veilScene = new THREE.Scene();
   private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -89,7 +89,7 @@ export class Stage {
   private view: PublicView | null = null;
   private queue: { log: Log; due: number }[] = [];
   private seen = 0;
-  private playing: { log: Log; start: number; length: number; show: Show | null; path: number[]; step: number } | null = null;
+  private playing: { log: Log; start: number; length: number; show: Show | null; path: number[]; step: number; /** откуда идёт */ from?: number } | null = null;
   private still: { key: string; show: Show; start: number } | null = null;
   private pigs = new Map<number, THREE.Object3D>();
   /** стрелки над клетками, куда может пойти игрок */
@@ -110,9 +110,18 @@ export class Stage {
   private backdropMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private backdropScene = new THREE.Scene();
   private skip = 0;
+  private tint = new THREE.Color();
   private slow = 0;
   private ratio: number;
   private margins = { top: 90, bottom: 170 };
+  /** карточки убраны: кадр опускается до самого низа, но плавно */
+  private clear = false;
+  private low = 170;
+  private framed: { key: string; shot: { eye: THREE.Vector3; look: THREE.Vector3 } } | null = null;
+  /** фургон с деньгами на карте */
+  private van: { root: THREE.Group; cash: number; sign: THREE.Mesh | null; at: number; path: number[]; k: number } | null = null;
+  /** куда едет фигурка: кольцо и стрелка над клеткой */
+  private goal: THREE.Group | null = null;
   private gone = false;
 
   constructor(
@@ -140,7 +149,7 @@ export class Stage {
     this.scene.add(this.city.root, this.puffs.mesh);
 
     this.front.add(new THREE.HemisphereLight("#ffffff", "#d9cdb8", 2));
-    this.front.add(this.sun(9, 1024, new THREE.Vector3(-5, 12, 8)));
+    this.front.add(this.sun(11.5, 2048, new THREE.Vector3(-5, 12, 8)));
     this.table = new Build().cyl(9.4, 9.4, 0.3, 0, -0.45, 0, "#7a4520", 72).cyl(8.9, 8.9, 0.32, 0, -0.44, 0, "#3c9c66", 72).mesh();
     this.table.scale.set(1, 1, 0.62);
     this.table.position.y = 0.1;
@@ -171,6 +180,7 @@ export class Stage {
     cancelAnimationFrame(this.frame);
     window.removeEventListener("resize", this.resize);
     for (const token of [...this.tokens]) this.drop(...token);
+    this.driveVan(null);
     for (const scene of [this.scene, this.front, this.veilScene]) [...scene.children].forEach((c) => dispose(c));
     this.backdrop.dispose();
     this.renderer.dispose();
@@ -184,6 +194,27 @@ export class Stage {
     this.resize();
   }
 
+  /** Пока фигурка ходит, низ экрана свободен. */
+  setClear(on: boolean) {
+    this.clear = on;
+  }
+  private get goalLow() {
+    return this.clear ? 14 : this.margins.bottom;
+  }
+  /** Сдвигает кадр в свободную часть экрана между заголовком и карточками. */
+  private place() {
+    const w = this.host.clientWidth || 1;
+    const h = this.host.clientHeight || 1;
+    const { top } = this.margins;
+    this.camera.aspect = w / h;
+    this.camera.setViewOffset(w, h, 0, (this.low - top) / 2, w, h);
+    // крупный план целиком помещается между заголовком и карточками
+    const head = Math.min(h * 0.24, top + h * 0.12);
+    const free = Math.max(120, h - this.low - head);
+    this.frontCamera.aspect = w / free;
+    this.frontCamera.setViewOffset(w, free, 0, -head, w, h);
+  }
+
   private resize = () => {
     const w = this.host.clientWidth || 1;
     const h = this.host.clientHeight || 1;
@@ -191,23 +222,27 @@ export class Stage {
     this.renderer.setSize(w, h);
     this.backdrop.setSize(Math.max(2, Math.round(w * this.ratio * 0.5)), Math.max(2, Math.round(h * this.ratio * 0.5)));
     this.skip = 0;
-    this.camera.aspect = this.frontCamera.aspect = w / h;
-    // таблички закрывают верх и низ: сдвигаем центр кадра в свободную середину
-    const { top, bottom } = this.margins;
-    this.camera.setViewOffset(w, h, 0, (bottom - top) / 2, w, h);
-    // крупный план целиком помещается между заголовком и карточками
-    const head = Math.min(h * 0.24, top + h * 0.12);
-    const free = Math.max(120, h - bottom - head);
-    this.frontCamera.aspect = w / free;
-    this.frontCamera.setViewOffset(w, free, 0, -head, w, h);
+    this.framed = null;
+    this.low = this.goalLow;
+    this.place();
     this.fit(h);
     // смена размера стирает холст: рисуем сразу, чтобы планшет не мигал
     if (this.view) this.render();
   };
 
+  /** Копия камеры для примерки кадра, когда низ занят на столько точек. */
+  private lens(low: number) {
+    const cam = this.camera.clone();
+    const [w, h] = [this.host.clientWidth || 1, this.host.clientHeight || 1];
+    cam.near = 1;
+    cam.far = 400;
+    cam.setViewOffset(w, h, 0, (low - this.margins.top) / 2, w, h);
+    return cam;
+  }
+
   /** Подбирает общий план: всё кольцо с домами видно между табличками. */
   private fit(h: number) {
-    const cam = this.camera.clone();
+    const cam = this.lens(this.margins.bottom);
     const points = CELLS.filter((c) => c.id < 40).flatMap((c) => {
       const [x, z] = SPOTS[c.id];
       const home = this.city.home(c.id);
@@ -290,6 +325,7 @@ export class Stage {
       this.pigs.delete(cell);
     }
     for (const cell of view.pigs) this.pig(cell);
+    this.driveVan(view.van);
     this.events.onSettled();
   }
 
@@ -302,6 +338,88 @@ export class Stage {
     pig.scale.setScalar(0.85);
     this.scene.add(pig);
     this.pigs.set(cell, pig);
+  }
+
+  /** Место фургона: у дальнего края клетки, чтобы не стоять на фигурках. */
+  private park(cell: number) {
+    const [x, z] = SPOTS[cell];
+    const [nx, nz] = behind(cell);
+    return new THREE.Vector3(x + nx * 0.72, 0.24, z + nz * 0.72);
+  }
+  private driveVan(next: { at: number; cash: number } | null) {
+    if (!next) {
+      if (this.van) dispose(this.van.root);
+      this.van = null;
+      return;
+    }
+    if (!this.van) {
+      const root = new THREE.Group();
+      const body = makeVan().group;
+      body.scale.setScalar(0.62);
+      root.add(body);
+      root.traverse((o) => (o.castShadow = false));
+      root.position.copy(this.park(next.at));
+      root.rotation.y = this.heading(next.at);
+      this.scene.add(root);
+      this.puffs.puff(root.position, 9);
+      this.van = { root, cash: 0, sign: null, at: next.at, path: [], k: 1 };
+    }
+    const van = this.van;
+    if (van.at !== next.at) {
+      // едет навстречу фигуркам, клетка за клеткой
+      for (let c = van.at; c !== next.at && van.path.length < RING_SIZE; ) van.path.push((c = (c + RING_SIZE - 1) % RING_SIZE));
+      van.at = next.at;
+    }
+    if (van.cash === next.cash) return;
+    van.cash = next.cash;
+    if (van.sign) dispose(van.sign);
+    van.sign = signboard(`$${next.cash}`, 2.1, 0.86, "#0b6b3a", "#ffffff", "#ffd23e");
+    van.sign.castShadow = false;
+    // табличка смотрит на зрителя, куда бы ни ехал фургон
+    this.scene.add(van.sign);
+  }
+  private heading(cell: number) {
+    const [x, z] = SPOTS[cell];
+    const [a, b] = SPOTS[(cell + RING_SIZE - 1) % RING_SIZE];
+    return Math.atan2(a - x, b - z);
+  }
+  private moveVan(dt: number) {
+    const van = this.van;
+    if (!van) return;
+    if (van.path.length) {
+      const to = this.park(van.path[0]);
+      const step = 7.5 * dt;
+      const left = to.clone().sub(van.root.position);
+      const turn = Math.atan2(left.x, left.z) - van.root.rotation.y;
+      van.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 10));
+      if (left.length() <= step) {
+        van.root.position.copy(to);
+        van.path.shift();
+      } else van.root.position.add(left.setLength(step));
+    }
+    van.root.position.y = 0.24 + Math.abs(Math.sin(this.clock * (van.path.length ? 18 : 3))) * 0.05;
+    van.sign?.position.set(van.root.position.x, 2.85, van.root.position.z);
+    if (van.sign) van.sign.rotation.x = -0.5;
+  }
+
+  /** Отметка на клетке, куда едет фигурка. */
+  private setGoal(cell: number | null, color = "") {
+    const key = cell === null ? "" : `${cell}${color}`;
+    if ((this.goal?.userData.key ?? "") === key) return;
+    if (this.goal) dispose(this.goal);
+    this.goal = null;
+    if (cell === null) return;
+    const root = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.45, 1.95, 44), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.06;
+    const arrow = new Build().add(new THREE.ConeGeometry(0.75, 1.15, 4), 0, 0, 0, color, { rx: Math.PI }).box(0.5, 0.9, 0.5, 0, 0.5, 0, color).mesh();
+    root.add(ring, arrow);
+    const at = this.city.stand(cell, 0, 1);
+    root.position.set(at.x, 0.24, at.z);
+    root.userData.key = key;
+    this.scene.add(root);
+    this.goal = root;
   }
 
   private setSigns(ways: { sum: number; cell: number; alley?: boolean }[], color: string) {
@@ -418,7 +536,7 @@ export class Stage {
       console.error("сцена", log.kind, error);
     }
     if (show) this.mount(show);
-    this.playing = { log, start: this.clock, length, show, path: (log.data.path as number[]) ?? [], step: 0 };
+    this.playing = { log, start: this.clock, length, show, path: (log.data.path as number[]) ?? [], step: 0, from: log.pid === null ? undefined : this.tokens.get(log.pid)?.at };
     this.seek = null;
     const cell = log.data.cell as number | undefined;
     if (cell !== undefined && ["buy", "build", "sell", "steal", "card"].includes(log.kind) && this.view!.assets[cell]) this.city.dress(cell, this.look3(cell), true);
@@ -446,9 +564,13 @@ export class Stage {
   }
 
   private mount(show: Show) {
-    show.group.traverse((o) => {
+    // декорации тень не бросают: только то, что стоит перед ними
+    const cast = (o: THREE.Object3D) => {
+      if (o.userData.keep) return;
       if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) o.castShadow = true;
-    });
+      o.children.forEach(cast);
+    };
+    cast(show.group);
     this.front.add(show.group);
   }
   private unmount(show: Show) {
@@ -504,6 +626,10 @@ export class Stage {
     this.clock += dt;
     if (!this.playing && this.queue.length) this.next();
     const play = this.playing;
+    if (Math.abs(this.low - this.goalLow) > 0.5) {
+      this.low = mix(this.low, this.goalLow, 1 - Math.exp(-dt * 7));
+      this.place();
+    }
     let focus: { eye: THREE.Vector3; look: THREE.Vector3 } | null = null;
     const sought = !play && this.seek && this.clock < this.seek.until ? this.tokens.get(this.seek.id) : undefined;
     if (play) {
@@ -512,7 +638,7 @@ export class Stage {
       focus = this.act(play, t);
       if (t >= play.length) this.finish();
     } else if (this.view) {
-      this.setStill(this.view.phase === "final" ? { key: "final", make: () => finalShow(this.cast(), this.view!.result!.ranking.map((r) => r.pid)) } : stillFor(this.view.scene, this.cast()));
+      this.setStill(this.view.phase === "final" ? { key: "final", make: () => finalShow(this.cast(), this.view!.result!.ranking.map((r) => r.pid)) } : stillFor(this.view.scene, this.cast(), this.view.jackpot));
       if (this.still) this.still.show.update(this.clock - this.still.start, 6);
       const scene = this.view.scene;
       if (scene.t === "auction") focus = this.shot(this.city.home(scene.cell), 14, 2.3);
@@ -522,6 +648,15 @@ export class Stage {
     const choosing = !play && this.view?.scene.t === "choose" ? this.view.scene : null;
     this.setSigns(choosing?.ways ?? [], choosing ? COLORS[this.view!.players.find((p) => p.id === choosing.pid)?.color ?? 0] : "");
     this.signs?.root.children.forEach((sign, i) => (sign.position.y = Math.abs(Math.sin(this.clock * 2.6 + i * 0.7)) * 0.5));
+
+    const route = play?.path.length ? play.path : null;
+    this.setGoal(route && play!.step < route.length ? route[route.length - 1] : null, COLORS[this.view?.players.find((p) => p.id === play?.log.pid)?.color ?? 0]);
+    if (this.goal) {
+      const beat = Math.sin(this.clock * 6);
+      this.goal.children[0].scale.setScalar(1 + beat * 0.08);
+      this.goal.children[1].position.y = 3.3 + beat * 0.35;
+    }
+    this.moveVan(dt);
 
     const waiting = !play && this.view?.phase === "play" ? this.view.wait.ids : [];
     const acting = play ? play.log.pid : null;
@@ -577,13 +712,22 @@ export class Stage {
     this.look.lerp(goalLook, speed);
     this.camera.position.copy(this.eye);
     this.camera.lookAt(this.look);
+    // ближняя граница почти у самых крыш: точность глубины уходит на город, а не на воздух, и ничего не мерцает
+    this.camera.near = Math.max(2, (this.eye.y - 12) * 0.8);
+    this.camera.far = 210;
+    this.camera.updateProjectionMatrix();
 
     const show = play?.show ?? this.still?.show ?? null;
     this.veil.material.opacity = mix(this.veil.material.opacity, show?.veil ?? 0, 1 - Math.exp(-dt * 7));
+    if (show?.veil === 1 && this.veil.material.opacity > 0.98) this.veil.material.opacity = 1;
+    // у казино и ипподрома своё небо и свои стены, у остальных сцен светлая вуаль
+    if (show) this.veil.material.color.lerp(this.tint.set(show.back ?? "#fff6e0"), 1 - Math.exp(-dt * 9));
     if (show) {
-      const [height, far, aim] = show.eye ?? [4, 11, 1.4];
+      const [height, far, aim, wide] = show.eye ?? [4, 11, 1.4];
       // на узком экране отходим дальше
-      const k = this.frontCamera.aspect > 1.9 ? 0.84 : Math.max(1, 1.45 / this.frontCamera.aspect);
+      const { aspect, fov } = this.frontCamera;
+      const half = Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect * Math.hypot(height, far);
+      const k = wide ? Math.max(0.8, wide / half) : aspect > 1.9 ? 0.84 : Math.max(1, 1.45 / aspect);
       this.frontCamera.position.set(0, height * k + 0.4, far * k);
       this.frontCamera.lookAt(0, aim, 0);
       this.table.visible = !!show.table;
@@ -595,17 +739,37 @@ export class Stage {
     return { eye: new THREE.Vector3(at.x * 0.94, d * 0.72, at.z + d * 0.95), look: new THREE.Vector3(at.x, aim, at.z + 0.6) };
   }
 
-  /** План, в который помещаются все эти клетки. */
-  private span(cells: number[]) {
+  /** План, в который помещаются все эти клетки вместе с табличками над ними. Ближе, чем near, не подходит. */
+  private span(cells: number[], near = 17) {
+    const key = `${[...new Set(cells)].sort().join()}|${near}|${this.goalLow}`;
+    if (this.framed?.key === key) return this.framed.shot;
+    const h = this.host.clientHeight || 1;
+    const cam = this.lens(this.goalLow);
     const spots = cells.map((c) => SPOTS[c]);
     const xs = spots.map(([x]) => x);
     const zs = spots.map(([, z]) => z);
-    const mid = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2);
-    const size = Math.max((Math.max(...xs) - Math.min(...xs)) / this.camera.aspect, Math.max(...zs) - Math.min(...zs));
-    // клетки должны оказаться ниже заголовка
-    const d = Math.min(46, 22 + size * 1.25);
-    mid.z -= d * 0.19;
-    return this.shot(mid, d, 1.2);
+    const mid = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 1, (Math.min(...zs) + Math.max(...zs)) / 2);
+    const points = spots.flatMap(([x, z]) => [new THREE.Vector3(x - 1.6, 0, z + 1.5), new THREE.Vector3(x + 1.6, 0, z + 1.5), new THREE.Vector3(x - 1.2, 4.4, z), new THREE.Vector3(x + 1.2, 4.4, z)]);
+    // заголовок с пояснением выше обычной строки
+    const topEdge = 1 - (2 * (this.margins.top + h * 0.1)) / h;
+    const lowEdge = -1 + (2 * (this.goalLow + 12)) / h;
+    const p = new THREE.Vector3();
+    let shot = this.wide;
+    for (let d = near; d < 70; d += 1) {
+      cam.position.set(mid.x, d * 0.78, mid.z + d * 0.86);
+      cam.lookAt(mid);
+      cam.updateMatrixWorld();
+      const seen = points.map((q) => p.copy(q).project(cam).clone());
+      const [y0, y1] = [Math.min(...seen.map((q) => q.y)), Math.max(...seen.map((q) => q.y))];
+      if (seen.some((q) => Math.abs(q.x) > 0.95) || y1 - y0 > topEdge - lowEdge) continue;
+      // по высоте ставим ровно посередине свободного места
+      const off = (y0 + y1 - topEdge - lowEdge) / 2;
+      const up = new THREE.Vector3(0, 0.86, -0.78).normalize().multiplyScalar(off * d * 1.16 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
+      shot = { eye: cam.position.clone().add(up), look: mid.clone().add(up) };
+      break;
+    }
+    this.framed = { key, shot };
+    return shot;
   }
 
   private act(play: NonNullable<Stage["playing"]>, t: number) {
@@ -621,7 +785,8 @@ export class Stage {
         token.root.scale.setScalar(1);
         this.events.onStep();
       }
-      return this.shot(token.root.position, 19);
+      // видно и фигурку, и клетку, куда она едет
+      return this.span([play.step ? path[play.step - 1] : (play.from ?? path[0]), path[path.length - 1]], 18);
     }
     const cell = log.data.cell as number | undefined;
     const cells = log.data.cells as number[] | undefined;
@@ -644,7 +809,9 @@ export class Stage {
     }
     const show = this.playing?.show ?? this.still?.show;
     r.clear();
-    if (show && this.veil.material.opacity > 0.4) {
+    if (show && this.veil.material.opacity === 1) {
+      // город закрыт целиком: рисовать его незачем
+    } else if (show && this.veil.material.opacity > 0.4) {
       if (this.skip++ % (this.playing ? 8 : 4) === 0) {
         r.setRenderTarget(this.backdrop);
         r.clear();

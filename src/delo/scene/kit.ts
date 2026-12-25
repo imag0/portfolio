@@ -29,12 +29,18 @@ export class Build {
     this.parts.push(g);
     return this;
   }
+  /** Каждая следующая деталь на волос толще предыдущей: грани разных деталей не попадают в одну плоскость и не мерцают. */
+  private get hair() {
+    return 0.001 + (this.parts.length % 17) * 0.0005;
+  }
   /** x, z — центр, y — низ */
   box(w: number, h: number, d: number, x: number, y: number, z: number, color: string, place?: Place) {
-    return this.add(new THREE.BoxGeometry(w, h, d), x, y + h / 2, z, color, place);
+    const e = this.hair * 2;
+    return this.add(new THREE.BoxGeometry(w + e, h + e, d + e), x, y + h / 2, z, color, place);
   }
   cyl(top: number, bottom: number, h: number, x: number, y: number, z: number, color: string, seg = 16, place?: Place) {
-    return this.add(new THREE.CylinderGeometry(top, bottom, h, seg), x, y + h / 2, z, color, place);
+    const e = this.hair;
+    return this.add(new THREE.CylinderGeometry(top + e, bottom + e, h + e * 2, seg), x, y + h / 2, z, color, place);
   }
   ball(r: number, x: number, y: number, z: number, color: string, place?: Place) {
     return this.add(new THREE.SphereGeometry(r, 20, 14), x, y, z, color, place);
@@ -47,7 +53,8 @@ export class Build {
   }
   /** коробка со скруглёнными рёбрами: блик на ребре отличает предмет от заготовки */
   rbox(w: number, h: number, d: number, r: number, x: number, y: number, z: number, color: string, place?: Place) {
-    return this.add(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), x, y + h / 2, z, color, place);
+    const e = this.hair * 2;
+    return this.add(new RoundedBoxGeometry(w + e, h + e, d + e, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), x, y + h / 2, z, color, place);
   }
   /** гнутая трубка через точки */
   tube(points: [number, number, number][], r: number, color: string, seg = 20) {
@@ -113,7 +120,8 @@ export function signboard(text: string, w: number, h: number, back: string, ink:
   // щит и надпись отдельно: коробка с шестью материалами стоила шесть вызовов отрисовки
   const board = new Build().box(w, h, 0.12, 0, -h / 2, 0, "#3b3f45").mesh();
   const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
-  face.position.z = 0.062;
+  // надпись отстоит от щита: вплотную она издалека мерцала бы
+  face.position.z = 0.09;
   board.add(face);
   return board;
 }
@@ -121,6 +129,10 @@ export function signboard(text: string, w: number, h: number, back: string, ink:
 // ---------- уборка ----------
 
 export function dispose(root: THREE.Object3D) {
+  // общие декорации переживают сцену: их только вынимаем
+  const kept: THREE.Object3D[] = [];
+  root.traverse((o) => void (o.userData.keep && kept.push(o)));
+  kept.forEach((o) => o.removeFromParent());
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     o.geometry.dispose();

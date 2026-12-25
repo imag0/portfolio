@@ -113,11 +113,26 @@ async function shot(page: Page, name: string, limit = 1) {
   await page.screenshot({ path: `${SHOTS}/${name}${n ? `-${n + 1}` : ""}.png` }).catch(() => {});
 }
 
+let guesses = 0;
+/** Что успело случиться в партии: по записям журнала. */
+const seen = new Map<string, number>();
+let lastLog = 0;
+
 /** Отвечает на вопрос так, как это сделал бы человек: зажимает, смахивает, жмёт. */
 async function answer(phone: Phone): Promise<boolean> {
   const { page } = phone;
   const ask = page.locator(".ask:not(.sent)");
-  if (!(await ask.count())) return false;
+  if (!(await ask.count())) {
+    // чужой ход: иногда гадаем, куда пойдёт соперник
+    const ways = page.locator(".hunch .way:enabled");
+    const n = await ways.count().catch(() => 0);
+    if (n) await shot(page, "phone-hunch");
+    if (n && Math.random() < 0.5) {
+      await ways.nth(Math.floor(Math.random() * n)).click({ timeout: 500 }).then(() => (guesses++), () => {});
+      await shot(page, "phone-hunch-done");
+    }
+    return false;
+  }
   try {
     const kind = ((await ask.getAttribute("class", { timeout: 500 })) ?? "").match(/kind-(\w+)/)?.[1] ?? "";
     const title = (await ask.locator("h1").innerText({ timeout: 500 })).slice(0, 26);
@@ -144,7 +159,7 @@ async function answer(phone: Phone): Promise<boolean> {
     } else if (kind === "bet") {
       const chips = ask.locator(".chips button");
       await chips.nth(Math.floor(Math.random() * (await chips.count()))).click({ timeout: 500 });
-      if (Math.random() < 0.2) await ask.locator("button:has-text('Не играю')").click({ timeout: 800 });
+      if (Math.random() < 0.2) await ask.locator(".btn.quiet").click({ timeout: 800 });
       else {
         const spots = ask.locator(".spots .btn");
         await spots.nth(Math.floor(Math.random() * (await spots.count()))).click({ timeout: 800 });
@@ -251,6 +266,23 @@ async function until(what: string, test: () => Promise<boolean> | boolean, ms = 
 }
 
 let snapped = 0;
+let noted = 0;
+/** Записывает, что случилось, и следит, чтобы карточки не закрывали дорогу, пока выбирают ход. */
+async function note(tablet: Page, phone: Phone) {
+  const code = phone.page.url().split("?")[0].split("/").pop()!;
+  const s = await state(phone, code).catch(() => null);
+  for (const l of s?.log ?? []) if (l.n > lastLog) {
+    lastLog = l.n;
+    seen.set(l.kind, (seen.get(l.kind) ?? 0) + 1);
+  }
+  const bad = await tablet.evaluate(async () => {
+    const covers = () => /выбирает: /.test(document.querySelector(".banner.calm h2")?.textContent ?? "") && getComputedStyle(document.querySelector(".cards")!).visibility !== "hidden";
+    if (!covers()) return false;
+    await new Promise((done) => setTimeout(done, 700));
+    return covers();
+  }).catch(() => false);
+  if (bad) crashes.push("планшет: карточки закрывают карту во время хода");
+}
 async function play(tablet: Page, phones: Phone[], stop: () => Promise<boolean> | boolean, ms: number) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -260,6 +292,10 @@ async function play(tablet: Page, phones: Phone[], stop: () => Promise<boolean> 
       await snap(tablet);
     }
     if (await stop()) return true;
+    if (Date.now() - noted > 900) {
+      noted = Date.now();
+      await note(tablet, phones[0]);
+    }
     await pause(60);
   }
   return false;
@@ -355,7 +391,7 @@ async function fullGame(browser: Browser) {
   await tablet.waitForSelector("text=Продолжить");
   await shot(tablet, "tablet-resume");
   await tablet.click("text=Продолжить");
-  await tablet.waitForSelector(".cards .card");
+  await tablet.waitForSelector(".cards .card", { state: "attached" });
   say(`планшет закрыли ${caught ? "посреди разборки" : "посреди хода"} и открыли: партия на том же месте`);
 
   // сервер забыл всё: партия собирается из копии на планшете и ключа с телефона
@@ -427,6 +463,7 @@ async function fullGame(browser: Browser) {
   await shot(phones.find((p) => p !== winner)!.page, "phone-final");
   assert.ok((await tablet.locator(".final h1").innerText()).includes(winner.name));
   say(`победа: ${winner.name}. Кругов: ${end.round}, решений с телефонов: ${total()}, виды вопросов: ${[...new Set(phones.flatMap((p) => [...p.kinds]))].join(", ")}`);
+  say(`догадок: ${guesses}; показано: ${[...seen].map(([k, n]) => `${k} ${n}`).join(", ")}`);
 
   // ещё партию тем же составом, без нового входа
   await tablet.click("text=Ещё партию");

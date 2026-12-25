@@ -1,37 +1,16 @@
 import * as THREE from "three";
-import { COLORS, type PieceId } from "../content";
-import { LIFT, scoreText } from "../engine";
-import type { BetResult, Log, PlayingCard } from "../types";
-import type { PublicPlayer, Scene } from "../view";
+import { scoreText } from "../engine";
+import type { Log, PlayingCard } from "../types";
+import type { Scene } from "../view";
+import { actor, closed, colorOf, handProps, show, type Cast, type Show } from "./acts";
+import { casinoShow, liftShow, rouletteShow, rouletteStill, tableStill } from "./casino";
+import { councilStill, lawShow, vanShow, vanStill } from "./council";
 import { Build, signboard, ease, mix, noise, out, part, pop } from "./kit";
-import { makePerson, makePiece, makeStand } from "./pieces";
-import { Bills, Confetti, bounce, makeBag, makeBoxers, makeCard, makeCoin, makeDie, makeGavel, makeGrid, makeBooth, makeHand, makeHorse, makeLift, makeNail, makeTrousers, makeTyre, makeUmbrella, makeWheel, tumble } from "./props";
+import { makePerson } from "./pieces";
+import { raceShow, raceStill } from "./races";
+import { Bills, Confetti, bounce, makeBag, makeBoxers, makeCoin, makeDie, makeGavel, makeGrid, makeBooth, makeHand, makeNail, makeTrousers, makeTyre, makeUmbrella, tumble } from "./props";
 
-/** Крупный план: сцена, которая разыгрывается поверх города. update получает время от начала в секундах. */
-export type Show = {
-  group: THREE.Group;
-  update: (t: number, total: number) => void;
-  /** камера: высота, отдаление, куда смотреть по высоте */
-  eye?: [number, number, number];
-  /** насколько приглушён город */
-  veil?: number;
-  table?: boolean;
-};
-
-export type Cast = Map<number, PublicPlayer>;
-
-const actor = (p: PublicPlayer | undefined, scale = 1) => {
-  const group = new THREE.Group();
-  const color = COLORS[p?.color ?? 0];
-  const body = makePiece((p?.piece ?? "duck") as PieceId, color);
-  body.position.y = 0.18;
-  group.add(makeStand(color), body);
-  group.scale.setScalar(scale);
-  return { group, body };
-};
-
-const show = (group: THREE.Group, update: Show["update"], more: Partial<Show> = {}): Show => ({ group, update, ...more });
-const colorOf = (cast: Cast, id: number) => COLORS[cast.get(id)?.color ?? 0];
+export type { Cast, Show };
 
 // ---------- кубики ----------
 
@@ -96,42 +75,6 @@ export function duelShow(cast: Cast, data: Players): Show {
 
 type Rolls = Record<string, [number, number]>;
 type HandsOf = Record<string, PlayingCard[]>;
-
-/** Реквизит одной руки: кубики или карты перед участником. */
-function handProps(group: THREE.Group, x: number, color: string, rolls?: [number, number], cards?: PlayingCard[], scale = 1) {
-  if (rolls) {
-    const dice = rolls.map((value, i) => {
-      const die = makeDie(color, color === COLORS[2] ? "#14161a" : "#ffffff");
-      die.scale.setScalar(1.15 * scale);
-      group.add(die);
-      return { die, value, i };
-    });
-    return (t: number) => {
-      for (const { die, value, i } of dice) {
-        const k = part(t, i * 0.08, 1.1);
-        die.position.set(x + (i - 0.5) * 1.42 * scale, 0.58 * scale + bounce(k) * 3, 1.9 + (1 - out(k)) * 3);
-        tumble(die, value, k, i * 5 + x * 3 + value, i * 0.3);
-      }
-    };
-  }
-  if (cards) {
-    const list = cards.map((card, i) => {
-      const mesh = makeCard(card);
-      mesh.scale.setScalar(1.1 * scale);
-      group.add(mesh);
-      return { mesh, i };
-    });
-    return (t: number) => {
-      for (const { mesh, i } of list) {
-        const k = out(part(t, i * 0.12, 0.5 + i * 0.12));
-        const spread = Math.min(0.82, 2.6 / cards.length) * scale;
-        mesh.position.set(x + (i - (cards.length - 1) / 2) * spread, 1.05 * scale + (1 - k) * 3, 2.1 + i * 0.05);
-        mesh.rotation.set(-0.35, (1 - k) * Math.PI, (i - (cards.length - 1) / 2) * -0.06);
-      }
-    };
-  }
-  return () => {};
-}
 
 /** Табличка с результатом игры на скорость. */
 function scoreProp(group: THREE.Group, x: number, color: string, text: string, scale = 1) {
@@ -261,185 +204,6 @@ export function brawlShow(cast: Cast): Show {
       dust.burst(t - 0.7, 0, 1);
     },
     { eye: [6.5, 11, 1.3], veil: 0.72, table: true },
-  );
-}
-
-// ---------- казино ----------
-
-const dealer = () => makePerson({ suit: "#7a1f3d", tie: "#ffd23e", moustache: true, hair: "#1f1a17" });
-
-/** Кто сколько унёс: участники в ряд, над каждым табличка с итогом. show от 0 до 1. */
-function winners(group: THREE.Group, cast: Cast, results: BetResult[], z = 0, scale = 1) {
-  const gap = Math.min(3.5, 11 / Math.max(1, results.length));
-  const list = results.map((r, i) => {
-    const x = (i - (results.length - 1) / 2) * gap;
-    const who = actor(cast.get(r.pid), scale);
-    who.group.position.set(x, 0, z);
-    const diff = r.back - r.stake;
-    const board = signboard(diff ? `${diff > 0 ? "+" : "−"}$${Math.abs(diff)}` : "$0", 2.3, 0.95, diff > 0 ? "#0b6b3a" : diff < 0 ? "#c01f33" : "#54606b", "#ffffff", colorOf(cast, r.pid));
-    board.position.set(x, 2.95 * scale + 0.5, z + 0.3);
-    group.add(who.group, board);
-    return { who, board, good: diff > 0, bad: diff < 0, x };
-  });
-  return (t: number, k: number) =>
-    list.forEach(({ who, board, good, bad }, i) => {
-      board.scale.setScalar(Math.max(0.001, pop(k)));
-      who.group.position.y = k <= 0 ? Math.abs(Math.sin(t * 3 + i)) * 0.12 : good ? Math.abs(Math.sin(t * 6 + i)) * 0.7 : 0;
-      who.group.rotation.x = bad ? -ease(k) * 0.55 : 0;
-    });
-}
-
-export function rouletteShow(n: number | null, cast?: Cast, results: BetResult[] = []): Show {
-  const group = new THREE.Group();
-  const wheel = makeWheel();
-  group.add(wheel.group);
-  const line = new THREE.Group();
-  const cheer = cast && results.length ? winners(line, cast, results, 0, 0.95) : null;
-  line.position.set(0, 0, 2.7);
-  line.scale.setScalar(0.62);
-  line.visible = false;
-  group.add(line);
-  return show(
-    group,
-    (t, total) => {
-      wheel.spin(n, n === null ? 0 : part(t, 0, total * 0.7), t);
-      const k = n === null ? 0 : part(t, total * 0.74, total * 0.74 + 0.45);
-      // колесо уезжает назад, вперёд выходят игроки
-      line.visible = k > 0;
-      wheel.group.position.z = cheer ? -ease(k) * 1.6 : 0;
-      cheer?.(t, k);
-    },
-    { eye: [8.6, 7.4, 0.3], veil: 0.8 },
-  );
-}
-
-/** Стол на всех: кости или «очко». */
-export function casinoShow(cast: Cast, data: Record<string, unknown>): Show {
-  const group = new THREE.Group();
-  const results = data.results as BetResult[];
-  const man = dealer();
-  man.scale.setScalar(1.15);
-  man.position.set(0, 0.2, -2.7);
-  group.add(man);
-  const won = results.some((r) => r.back > r.stake);
-  const bills = new Bills(60, 0.9);
-  if (won) group.add(bills.mesh);
-  const cheer = winners(group, cast, results, -0.5, 0.92);
-  const moves: ((t: number) => void)[] = [];
-  if (data.game === "dice") moves.push(handProps(group, 0, "#ffffff", data.dice as [number, number], undefined, 1.35));
-  else {
-    const hands = data.hands as HandsOf;
-    const gap = Math.min(3.5, 11 / Math.max(1, results.length));
-    results.forEach((r, i) => moves.push(handProps(group, (i - (results.length - 1) / 2) * gap, "#ffffff", undefined, hands[r.pid], results.length > 2 ? 0.7 : 0.9)));
-    const high = new THREE.Group();
-    high.position.set(0, 3.7, -4.6);
-    group.add(high);
-    moves.push(handProps(high, 0, "#ffffff", undefined, data.dealer as PlayingCard[], 0.95));
-  }
-  return show(
-    group,
-    (t, total) => {
-      moves.forEach((m) => m(t));
-      cheer(t, part(t, total * 0.5, total * 0.5 + 0.4));
-      if (won) bills.rain(t - total * 0.5);
-    },
-    { eye: [5.6, 12.4, 1.7], veil: 0.8, table: true },
-  );
-}
-
-/** Лифт: на записи он едет или падает, между записями висит и ждёт решения. */
-export function liftShow(cast: Cast, riders: number[], level: number, data?: Record<string, unknown>): Show {
-  const group = new THREE.Group();
-  const { group: shaft, cabin, rope, back } = makeLift();
-  shaft.position.y = 0.4;
-  group.add(shaft);
-  const crash = !!data?.crash;
-  const over = !!data?.over;
-  const left = (data?.left as number[] | undefined) ?? [];
-  const gap = Math.min(1.7, 4.4 / Math.max(1, riders.length));
-  const people = riders.map((id, i) => {
-    const who = actor(cast.get(id), 0.95);
-    who.group.position.set((i - (riders.length - 1) / 2) * gap, 0, 0.1);
-    cabin.add(who.group);
-    return who.group;
-  });
-  const gone = left.map((id, i) => {
-    const who = actor(cast.get(id), 0.95);
-    group.add(who.group);
-    return { g: who.group, i };
-  });
-  const floor = signboard(crash ? "ОЙ" : `×${String(LIFT[level]).replace(".", ",")}`, 2.6, 1.15, crash ? "#c01f33" : "#14161a", "#ffd23e", "#ffd23e");
-  floor.position.set(-5, 3.6, 0);
-  group.add(floor);
-  const dust = new Confetti(90);
-  if (crash) group.add(dust.mesh);
-  return show(
-    group,
-    (t, total) => {
-      const ride = data && !over ? ease(part(t, 0.15, 1.4)) : 1;
-      const fall = crash ? part(t, total * 0.4, total * 0.4 + 0.42) ** 2 : 0;
-      cabin.position.y = crash ? 0.9 + Math.sin(Math.min(t, total * 0.4) * 22) * 0.05 - fall * 3.2 : Math.sin(t * 1.4) * 0.05;
-      cabin.rotation.z = crash ? fall * 0.16 : Math.sin(t * 1.1) * 0.012;
-      rope.visible = !crash || fall <= 0;
-      // едет не кабина, а стена за ней: камера всегда видит пассажиров
-      back.position.y = data && !over ? -((1 - ride) * -4.5) % 1.5 : 0;
-      people.forEach((g, i) => {
-        g.position.y = crash ? fall * (1 - fall) * 5 : Math.abs(Math.sin(t * 3 + i)) * (data && !over ? 0.05 : 0.14);
-        g.rotation.z = crash ? Math.sin(t * 30 + i) * 0.08 * (fall < 1 ? 1 : 0) : 0;
-        g.rotation.x = crash && fall >= 1 ? -1.1 : 0;
-      });
-      gone.forEach(({ g, i }) => {
-        const k = out(part(t, 0.1, 0.9));
-        g.position.set(mix(2.4, 5.1 + i * 1.5, k), Math.abs(Math.sin(k * Math.PI * 3)) * 0.5, 1.2 + i * 0.4);
-        g.rotation.y = k < 1 ? 1 : -0.3;
-      });
-      floor.scale.setScalar(data && !crash ? 0.7 + 0.3 * pop(part(t, 1.1, 1.5)) : 1 + Math.sin(t * 5) * 0.02);
-      dust.burst(t - total * 0.4 - 0.4, 0, -1);
-    },
-    { eye: [4.4, 13.5, 2.1], veil: 0.82 },
-  );
-}
-
-// ---------- ипподром ----------
-
-const HORSE_LOOK: [string, string][] = [["#8a4f27", "#d7263d"], ["#e9e2d2", "#1f6fd1"], ["#4a3a34", "#ffd23e"], ["#c79055", "#16915c"]];
-
-export function raceShow(order: number[] | null): Show {
-  const group = new THREE.Group();
-  const ground = new Build().box(60, 0.1, 9.4, 0, -0.1, 0, "#dcb274");
-  for (let i = 0; i <= 4; i++) ground.box(60, 0.02, 0.08, 0, 0, -4.4 + i * 2.2, "#ffffff");
-  ground.box(60, 0.9, 0.12, 0, 0, -4.9, "#ffffff").box(60, 0.5, 6, 0, -0.45, -8, "#8fc766");
-  for (let i = 0; i < 30; i++) ground.ball(0.7 + noise(i) * 0.4, -29 + i * 2, 0.6, -7.4 - noise(i + 2) * 2, "#4f9d4a");
-  const scenery = ground.mesh();
-  const line = new Build().box(0.5, 0.03, 9, 0, 0, 0, "#ffffff");
-  for (let i = 0; i < 12; i++) line.box(0.25, 0.04, 0.37, i % 2 ? 0.13 : -0.13, 0.01, -4.3 + i * 0.75, "#14161a");
-  for (const z of [-4.7, 4.7]) line.cyl(0.08, 0.08, 3.4, 0, 0, z, "#d7263d", 10);
-  const finish = line.mesh();
-  group.add(scenery, finish);
-  const horses = HORSE_LOOK.map(([coat, shirt], i) => {
-    const h = makeHorse(coat, shirt);
-    h.group.position.z = -3.3 + i * 2.2;
-    group.add(h.group);
-    return h;
-  });
-  return show(
-    group,
-    (t, total) => {
-      const run = order ? part(t, 0.5, total * 0.8) : 0;
-      scenery.position.x = -((run * 34) % 2) - (order ? 0 : 0);
-      finish.position.x = order ? mix(40, 5.2, run) : 40;
-      horses.forEach((h, i) => {
-        const place = order ? order.indexOf(i) : 0;
-        const end = 4.6 - place * 2.1;
-        const wander = Math.sin(run * 9 + i * 2.1) * 2.1 * (1 - run) + Math.sin(run * 5 + i) * 1.1 * (1 - run);
-        h.group.position.x = order ? mix(-5, end, ease(run)) + wander : -4;
-        const gallop = order && run < 1 ? 1 : 0;
-        h.run(t * 17 + i, gallop);
-        h.group.position.y = gallop * Math.abs(Math.sin(t * 17 + i)) * 0.22 + (order && place === 0 && run >= 1 ? Math.abs(Math.sin(t * 6)) * 0.7 : 0);
-        h.group.rotation.z = gallop * Math.sin(t * 17 + i) * 0.06;
-      });
-    },
-    { eye: [8.4, 13, 0.9], veil: 0.9 },
   );
 }
 
@@ -914,7 +678,7 @@ export function showFor(log: Log, cast: Cast): Show | null {
     case "brawl":
       return brawlShow(cast);
     case "roulette":
-      return rouletteShow(Number(d.n), cast, d.results as BetResult[]);
+      return rouletteShow(cast, d);
     case "casino":
       return casinoShow(cast, d);
     case "lift":
@@ -929,7 +693,13 @@ export function showFor(log: Log, cast: Cast): Show | null {
       // эти видно на самой карте
       return d.card === "close" || d.card === "wreck" ? null : trickShow(cast, pid, Number(d.victim), String(d.card ?? ""));
     case "race":
-      return raceShow(d.order as number[]);
+      return raceShow(cast, d);
+    case "van":
+      return vanShow(cast, pid, Number(d.share));
+    case "council":
+      return councilStill(cast, d.laws as { title: string; text: string }[], []);
+    case "law":
+      return lawShow(cast, d);
     case "raid":
       return raidShow(cast, pid, Number(d.amount));
     case "broke":
@@ -960,13 +730,15 @@ export function showFor(log: Log, cast: Cast): Show | null {
 }
 
 /** Что стоит на экране, пока ждут решения: разборка, рулетка, скачки. */
-export function stillFor(scene: Scene, cast: Cast): { key: string; make: () => Show } | null {
-  if (scene.t === "races") return { key: "races", make: () => raceShow(null) };
+export function stillFor(scene: Scene, cast: Cast, jackpot = 0): { key: string; make: () => Show } | null {
+  if (scene.t === "races") return { key: `races${scene.stage}${JSON.stringify(scene.bets)}`, make: () => raceStill(cast, scene.stage, scene.bets, scene.order, scene.chances) };
+  if (scene.t === "van") return { key: "van", make: () => vanStill(cast, scene.pid) };
+  if (scene.t === "council") return { key: `council${scene.ready.join()}`, make: () => councilStill(cast, scene.laws, scene.ready) };
   if (scene.t === "casino" && scene.stage !== "door" && scene.stage !== "again") {
     if (scene.game === "lift" && scene.stage === "play") return { key: `lift${scene.level}${scene.inside.join()}`, make: () => liftShow(cast, scene.inside, scene.level) };
-    if (scene.game === "roulette") return { key: "wheel", make: () => rouletteShow(null) };
-    const seats = scene.stage === "play" ? scene.inside : scene.bets.map((x) => x.pid);
-    return { key: `table${scene.game}${scene.stage}${seats.join()}${JSON.stringify(scene.counts)}`, make: () => tableShow(cast, seats, scene.counts) };
+    const bets = JSON.stringify(scene.bets);
+    if (scene.game === "roulette") return { key: `wheel${bets}`, make: () => rouletteStill(cast, scene.bets, jackpot) };
+    return { key: `table${scene.game}${bets}${JSON.stringify(scene.counts)}`, make: () => tableStill(cast, scene.game, scene.bets, scene.counts, jackpot) };
   }
   if (scene.t === "duel")
     return {
@@ -1012,41 +784,3 @@ export function stillFor(scene: Scene, cast: Cast): { key: string; make: () => S
   return null;
 }
 
-/** Закрытые карты: столу видно, сколько их, но не какие. */
-function closed(group: THREE.Group, x: number, count: number, scale = 1) {
-  for (let i = 0; i < count; i++) {
-    const card = makeCard(null);
-    card.scale.setScalar(1.1 * scale);
-    card.position.set(x + (i - (count - 1) / 2) * Math.min(0.82, 2.6 / count) * scale, 1.05 * scale, 2.1 + i * 0.05);
-    card.rotation.x = -0.35;
-    group.add(card);
-  }
-}
-
-/** Стол ждёт: крупье за ним, перед ним те, кто уже поставил. */
-function tableShow(cast: Cast, seats: number[], counts: Record<number, number>): Show {
-  const group = new THREE.Group();
-  const man = dealer();
-  man.scale.setScalar(1.3);
-  man.position.set(0, 0.1, -2.5);
-  group.add(man);
-  const gap = Math.min(3.5, 11 / Math.max(1, seats.length));
-  const people = seats.map((id, i) => {
-    const x = (i - (seats.length - 1) / 2) * gap;
-    const who = actor(cast.get(id), 1);
-    who.group.position.set(x, 0, -0.2);
-    group.add(who.group);
-    closed(group, x, counts[id] ?? 0, 0.74);
-    return who.group;
-  });
-  return show(
-    group,
-    (t) => {
-      man.position.y = 0.1 + Math.abs(Math.sin(t * 2)) * 0.08;
-      people.forEach((g, i) => (g.position.y = Math.abs(Math.sin(t * 3 + i)) * 0.18));
-    },
-    { eye: [4.9, 12, 1.7], veil: 0.76, table: true },
-  );
-}
-
-export { pop };

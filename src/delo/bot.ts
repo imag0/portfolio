@@ -29,7 +29,7 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       const score = (cell: number) => {
         const c = CELLS[cell];
         const owner = g.assets[cell]?.owner ?? null;
-        const pig = g.pigs[cell] !== undefined && g.pigs[cell] !== pid ? -250 : 0;
+        const pig = (g.pigs[cell] !== undefined && g.pigs[cell] !== pid ? -250 : 0) + (g.van?.at === cell ? g.van.cash * 0.6 : 0);
         if (c.kind === "point") {
           if (owner === null) return pig + (p.clean >= priceNow(g, p, cell) ? (wants(cell) ? 400 : 160) : 0);
           return pig + (owner === pid ? 20 : shut(g, cell) ? 0 : -rentOf(g, cell) + (canTake(g, p, cell) ? 260 : 0));
@@ -56,6 +56,23 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       return Object.keys(plan).length ? { a: "build", v: plan } : { a: "back" };
     }
     case "bet": {
+      const council = g.stack.at(-1);
+      if (council?.t === "council") {
+        // за что голосовать, подсадной прикидывает по своему карману
+        const rank = [...g.players].filter((x) => !x.broke).sort((a, b) => worthOf(g, b) - worthOf(g, a)).findIndex((x) => x.id === pid);
+        const good = council.laws.map(({ id, district }) => {
+          if (id === "fest") return pointsOf(district).reduce((n, c) => n + (g.assets[c].owner === pid ? 2 : g.assets[c].owner === null ? 0 : -1), 0);
+          if (id === "robin") return rank === 0 ? -4 : rank === g.players.length - 1 ? 4 : 0;
+          if (id === "floors") return pointsOf(0).length && Object.values(g.assets).some((a) => a.owner === pid && a.level) ? -3 : 2;
+          if (id === "amnesty") return p.debt > 0 ? 3 : -1;
+          if (id === "purge") return p.dirty > 300 ? -4 : 1;
+          return 1;
+        });
+        const on = good[0] === good[1] ? Math.floor(rnd() * 2) : good[0] > good[1] ? 0 : 1;
+        const care = Math.abs(good[0] - good[1]);
+        const stake = Math.max(...prompt.stakes.filter((x) => x <= p.dirty * 0.4 && x <= (care > 3 ? 300 : 100) && (x === 0 || chance(nerve))));
+        return { a: "bet", v: { stake: Number.isFinite(stake) ? stake : 0, on: String(on) } };
+      }
       if (p.dirty < 100 || !chance(0.35 + nerve / 2)) return { a: "pass" };
       const stake = p.dirty >= 1000 && chance(nerve * 0.2) ? 1000 : p.dirty >= 300 && chance(0.35) ? 300 : 100;
       return { a: "bet", v: { stake, on: prompt.spots[Math.floor(rnd() * prompt.spots.length)].id } };
@@ -97,6 +114,7 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       return { a: value(f.give.cells) + f.give.money > (value(f.take.cells) + f.take.money) * 1.15 ? "yes" : "no" };
     }
     case "cards":
+      if (prompt.double && prompt.total >= 9 && prompt.total <= 11 && chance(nerve)) return { a: "double" };
       return { a: prompt.total < 16 || (prompt.total === 16 && chance(0.5)) ? "hit" : "stand" };
     case "tap":
       return { a: "score", v: 24 + Math.floor(rnd() * 16) };
@@ -151,7 +169,7 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       if (f.stage === "play") return choose(chance(0.3 + f.level * 0.12) ? "exit" : "up");
       return choose(chance(nerve * 0.7) ? "more" : "pass");
     case "races":
-      return choose(...(chance(0.7) ? [String(Math.floor(rnd() * 4))] : []), "pass");
+      return choose(chance(0.45) ? "hold" : ["sell", "whip", "banana"][Math.floor(rnd() * 3)], "hold");
     case "shark":
       return choose(...(p.debt > 0 && p.dirty > 200 ? ["dirty"] : []), ...(p.debt === 0 && (p.clean < 300 || nerve > 0.75) && chance(0.6) ? ["loan"] : []), "pass");
     case "repay":

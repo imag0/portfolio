@@ -77,7 +77,7 @@ function Body({ prompt, answer, sent, view, id }: { prompt: Prompt; answer: Answ
     case "stop":
       return <Stopper sent={sent} onDone={(miss) => answer("score", miss)} />;
     case "throw":
-      return <Throw label="Зажми и отпусти" sent={sent} onThrow={(power) => answer("throw", power)} />;
+      return <Throw label={prompt.label ?? "Зажми и отпусти"} sent={sent} onThrow={(power) => answer("throw", power)} />;
     case "fork":
       return (
         <div className="stack">
@@ -151,6 +151,11 @@ function Body({ prompt, answer, sent, view, id }: { prompt: Prompt; answer: Answ
             ))}
             <strong>{prompt.total}</strong>
           </div>
+          {prompt.double && (
+            <button type="button" className="btn dirty" disabled={sent} onClick={() => answer("double")}>
+              Удвоить<small>ещё {money(prompt.double)} и ровно одна карта</small>
+            </button>
+          )}
           <div className="stack two">
             <button type="button" className="btn" disabled={sent} onClick={() => answer("stand")}>
               Хватит
@@ -293,7 +298,7 @@ function Bet({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "bet" }
     <>
       <div className="chips" role="radiogroup" aria-label="Сколько ставишь">
         {prompt.stakes.map((x) => (
-          <button key={x} type="button" role="radio" aria-checked={x === stake} disabled={sent} onClick={() => setStake(x)}>
+          <button key={x} type="button" role="radio" data-zero={x ? undefined : ""} aria-checked={x === stake} disabled={sent} onClick={() => setStake(x)}>
             {money(x)}
           </button>
         ))}
@@ -308,7 +313,7 @@ function Bet({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "bet" }
         ))}
       </div>
       <button type="button" className="btn quiet" disabled={sent} onClick={() => answer("pass")}>
-        Не играю
+        {prompt.pass ?? "Не играю"}
       </button>
     </>
   );

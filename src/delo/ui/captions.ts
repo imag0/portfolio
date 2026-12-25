@@ -69,9 +69,21 @@ export function captionFor(log: Log, view: PublicView): Caption | null {
       return { title: log.text, sub: tally(d.results as BetResult[], name), after: 0.74 };
     case "casino":
       return { title: log.text, sub: tally(d.results as BetResult[], name), after: 0.5 };
-    case "race": {
-      const right = (d.right as number[]).map(name);
-      return { title: log.text, sub: right.length ? `Угадали: ${right.join(", ")}. Каждому ${money(Number(d.back))}` : "Никто не угадал. Лошади довольны", tone: right.length ? "good" : undefined, after: 0.8 };
+    case "race":
+      if (d.stage === "half") return { title: log.text, sub: "Телефоны в руки: билет ещё можно спасти", after: 0.86 };
+      return { title: log.text, sub: tally(d.results as BetResult[], name), tone: (d.results as BetResult[]).some((r) => r.back > r.stake) ? "good" : undefined, after: 0.72 };
+    case "move": {
+      const right = d.right as number[] | undefined;
+      if (right?.length) return { title: `Чуйка не подвела: ${right.map(name).join(", ")}`, sub: "Угадали ход. По $50 грязными", tone: "good" };
+      return d.fooled ? { title: `${name(log.pid)} обводит всех вокруг пальца`, sub: "Ход никто не угадал. $50 грязными за хитрость" } : null;
+    }
+    case "van":
+      return { title: log.text, sub: Number(d.share) >= 95 ? "Чисто, как по учебнику" : Number(d.share) < 50 ? "Замок обиделся, половина денег порвалась" : `Унесли ${d.share}% из ${money(Number(d.cash))}`, amount: `+${money(Number(d.amount))}`, tone: "good", after: 0.15 };
+    case "council":
+      return { title: log.text, sub: "Две бумаги, один закон. Кто больше занесёт, тот и прав" };
+    case "law": {
+      const laws = d.laws as { title: string; text: string }[];
+      return { title: laws[Number(d.won)].title, sub: d.tie ? `Поровну. Дон подбросил монетку. ${laws[Number(d.won)].text}` : laws[Number(d.won)].text, tone: "good", after: 0.58 };
     }
     case "job":
       return { title: String(d.title), sub: log.text, amount: d.small ? undefined : `${d.win ? "+" : "−"}${money(Number(d.amount))}`, tone: JOB_TONE(d.win), after: d.small ? 0 : 0.35 };
@@ -97,7 +109,12 @@ export function captionFor(log: Log, view: PublicView): Caption | null {
 
 /** «Ваня +$100, Оля −$300»: кто сколько унёс от стола. */
 function tally(results: BetResult[], name: (id: unknown) => string) {
-  return results.map((r) => `${name(r.pid)} ${r.back === r.stake ? "при своих" : `${r.back > r.stake ? "+" : "−"}${money(Math.abs(r.back - r.stake))}`}`).join(", ");
+  const jack = results.some((r) => r.jack) ? "Джекпот! " : "";
+  const line = (r: BetResult) => {
+    const diff = r.back + (r.jack ?? 0) - r.stake;
+    return `${name(r.pid)} ${diff ? `${diff > 0 ? "+" : "−"}${money(Math.abs(diff))}` : "при своих"}`;
+  };
+  return jack + results.map(line).join(", ");
 }
 
 export function soundFor(log: Log): Sound | null {
@@ -142,7 +159,13 @@ export function soundFor(log: Log): Sound | null {
     case "roulette":
       return "roulette";
     case "race":
-      return "race";
+      return d.stage === "half" ? "gallop" : "race";
+    case "van":
+      return "rain";
+    case "council":
+      return "gavel";
+    case "law":
+      return "law";
     case "duel":
     case "brawl":
       return "duel";
@@ -192,11 +215,18 @@ export function sceneText(view: PublicView): { title: string; sub: string; until
     case "brawl":
       return { title: "Общая заварушка", sub: `${DUEL_NAMES[s.game as DuelGame][0]}. Банк ${money(s.pot)}`, until: 0 };
     case "races":
-      return { title: "Делайте ставки", sub: HORSES.map((h) => h.name).join(", "), until: s.until };
+      return s.stage === "bet"
+        ? { title: "Делайте ставки", sub: "На повороте билет можно будет продать или помочь своей лошади", until: s.until }
+        : { title: `На повороте: ${HORSES[s.order[0]].name}`, sub: "Продать билет, дать морковку или бросить банан", until: s.until };
+    case "van":
+      return { title: `${name(s.pid)} вскрывает фургон`, sub: `Внутри ${money(s.cash)}`, until: 0 };
+    case "council":
+      return { title: "Семейный совет", sub: s.laws.map((x) => `${x.title}: ${x.text.toLowerCase()}`).join(". Или "), until: s.until };
     case "casino": {
       if (s.stage === "door" || s.stage === "again") return null;
       if (s.stage === "game") return { title: `${name(s.pid)} зовёт всех за стол`, sub: "Выбирает, во что играть", until: 0 };
       if (s.stage === "bet") return { title: `${s.name}: делайте ставки`, sub: s.bets.length ? s.bets.map((b) => `${name(b.pid)} ${money(b.stake)}${SPOT_NAMES[b.on] ? ` на ${SPOT_NAMES[b.on]}` : ""}`).join(", ") : "Ставят все, каждый на своём телефоне", until: s.until };
+      if (s.stage === "throw") return { title: `${name(s.by)} ${s.game === "dice" ? "кидает за весь стол" : "крутит колесо"}`, sub: "Кто больше поставил, тот и бросает", until: s.until };
       return s.game === "lift" ? { title: `Этаж ${s.level}: выигрыш ×${String(s.pays).replace(".", ",")}`, sub: `В кабине: ${s.inside.map(name).join(", ")}`, until: s.until } : { title: s.name, sub: "Карты на руках, считают до 21", until: s.until };
     }
     case "pay":

@@ -130,7 +130,7 @@ const MODELS: Record<PieceId, (b: Build, color: string) => void> = {
       b.cyl(0.235, 0.22, 0.95, x, 0.9, -0.05, "#2f6340", 22, { rz: lean });
       b.ring(0.235, 0.045, x + s * 0.057, 1.83, -0.05, "#1c3c26", { rx: Math.PI / 2, rz: 0 });
       b.box(0.07, 0.2, 0.05, x + s * 0.05, 1.62, 0.18, "#f0c23c", { rz: lean });
-      b.cyl(0.205, 0.205, 0.05, x + s * 0.055, 1.79, -0.05, "#17251c", 20, { rz: lean });
+      b.cyl(0.205, 0.205, 0.05, x + s * 0.055, 1.8, -0.05, "#17251c", 20, { rz: lean });
     }
   },
   dumpling(b, color) {

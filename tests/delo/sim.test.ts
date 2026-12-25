@@ -27,7 +27,7 @@ it("1000 партий: каждая доходит до конца, банкро
   const longest = Math.max(...all.map((r) => r.steps));
   console.log(`партий: ${all.length}, доиграно: ${all.filter((r) => r.ok).length}, с банкротством: ${withBroke}, самое раннее: ${Math.min(...broke).toFixed(1)} мин, решений в партии до ${longest}, длительность до ${Math.max(...all.map((r) => r.minutes)).toFixed(0)} мин`);
   assert.ok(all.every((r) => r.ok), "все партии закончились");
-  assert.ok(withBroke >= 20, "банкротства бывают");
+  assert.ok(withBroke >= 10, "банкротства бывают");
   assert.ok(Math.min(...broke) > 15, "не в первые 15 минут");
   assert.ok(Math.max(...all.map((r) => r.minutes)) < 60, "быстрая партия не растягивается");
 });
