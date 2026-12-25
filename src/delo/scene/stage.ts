@@ -295,7 +295,13 @@ export class Stage {
     const lag = this.queue.reduce((n, l) => n + l.log.ms, 0);
     const length = (log.ms / 1000) * (lag > 9000 ? 0.7 : 1);
     this.setStill(null);
-    const show = showFor(log, cast);
+    let show: Show | null = null;
+    try {
+      show = showFor(log, cast);
+    } catch (error) {
+      // без крупного плана партия идёт дальше: текст и суммы всё равно на экране
+      console.error("сцена", log.kind, error);
+    }
     if (show) this.mount(show);
     this.playing = { log, start: this.clock, length, show, path: (log.data.path as number[]) ?? [], step: 0 };
     const cell = log.data.cell as number | undefined;
@@ -462,7 +468,7 @@ export class Stage {
     }
     const cell = log.data.cell as number | undefined;
     if (cell !== undefined && ["buy", "build", "sell", "steal"].includes(log.kind)) return this.shot(this.city.home(cell), 13.5, 2.3);
-    if (cell !== undefined && log.kind === "pig") return this.shot(this.city.stand(cell, 0, 1), 12, 1);
+    if (cell !== undefined && log.kind === "pig") return this.shot(this.city.stand(cell, 0, 1), 14, 2.6);
     const cells = log.data.cells as number[] | undefined;
     if (cells?.length && log.kind === "gift") return this.shot(this.city.home(cells[Math.min(cells.length - 1, Math.floor((t / play.length) * cells.length))]), 13.5, 2.3);
     if (cells?.length && log.kind === "news") return this.span(cells);

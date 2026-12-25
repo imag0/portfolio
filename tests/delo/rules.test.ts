@@ -580,6 +580,8 @@ describe("9. Разборки", () => {
       say(g, b.id, "rock");
     }
     assert.equal(a.stats.duels + b.stats.duels, 1);
+    const win = g.log.findLast((l) => l.kind === "duelwin")!;
+    assert.ok(win.data.picks, "планшету есть что показать");
   });
   it("остальные ставят на участников, угадавший удваивает", () => {
     const { g, a, b, c, d } = table();

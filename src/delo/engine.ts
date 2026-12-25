@@ -667,7 +667,7 @@ function checkDuel(g: Game, d: Duel, rnd: Rng) {
     log(g, "step", null, text, { game: d.game, a, b, ...data }, 2200);
     d.tries++;
     // бесконечных ничьих не бывает
-    if (d.tries >= 5) return endDuel(g, d, rnd() < 0.5 ? a : b, "Ничья надоела. Решила монетка", {}, rnd);
+    if (d.tries >= 5) return endDuel(g, d, rnd() < 0.5 ? a : b, "Ничья надоела. Решила монетка", data, rnd);
     openPlay(g, d, rnd);
   };
   if (d.game === "dice" && d.rolls[a] && d.rolls[b]) {
