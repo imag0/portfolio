@@ -313,6 +313,9 @@ html:has(.phone) { font-size: 13px; }
   .hunch .question { text-align: center; }
   .hunch .way.picked { border-color: var(--color-ink); background: #fff3c4; opacity: 1; }
   .phone:has(.hunch) .property { display: none; }
+  .phone:has(.hunch) .decision { flex: 1 1 0; min-height: 0; border-top: 0; display: flex; padding-top: .5rem; }
+  .hunch { width: 100%; }
+  .hunch .map { flex: 0 1 auto; min-height: 7.5rem; }
   .pot { text-align: center; font-size: 1.1rem; font-weight: 600; }
   .spots { margin-top: auto; }
   .whole-perk { display: block; font-weight: 700 !important; color: var(--color-green) !important; }
@@ -399,6 +402,7 @@ html:has(.phone) { font-size: 13px; }
   .way b { font-size: 1.1rem; }
   .way small { font-size: .95rem; }
   .chips button { width: 5rem; height: 5rem; font-size: 1.5rem; }
+  .kind-bet .question p { padding-inline: 2.6rem; font-size: 1.1rem; }
   .stack.two .btn small { font-size: .95rem; }
   .phone:has(.stack.many) .property, .phone:has(.kind-pay) .property, .phone:has(.kind-tap) .property, .phone:has(.kind-quick) .property, .phone:has(.kind-stop) .property, .phone:has(.kind-ttt) .property { display: none; }
   .kind-pay { gap: .45rem; }

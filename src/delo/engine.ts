@@ -1518,7 +1518,7 @@ export function promptFor(g: Game, pid: number): Prompt | null {
     }
     case "council": {
       if (f.bets[pid] || f.out.includes(pid)) return null;
-      return { kind: "bet", key, title: "Семейный совет", text: "Чья сторона занесёт больше, тот закон и примут. Конверт не вернут", until: f.until, wait: "думает над конвертом", stakes: [0, 100, 300, 500].filter((x) => funds(p) >= x), spots: f.laws.map((x, i) => ({ id: String(i), label: lawText(x), sub: LAWS[x.id].text, tone: i ? undefined : ("main" as const) })), pot: money(p.dirty), pass: "Мне всё равно" };
+      return { kind: "bet", key, title: "Семейный совет", text: "Победит бумага, за которую занесут больше. Конверты не возвращают", until: f.until, wait: "думает над конвертом", stakes: [0, 100, 300, 500].filter((x) => funds(p) >= x), spots: f.laws.map((x, i) => ({ id: String(i), label: lawText(x), sub: LAWS[x.id].text, tone: i ? undefined : ("main" as const) })), pot: money(p.dirty), pass: "Мне всё равно" };
     }
     case "shark":
       if (f.pid !== pid) return null;
@@ -1683,7 +1683,7 @@ function casinoPrompt(g: Game, f: Casino, p: Player, key: string, choice: Choice
     return choice(`Этаж ${f.level}: ${money(stake * LIFT[f.level])}`, [
       { id: "exit", label: `Выйти с ${money(stake * LIFT[f.level])}`, tone: "main" },
       { id: "up", label: "Едем выше", sub: `Дальше ${money(stake * LIFT[f.level + 1])}. Трос рвётся 1 раз из 5`, tone: "danger" },
-    ], "решает, выходить ли", `В кабине ещё ${riders(f).length - 1}`, f.until);
+    ], "решает, выходить ли", riders(f).length > 1 ? `В кабине ещё ${riders(f).length - 1}` : "Больше в кабине никого", f.until);
   }
   if (!host) return null;
   return choice("Ещё раз?", [

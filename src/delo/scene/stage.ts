@@ -433,6 +433,8 @@ export class Stage {
       const paint = alley ? "#5a5f66" : color;
       const at = this.city.stand(cell, 0, 1);
       const sign = new THREE.Group();
+      // на клетке уже кто-то стоит: цифру поднимаем над его табличкой
+      sign.userData.up = this.view!.players.filter((p) => p.at === cell).length ? 3.4 : 0;
       const board = signboard(String(sum), sum > 9 ? 2.3 : 1.9, 1.9, paint, paint === COLORS[2] ? "#14161a" : "#ffffff");
       board.position.y = 2.5;
       board.rotation.x = -0.55;
@@ -647,7 +649,7 @@ export class Stage {
     }
     const choosing = !play && this.view?.scene.t === "choose" ? this.view.scene : null;
     this.setSigns(choosing?.ways ?? [], choosing ? COLORS[this.view!.players.find((p) => p.id === choosing.pid)?.color ?? 0] : "");
-    this.signs?.root.children.forEach((sign, i) => (sign.position.y = Math.abs(Math.sin(this.clock * 2.6 + i * 0.7)) * 0.5));
+    this.signs?.root.children.forEach((sign, i) => (sign.position.y = sign.userData.up + Math.abs(Math.sin(this.clock * 2.6 + i * 0.7)) * 0.5));
 
     const route = play?.path.length ? play.path : null;
     this.setGoal(route && play!.step < route.length ? route[route.length - 1] : null, COLORS[this.view?.players.find((p) => p.id === play?.log.pid)?.color ?? 0]);

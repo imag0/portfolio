@@ -57,7 +57,7 @@ export function councilStill(cast: Cast, laws: Paper[], ready: number[]): Show {
       don.rotation.y = Math.sin(t * 0.7) * 0.4;
       people.forEach(({ g, done }, i) => (g.position.y = done ? 0 : Math.abs(Math.sin(t * 3 + i)) * 0.2));
     },
-    { eye: [5.6, 12.4, 1.9], veil: 0.8, table: true },
+    { eye: [5.6, 12.4, 1.9, 7.6], veil: 0.8, table: true },
   );
 }
 
@@ -120,7 +120,7 @@ export function lawShow(cast: Cast, data: Record<string, unknown>): Show {
       confetti.burst(t - total * 0.58, won ? 4.3 : -4.3, 2);
       don.rotation.y = ease(end) * (won ? 0.7 : -0.7);
     },
-    { eye: [5.2, 12.8, 2.2], veil: 0.82, table: true },
+    { eye: [5.2, 12.8, 2.2, 8.6], veil: 0.82, table: true },
   );
 }
 
