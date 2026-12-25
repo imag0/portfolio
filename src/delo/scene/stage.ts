@@ -367,7 +367,7 @@ export class Stage {
     token.from.copy(token.root.position);
     token.to.copy(to);
     token.hop = 0;
-    token.time = time;
+    token.time = Math.max(0.05, time);
     token.height = height;
     const [dx, dz] = [to.x - token.from.x, to.z - token.from.z];
     if (Math.hypot(dx, dz) > 0.3) token.yaw = Math.atan2(dx, dz);
@@ -538,7 +538,8 @@ export class Stage {
       body.rotation.y += turn * (1 - Math.exp(-dt * 12));
       body.rotation.x = token.hop < 1 ? Math.cos(token.hop * Math.PI) * -0.14 : 0;
 
-      const lit = mine || acting === id || (!!sought && this.seek!.id === id);
+      // когда ждут всех, лучи только мешали бы
+      const lit = (mine && waiting.length === 1) || acting === id || (!!sought && this.seek!.id === id);
       token.beam.visible = lit;
       if (lit) token.beam.children[1].scale.setScalar(1 + Math.sin(this.clock * 5) * 0.12);
       // табличка одного размера на экране, как бы далеко ни стояла камера
@@ -555,6 +556,11 @@ export class Stage {
     const goalEye = focus?.eye ?? this.wide.eye.clone().add(new THREE.Vector3(sway * 1.4, 0, 0));
     const goalLook = focus?.look ?? this.wide.look;
     const speed = 1 - Math.exp(-dt * (focus ? 3.4 : 2.2));
+    if (!Number.isFinite(this.eye.x + this.eye.y + this.eye.z + this.look.x + this.look.z)) {
+      // сбившаяся камера не должна гасить город
+      this.eye.copy(this.wide.eye);
+      this.look.copy(this.wide.look);
+    }
     this.eye.lerp(goalEye, speed);
     this.look.lerp(goalLook, speed);
     this.camera.position.copy(this.eye);
@@ -593,7 +599,7 @@ export class Stage {
     const token = log.pid === null ? undefined : this.tokens.get(log.pid);
     if (path.length && token) {
       const start = log.kind === "ride" ? 0.25 : 0.12;
-      const pace = Math.min(0.3, (play.length - start - 0.2) / path.length);
+      const pace = Math.max(0.03, Math.min(0.3, (play.length - start - 0.2) / path.length));
       while (play.step < path.length && t > start + play.step * pace) {
         token.at = path[play.step++];
         token.slot = 0;

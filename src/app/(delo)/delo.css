@@ -182,7 +182,9 @@ html:has(.tablet) body { overflow: hidden; }
   .phone.center { justify-content: center; text-align: center; gap: 1.2rem; }
   .big-text { font-size: 1.25rem; line-height: 1.4; font-weight: 500; text-wrap: pretty; }
   .stack { display: grid; gap: .7rem; width: 100%; }
-  .stack.two { grid-template-columns: 1fr 1fr; }
+  .stack.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stack.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stack.three .btn { padding-inline: .3rem; font-size: 1.3rem; }
   .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 4.7rem; padding: .7rem 1rem; border-radius: 1rem; border: .19rem solid var(--color-ink); background: #ffffff; color: var(--color-ink); font-size: 1.5rem; line-height: 1.12; font-weight: 800; text-align: center; }
   .btn small { font-size: 1.05rem; font-weight: 500; line-height: 1.25; margin-top: .2rem; }
   .btn:active:not(:disabled) { transform: scale(.98); }
@@ -266,14 +268,15 @@ html:has(.tablet) body { overflow: hidden; }
   .kind-go .question { margin-block: 0; }
   .kind-go .question h1 { font-size: 2.1rem; }
   .kind-go .question p { margin-top: .1rem; font-size: 1.1rem; }
-  .phone:has(.kind-go) .property, .phone:has(.kind-build) .property, .phone:has(.kind-bet) .property { display: none; }
+  .phone:has(.kind-go) .property, .phone:has(.kind-build) .property, .phone:has(.kind-bet) .property, .phone:has(.stack.many) .mission, .phone:has(.kind-pay) .mission, .phone:has(.kind-tap) .mission, .phone:has(.kind-quick) .mission, .phone:has(.kind-stop) .mission { display: none; }
   .phone:has(.kind-go) .decision, .phone:has(.kind-build) .decision, .phone:has(.kind-bet) .decision { padding-top: .5rem; }
   .kind-go .map { flex: 0 1 auto; min-height: 9rem; }
   .tabs { display: flex; gap: .4rem; }
   .tabs button { flex: 1 1 0; min-height: 3rem; padding: .3rem .3rem .35rem; border-radius: .8rem; border: .16rem solid var(--color-line); font-size: 1.05rem; line-height: 1.1; font-weight: 700; }
   .tabs small { display: block; font-size: .92rem; font-weight: 500; }
   .tabs button[aria-selected="true"] { background: var(--color-ink); border-color: var(--color-ink); color: #ffffff; }
-  .ways { display: grid; gap: .5rem; overflow-y: auto; min-height: 9.4rem; align-content: start; flex: 1 1 0; }
+  .kind-bet .question em { position: absolute; right: 0; top: 0; margin: 0; }
+  .ways { display: grid; grid-auto-rows: max-content; gap: .5rem; overflow-y: auto; min-height: 9.4rem; align-content: start; flex: 1 1 0; }
   .way { display: grid; grid-template-columns: 3.7rem 1fr; align-items: center; gap: .7rem; min-height: 4.3rem; padding: .35rem .8rem .4rem .4rem; text-align: left; border-radius: .9rem; border: .19rem solid var(--color-line); }
   .way strong { display: grid; place-items: center; align-self: stretch; border-radius: .6rem; background: var(--color-ink); border-bottom: .55rem solid var(--c); color: #ffffff; font: 900 2.4rem/1 var(--font-display); }
   .way b { display: block; font-size: 1.22rem; line-height: 1.12; font-weight: 800; }
@@ -387,6 +390,18 @@ html:has(.tablet) body { overflow: hidden; }
   .way small { font-size: .95rem; }
   .chips button { width: 5rem; height: 5rem; font-size: 1.5rem; }
   .stack.two .btn small { font-size: .95rem; }
+  .phone:has(.stack.many) .property, .phone:has(.kind-pay) .property, .phone:has(.kind-tap) .property, .phone:has(.kind-quick) .property, .phone:has(.kind-stop) .property, .phone:has(.kind-ttt) .property { display: none; }
+  .kind-pay { gap: .45rem; }
+  .stack.many { gap: .45rem; }
+  .stack.many .btn { min-height: 3.4rem; padding-block: .25rem; font-size: 1.2rem; }
+  .stack.many .btn small { font-size: .98rem; margin-top: 0; }
+  .lot button { height: 3.2rem; }
+  .kind-pay .question { margin-block: 0; padding-top: .4rem; }
+  .sum { font-size: 4rem; }
+  .pile i { width: 8rem; height: 4.6rem; margin-bottom: .8rem; }
+  .pile { font-size: 1.15rem; gap: .2rem; }
+  .swipe { font-size: 1.15rem; padding-bottom: 0; }
+  .swipe::before { display: none; }
   .kind-roll .stack.two .btn small, .kind-roll .question p { display: none; }
   .kind-roll .throw { width: 11.5rem; }
   .kind-roll .throw span { font-size: 1.8rem; }

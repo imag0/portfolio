@@ -390,7 +390,7 @@ function raid(g: Game, p: Player, why: string) {
   if (on(g, "calm")) return log(g, "note", p.id, "ФБР в отпуске: облава отменяется", {}, 1600);
   if (hasDistrict(g, p.id, 7)) return log(g, "note", p.id, `${p.name} живёт на Холме: Сухарев извиняется и уходит`, {}, 1800);
   // у туфли заначка в цементе: остальное не выковыряли
-  const found = is(p, "shoe") ? Math.ceil(p.dirty / 30) * 10 : p.dirty;
+  const found = is(p, "shoe") ? Math.ceil(p.dirty / 40) * 10 : p.dirty;
   p.dirty -= Math.min(p.dirty, found);
   p.raided = found;
   log(g, "raid", p.id, found ? `${why} Нашли ${money(found)}` : `${why} Нашли только пыль`, { amount: found });
@@ -535,7 +535,7 @@ function wayText(g: Game, p: Player, l: Way): WayChoice {
   }
   const pig = g.pigs[l.cell] !== undefined && g.pigs[l.cell] !== p.id;
   const extra = [
-    l.id.startsWith("v") && "Можно завернуть по пути",
+    l.id.startsWith("v") && "Можно завернуть",
     pig && `Свинья! Минус ${money(PIG)}`,
     others(g, p.id).some((x) => x.at === l.cell && !x.broke) && cell.kind !== "start" && !(cell.kind === "point" && owner !== null && owner !== p.id) && "Будет разборка",
     l.path.includes(0) && l.cell !== 0 && "По пути зарплата",
@@ -876,7 +876,7 @@ function endDuel(g: Game, d: Duel, winner: number, text: string, data: Log["data
   pop(g);
   w.stats.duels++;
   count(w, "duels");
-  w.dirty += (is(w, "goose") ? 250 : 0) + (on(g, "fight") ? 200 : 0);
+  w.dirty += (is(w, "goose") ? 300 : 0) + (on(g, "fight") ? 200 : 0);
   const right = Object.entries(d.bets).filter(([, on]) => on === winner).map(([id]) => Number(id));
   for (const id of right) {
     pl(g, id).dirty += BET * 2;
@@ -1154,19 +1154,19 @@ function affairsOf(g: Game, p: Player): Option[] {
 const canRat = (g: Game, p: Player) => !p.broke && !turnOf(g)?.ratted && others(g, p.id).some((x) => !x.broke);
 function ratOptions(p: Player): Option[] {
   return [
-    { id: "dice", label: "Подкрутить кубики", sub: `Встанешь на любую клетку в 2–12 шагах. Заметят с шансом 1 из 4: штраф ${money(CHEAT_FINE)}` },
-    { id: "pocket", label: "Залезть в чужую заначку", sub: `До ${money(POCKET)}. Хозяин хватится в свой ход и будет гадать, кто` },
-    { id: "peek", label: "Подслушать", sub: "Узнаешь чужие подлянки и поручение" },
-    ...(p.dirty >= 100 ? [{ id: "wash", label: "Отмыть налево", sub: `${money(Math.min(300, p.dirty))} грязных станут ${money(tens(Math.min(300, p.dirty) * 0.7))} чистых. Шанс облавы 1 из 5` }] : []),
-    { id: "back", label: "Быть честным", sub: "Непривычно, но можно", tone: "quiet" as const },
+    { id: "dice", label: "Подкрутить кубики", sub: `Любая клетка в 2–12 шагах. Поймают 1 раз из 4: минус ${money(CHEAT_FINE)}` },
+    { id: "pocket", label: "Залезть в чужую заначку", sub: `До ${money(POCKET)}. Хозяин хватится в свой ход` },
+    { id: "peek", label: "Подслушать", sub: "Чужие подлянки и поручение" },
+    ...(p.dirty >= 100 ? [{ id: "wash", label: "Отмыть налево", sub: `Было ${money(Math.min(300, p.dirty))}, станет ${money(tens(Math.min(300, p.dirty) * 0.7))}. Облава 1 раз из 5` }] : []),
+    { id: "back", label: "Быть честным", tone: "quiet" as const },
   ];
 }
 
 /** Чем можно ответить на требование денег: отказ один на круг. */
 function dodges(g: Game, p: Player, amount: number, cell?: number): Option[] {
   const list: Option[] = [];
-  if (p.grit > 0) list.push({ id: "duel", label: "Отказаться", sub: `Разборка: ноль или ${money(amount * 2)}. Один отказ на круг`, tone: "danger" });
-  if (cell !== undefined && p.cards.includes("blame") && targetsFor(g, p, "blame", cell).length) list.push({ id: "blame", label: "Перевести стрелки", sub: "Карта подлянки: заплатит другой", tone: "danger" });
+  if (p.grit > 0) list.push({ id: "duel", label: "Отказаться", sub: `Разборка: ноль или ${money(amount * 2)}`, tone: "danger" });
+  if (cell !== undefined && p.cards.includes("blame") && targetsFor(g, p, "blame", cell).length) list.push({ id: "blame", label: "Перевести стрелки", sub: "Заплатит кто-то другой", tone: "danger" });
   return list;
 }
 const noGrit = (p: Player) => (p.grit > 0 ? "" : ". Отказ уже потрачен, новый дадут на старте");
@@ -1222,7 +1222,7 @@ export function promptFor(g: Game, pid: number): Prompt | null {
     case "rat":
       if (f.pid !== pid) return null;
       // столу говорим то же, что и при обычном броске
-      return choice("Пока никто не смотрит", ratOptions(p), "бросает кубики", "Одно дельце за ход");
+      return choice("Пока никто не смотрит", ratOptions(p), "бросает кубики");
     case "takeover": {
       if (f.pid !== pid) return null;
       const owner = pl(g, ownerOf(g, f.cell)!);
@@ -1237,7 +1237,7 @@ export function promptFor(g: Game, pid: number): Prompt | null {
       return choice(`Из заначки пропало ${money(f.amount)}`, [
         ...(g.players.filter((x) => !x.broke).length > 2 ? others(g, pid).filter((x) => !x.broke).map((x) => ({ id: String(x.id), label: `Это ${x.name}!`, tone: "danger" as const })) : []),
         { id: "pass", label: "Запомнить обиду", tone: "quiet" },
-      ], "пересчитывает деньги", g.players.filter((x) => !x.broke).length > 2 ? `Угадаешь вора: вернёт вдвойне. Ошибёшься: с тебя ${money(BET)} за клевету` : "Подозреваемый, в общем, один");
+      ], "пересчитывает деньги", g.players.filter((x) => !x.broke).length > 2 ? `Угадаешь вора: вернёт вдвойне. Ошибёшься: с тебя ${money(BET)}` : "Подозреваемый, в общем, один");
     case "mission":
       if (!f.open[pid]) return null;
       return choice("Поручение Дона", f.open[pid].map((id) => ({ id, label: MISSIONS[id].text, sub: `Награда ${money(MISSIONS[id].pay)} чистыми` })), "выбирает поручение", "Выбери одно. Вслух не читай");
@@ -1485,8 +1485,8 @@ export const CASINO_GAMES: Record<CasinoGame, [string, string]> = {
 };
 const SPOTS: Record<CasinoGame, Option[]> = {
   roulette: [
-    { id: "red", label: "Красное", sub: "×2", tone: "danger" }, { id: "black", label: "Чёрное", sub: "×2", tone: "black" },
-    { id: "d1", label: "1–12", sub: "×3" }, { id: "d2", label: "13–24", sub: "×3" }, { id: "d3", label: "25–36", sub: "×3" }, { id: "zero", label: "Зеро", sub: "×18", tone: "main" },
+    { id: "red", label: "Красное", sub: "×2", tone: "danger" }, { id: "black", label: "Чёрное", sub: "×2", tone: "black" }, { id: "zero", label: "Зеро", sub: "×18", tone: "main" },
+    { id: "d1", label: "1–12", sub: "×3" }, { id: "d2", label: "13–24", sub: "×3" }, { id: "d3", label: "25–36", sub: "×3" },
   ],
   dice: [{ id: "low", label: "Меньше 7", sub: "×2,2" }, { id: "high", label: "Больше 7", sub: "×2,2" }, { id: "seven", label: "Ровно 7", sub: "×5,5", tone: "danger" }, { id: "double", label: "Дубль", sub: "×5,5", tone: "main" }],
   ochko: [{ id: "in", label: "Сдавай!", sub: "Выигрыш ×2", tone: "main" }],

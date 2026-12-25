@@ -299,7 +299,7 @@ function Bet({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "bet" }
         ))}
       </div>
       <p className="pot">Грязных у тебя {prompt.pot}</p>
-      <div className={`stack ${prompt.spots.length > 1 ? "two" : ""} spots`}>
+      <div className={`stack ${prompt.spots.length > 4 ? "three" : prompt.spots.length > 1 ? "two" : ""} spots`}>
         {prompt.spots.map((s) => (
           <button key={s.id} type="button" className={`btn ${s.tone ?? ""}`} disabled={sent} onClick={() => answer("bet", { stake, on: s.id })}>
             {s.label}
@@ -491,7 +491,7 @@ function Pay({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "pay" }
       </div>
       <p className="swipe">{sent ? "Деньги ушли" : tried ? "Смахни вверх или нажми ещё раз" : "Смахни пачку вверх"}</p>
       {!!prompt.extra?.length && (
-        <div className="stack">
+        <div className={`stack ${prompt.extra.length > 1 ? "two" : ""}`}>
           {prompt.extra.map((o) => (
             <button key={o.id} type="button" className={`btn ${o.tone ?? ""}`} disabled={sent} onClick={() => answer("choose", o.id)}>
               {o.label}

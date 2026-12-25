@@ -984,7 +984,7 @@ describe("Новое: выбор, поручения, новости, фигур
     a.dirty = 400;
     put(g, { t: "fbi", pid: a.id, bribe: 150 });
     say(g, a.id, "open");
-    assert.deepEqual([a.dirty, a.raided], [260, 140]);
+    assert.deepEqual([a.dirty, a.raided], [300, 100]);
     as("cadillac");
     a.dirty = 0;
     a.at = 39;
@@ -1002,7 +1002,7 @@ describe("Новое: выбор, поручения, новости, фигур
     a.dirty = 0;
     put(g, { t: "duel", a: a.id, b: b.id, reason: { kind: "rent", cell: 3, amount: 100 }, stage: "play", options: [], game: "coin", bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a.id });
     say(g, a.id, "heads", () => 0.1);
-    assert.equal(a.dirty, 250);
+    assert.equal(a.dirty, 300);
   });
   it("разборка на скорость: у кого больше касаний и кто быстрее", () => {
     for (const [game, x, y] of [["tap", 40, 31], ["quick", 280, 410], ["quick", 9000, 9999]] as const) {
