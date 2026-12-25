@@ -1,5 +1,6 @@
 import { botAction } from "../../src/delo/bot";
-import { act, addPlayer, createGame, expire, pl, promptFor, startGame, waiting } from "../../src/delo/engine";
+import { act, addPlayer, createGame, expire, pl, promptFor, shuffle, startGame, waiting } from "../../src/delo/engine";
+import { PIECES } from "../../src/delo/content";
 import type { Game, Rng } from "../../src/delo/types";
 
 /** Быстрая партия без экранов: часы идут так, как шли бы за столом. */
@@ -19,7 +20,8 @@ export const THINK_MS = 4500;
 
 export function newGame(players: number, rnd: Rng, mode: "fast" | "long" = "fast"): Game {
   const g = createGame("12345", "h", "s", "k", 0);
-  for (let i = 0; i < players; i++) addPlayer(g, { id: i, tok: `t${i}`, name: `Игрок ${i + 1}` });
+  const pieces = shuffle(PIECES.map((p) => p.id), rnd);
+  for (let i = 0; i < players; i++) addPlayer(g, { id: i, tok: `t${i}`, name: `Игрок ${i + 1}`, piece: pieces[i] });
   g.mode = mode;
   startGame(g, rnd);
   return g;

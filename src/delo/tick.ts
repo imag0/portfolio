@@ -1,5 +1,5 @@
 import { botAction } from "./bot";
-import { act, addBot, addPlayer, createGame, expire, finishGame, fits, log, pace, pl, promptFor, startGame, waiting } from "./engine";
+import { act, addBot, addPlayer, createGame, upgrade, expire, finishGame, fits, log, pace, pl, promptFor, startGame, waiting } from "./engine";
 import type { Action, Claim, Game, Mode, Rng } from "./types";
 import type { PieceId } from "./content";
 
@@ -124,7 +124,7 @@ export const canUndo = (g: Game) => g.phase === "play" && g.saved.length > (g.st
 function undo(g: Game) {
   if (!canUndo(g)) return;
   if (g.stack.at(-1)?.t === "turn") g.saved = g.saved.slice(0, -1);
-  const old = JSON.parse(g.saved.at(-1)!) as Game;
+  const old = upgrade(JSON.parse(g.saved.at(-1)!) as Game);
   const tokens = new Map(g.players.map((p) => [p.id, p.tok]));
   Object.assign(g, old, { v: g.v, session: g.session, step: g.step + 1, elapsed: g.elapsed, lastTick: g.lastTick, busy: g.lastTick, log: g.log, logN: g.logN, saved: g.saved, claim: g.claim, settled: g.settled, touched: g.touched });
   // телефон мог перезайти после снимка

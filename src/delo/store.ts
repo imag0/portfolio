@@ -1,4 +1,5 @@
 import { getCache } from "@vercel/functions";
+import { upgrade } from "./engine";
 import type { Inbox } from "./tick";
 import type { Claim, Game } from "./types";
 
@@ -25,9 +26,9 @@ export async function loadGame(code: string, atLeast = 0): Promise<Game | null> 
     if (wait) await pause(wait);
     const game = await readGame(code);
     if (game && (!best || game.v > best.v)) best = game;
-    if (best && best.v >= atLeast) return best;
+    if (best && best.v >= atLeast) return upgrade(best);
   }
-  return best;
+  return best && upgrade(best);
 }
 
 async function readGame(code: string): Promise<Game | null> {

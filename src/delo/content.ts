@@ -155,12 +155,54 @@ export const HORSES = [
   { name: "Кто Его Пустил", chance: 10, pays: 9.2 },
 ];
 
-export type CardKind = "steal" | "fbi" | "outbid";
+export type CardKind = "steal" | "fbi" | "outbid" | "shake" | "pig";
 export const CARDS: Record<CardKind, { title: string; text: string }> = {
   steal: { title: "Отжать точку", text: "Выбери чужую точку без ремонта. Хозяин защищается в разборке: проиграет, и точка твоя." },
   fbi: { title: "Натравить ФБР", text: "Агент Сухарев идёт к кому скажешь и забирает все его грязные." },
   outbid: { title: "Перекупить", text: "На аукционе забираешь лот по чужой ставке. Второй раз не спрашивают." },
+  shake: { title: "Стрясти долг", text: "Выбери игрока: он отдаёт тебе $200 или идёт на разборку." },
+  pig: { title: "Подложить свинью", text: "Оставь её на своей клетке. Кто из чужих наступит, платит тебе $250." },
 };
+
+/**
+ * Тайные поручения Дона. Дают цель на ближайшие ходы, видит их только владелец.
+ * goal — сколько раз сделать; own — считается не с начала поручения, а по тому, что есть сейчас.
+ */
+export const MISSIONS = {
+  duels: { text: "Выиграй две разборки", goal: 2, pay: 400 },
+  buy: { text: "Получи две новые точки", goal: 2, pay: 300 },
+  pair: { text: "Собери две точки в одном районе", goal: 2, pay: 300, own: true },
+  district: { text: "Собери целый район", goal: 3, pay: 700, own: true },
+  lap: { text: "Пройди старт два раза", goal: 2, pay: 300 },
+  wash: { text: "Отмой $200", goal: 200, pay: 300, cash: true },
+  tribute: { text: "Собери дани на $300", goal: 300, pay: 350, cash: true },
+  casino: { text: "Выиграй в казино", goal: 1, pay: 300 },
+  trick: { text: "Сделай кому-нибудь подлянку", goal: 1, pay: 250 },
+  job: { text: "Возьмись за крупное дело", goal: 1, pay: 300 },
+  alley: { text: "Загляни в переулок три раза", goal: 3, pay: 300 },
+  horse: { text: "Угадай лошадь на скачках", goal: 1, pay: 350 },
+  build: { text: "Построй что-нибудь", goal: 1, pay: 400 },
+  bet: { text: "Угадай, кто победит в чужой разборке", goal: 1, pay: 250 },
+} satisfies Record<string, { text: string; goal: number; pay: number; own?: boolean; cash?: boolean }>;
+export type MissionId = keyof typeof MISSIONS;
+export type Mission = { text: string; goal: number; pay: number; own?: boolean; cash?: boolean };
+
+/** Городские новости: каждые два круга меняют правила для всех. {d} — район. */
+export const NEWS = {
+  fest: { title: "Гуляния: {d}", text: "Народ гуляет, выручка капает. Дань в этом районе вдвое больше.", short: "{d}: дань ×2" },
+  hot: { title: "Цены взбесились", text: "Дань по всему городу в полтора раза больше. Дон говорит: инфляция. Инфляция говорит: Дон.", short: "Дань ×1,5" },
+  sale: { title: "Распродажа", text: "Хозяева бегут от налоговой. Свободные точки на треть дешевле.", short: "Точки −30%" },
+  calm: { title: "ФБР в отпуске", text: "Агент Сухарев загорает. Облав не будет, взятки не нужны.", short: "Облав нет" },
+  hunt: { title: "Сухарев вышел из отпуска злым", text: "Плохо загорел. Взятка теперь $400.", short: "Взятка $400" },
+  laundry: { title: "Прачечная в две смены", text: "Машинки не остывают. Твои точки отмывают вдвое больше.", short: "Отмыв ×2" },
+  salary: { title: "Тринадцатая зарплата", text: "Дон перепутал месяц, но поправить боятся. За круг платят $400.", short: "За круг $400" },
+  dark: { title: "Фонари украли", text: "Все сразу. В переулках темно и прибыльно: каждый заход приносит ещё $150 грязными.", short: "Переулок +$150" },
+  kind: { title: "Дядя Процент подобрел", text: "Врачи разводят руками. Занимай без комиссии, пока не вылечили.", short: "Заём без комиссии" },
+  fight: { title: "Сезон разборок", text: "Двор делает ставки. Победителю любой разборки ещё $200 грязными.", short: "Победителю +$200" },
+  luck: { title: "Удачная неделя", text: "Сторожа уехали на рыбалку все разом. В крупных делах шанс выше на 15%.", short: "Дела +15%" },
+  bricks: { title: "Кирпич упал с фуры", text: "Вся фура. Ремонт вполцены, кто вопросов не задаёт.", short: "Стройка −50%" },
+} satisfies Record<string, { title: string; text: string; short: string }>;
+export type NewsId = keyof typeof NEWS;
 
 /** Работа для банкрота. {boss} — имя того, у кого подрабатывает. */
 export const ODD_JOBS = [
@@ -177,13 +219,13 @@ export const ODD_JOBS = [
 export const FRIENDS = ["Сеня Сейф", "Дядя Гриша", "Коля Бетон"];
 
 export const PIECES = [
-  { id: "cadillac", name: "Кадиллак" },
-  { id: "goose", name: "Гусь" },
-  { id: "suitcase", name: "Чемодан" },
-  { id: "shoe", name: "Туфля в цементе" },
-  { id: "boots", name: "Сапоги в ведре" },
-  { id: "dumpling", name: "Пельмень" },
-  { id: "duck", name: "Утка" },
+  { id: "cadillac", name: "Кадиллак", perk: "за круг ещё $100" },
+  { id: "goose", name: "Гусь", perk: "выиграл разборку: ещё $150" },
+  { id: "suitcase", name: "Чемодан", perk: "отмывает вдвое больше" },
+  { id: "shoe", name: "Туфля в цементе", perk: "ФБР находит только половину" },
+  { id: "boots", name: "Сапоги в ведре", perk: "стройка на треть дешевле" },
+  { id: "dumpling", name: "Пельмень", perk: "две подлянки за круг" },
+  { id: "duck", name: "Утка", perk: "точки на 15% дешевле" },
 ] as const;
 export type PieceId = (typeof PIECES)[number]["id"];
 

@@ -93,7 +93,7 @@ function build(): Cell[] {
     sign,
     district,
     price,
-    rent: Math.round((price * 0.3) / 10) * 10,
+    rent: Math.round((price * 0.4) / 10) * 10,
     next: [(id + 1) % RING_SIZE],
   }));
   for (const alley of ALLEYS) {
@@ -115,7 +115,7 @@ export const LEVEL_NAMES = ["Точка", "Заведение", "Дворец", 
 export const pointsOf = (district: number) => CELLS.filter((c) => c.district === district).map((c) => c.id);
 export const isAsset = (id: number) => CELLS[id].kind === "point" || id === CASINO;
 export const priceOf = (id: number) => (id === CASINO ? CASINO_PRICE : CELLS[id].price);
-export const buildCost = (id: number) => Math.round((CELLS[id].price * 0.6) / 10) * 10;
+export const buildCost = (id: number) => Math.round((CELLS[id].price * 0.4) / 10) * 10;
 
 // ---------- форма на плоскости ----------
 

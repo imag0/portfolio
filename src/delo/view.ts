@@ -1,6 +1,6 @@
 import { CELLS } from "./board";
-import { HORSES, type PieceId } from "./content";
-import { DUEL_NAMES, FAST_MS, pl, promptFor, propertyOf, rentOf, waiting, washOf, worthOf } from "./engine";
+import { HORSES, NEWS, PIECES, type PieceId } from "./content";
+import { DUEL_NAMES, FAST_MS, landings, missionOf, newsText, pl, promptFor, propertyOf, rentOf, waiting, washOf, worthOf } from "./engine";
 import { canUndo } from "./tick";
 import type { Asset, CasinoGame, DuelGame, Game, Log, Mode, Prompt, Result } from "./types";
 
@@ -29,6 +29,7 @@ export type PublicPlayer = {
 
 export type Scene =
   | { t: "none" }
+  | { t: "choose"; pid: number; ways: { sum: number; cell: number }[] }
   | { t: "auction"; cell: number; bid: number; by: number | null; until: number; left: number[] }
   | { t: "duel"; a: number; b: number; stage: "pick" | "bet" | "play"; game: DuelGame | null; name: string; bets: number; until: number; board: string; counts: Record<number, number>; ready: number[]; stake: string }
   | { t: "brawl"; game: string; pot: number; alive: number[]; ready: number[]; counts: Record<number, number> }
@@ -55,11 +56,14 @@ export type PublicView = {
   log: Log[];
   claim: { id: number; c: string } | null;
   undo: boolean;
+  /** короткая строка с действующей новостью */
+  news: string | null;
+  pigs: number[];
   result: Result | null;
 };
 
 export type PhoneView = PublicView & {
-  me: { id: number; name: string; clean: number; dirty: number; debt: number; worth: number; wash: number; broke: boolean; cards: string[]; prompt: Prompt | null } | null;
+  me: { id: number; name: string; clean: number; dirty: number; debt: number; worth: number; wash: number; broke: boolean; cards: string[]; perk: string; mission: { text: string; pay: number; progress: string } | null; prompt: Prompt | null } | null;
   /** половина сохранения: планшет хранит шифр, телефоны хранят ключ */
   key: string | null;
 };
@@ -68,6 +72,8 @@ function scene(g: Game): Scene {
   const f = g.stack.at(-1);
   if (g.phase !== "play" || !f) return { t: "none" };
   switch (f.t) {
+    case "choose":
+      return { t: "choose", pid: f.pid, ways: landings(pl(g, f.pid), f.dice).map(({ sum, cell }) => ({ sum, cell })) };
     case "auction":
       return { t: "auction", cell: f.cell, bid: f.bid, by: f.by, until: f.until, left: waiting(g) };
     case "duel": {
@@ -75,7 +81,7 @@ function scene(g: Game): Scene {
       return {
         t: "duel", a: f.a, b: f.b, stage: f.stage, game: f.game, name: f.game ? DUEL_NAMES[f.game][0] : "", bets: Object.keys(f.bets).length, until: f.stage === "bet" ? f.until : 0, board: f.game === "ttt" ? f.board : "",
         counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])), ready: ready.map(Number),
-        stake: f.reason.kind === "rent" ? `Дань $${f.reason.amount}: ноль или вдвое` : f.reason.kind === "steal" ? `На кону: ${CELLS[f.reason.cell].name}` : `На кону $${f.reason.stake} и тротуар`,
+        stake: f.reason.kind === "rent" ? `Дань $${f.reason.amount}: ноль или вдвое` : f.reason.kind === "steal" ? `На кону: ${CELLS[f.reason.cell].name}` : f.reason.kind === "shake" ? `Долг $${f.reason.amount}: ноль или вдвое` : `На кону $${f.reason.stake} и тротуар`,
       };
     }
     case "brawl":
@@ -116,6 +122,8 @@ export function publicView(g: Game, now: number): PublicView {
     log: g.log,
     claim: g.claim ? { id: g.claim.id, c: g.claim.c } : null,
     undo: canUndo(g),
+    news: g.news ? newsText(g, NEWS[g.news.id].short) : null,
+    pigs: Object.keys(g.pigs).map(Number),
     result: g.result,
   };
 }
@@ -124,9 +132,10 @@ export function phoneView(g: Game, id: number, tok: string, now: number): PhoneV
   const view = publicView(g, now);
   const p = g.players.find((x) => x.id === id && x.tok === tok && !x.bot);
   if (!p) return { ...view, me: null, key: null };
+  const mission = missionOf(g, p);
   return {
     ...view,
     key: g.key,
-    me: { id, name: p.name, clean: p.clean, dirty: p.dirty, debt: p.debt, worth: worthOf(g, p), wash: washOf(g, id), broke: p.broke, cards: [...p.cards], prompt: promptFor(g, id) },
+    me: { id, name: p.name, clean: p.clean, dirty: p.dirty, debt: p.debt, worth: worthOf(g, p), wash: washOf(g, id), broke: p.broke, cards: [...p.cards], perk: PIECES.find((x) => x.id === p.piece)?.perk ?? "", mission: mission && { text: mission.text, pay: mission.pay, progress: mission.progress }, prompt: promptFor(g, id) },
   };
 }

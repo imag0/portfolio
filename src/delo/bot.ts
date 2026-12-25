@@ -1,5 +1,6 @@
 import { CASINO, CELLS, pointsOf, priceOf } from "./board";
-import { hasDistrict, pl, worthOf } from "./engine";
+import { MISSIONS, type MissionId } from "./content";
+import { hasDistrict, landings, on, pl, priceNow, rentOf, worthOf } from "./engine";
 import type { Action, Game, Prompt, Rng } from "./types";
 
 /** «Подсадной»: осторожный, но живой соперник. Он же играет в симуляциях и вместо отошедшего игрока. */
@@ -56,6 +57,10 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     }
     case "cards":
       return { a: prompt.total < 16 || (prompt.total === 16 && chance(0.5)) ? "hit" : "stand" };
+    case "tap":
+      return { a: "score", v: 24 + Math.floor(rnd() * 16) };
+    case "quick":
+      return { a: "score", v: chance(0.06) ? 9999 : 260 + Math.floor(rnd() * 330) };
     case "rps":
       return { a: "choose", v: ["rock", "scissors", "paper"][Math.floor(rnd() * 3)] };
     case "ttt": {
@@ -69,10 +74,38 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
 
   const f = g.stack.at(-1)!;
   switch (f.t) {
+    case "choose": {
+      const score = (cell: number) => {
+        const c = CELLS[cell];
+        const owner = g.assets[cell]?.owner ?? null;
+        const pig = g.pigs[cell] !== undefined && g.pigs[cell] !== pid ? -250 : 0;
+        if (c.kind === "point") {
+          if (owner === null) return pig + (p.clean >= priceNow(g, p, cell) ? (wants(cell) ? 400 : 160) : 0);
+          return pig + (owner === pid ? 20 : -rentOf(g, cell));
+        }
+        if (c.kind === "fbi") return pig - (on(g, "calm") ? 0 : p.dirty * 0.8);
+        if (c.kind === "casino") return pig + (p.dirty > 300 ? 120 * nerve : 0);
+        if (c.kind === "job") return pig + 100 * nerve;
+        if (c.kind === "shark") return pig + (p.debt && p.dirty ? 80 : 0);
+        return pig + 40;
+      };
+      const ways = landings(p, f.dice).map((l) => ({ id: String(l.sum), value: score(l.cell) + (l.path.includes(0) ? 200 : 0) + rnd() * 90 }));
+      return choose(ways.sort((a, b) => b.value - a.value)[0].id);
+    }
+    case "mission": {
+      const hard: Partial<Record<MissionId, number>> = { district: 3, build: 2 };
+      return choose([...f.open[pid]].sort((a, b) => MISSIONS[b].pay / (hard[b] ?? 1) - MISSIONS[a].pay / (hard[a] ?? 1))[0]);
+    }
+    case "fresh":
+      return choose("ok");
+    case "trick":
+      return choose("steal", "fbi", "shake", "pig", "back");
+    case "shaken":
+      return choose(chance(nerve * 0.7) ? "duel" : "pay");
     case "affairs":
-      return choose(...(chance(0.7) ? ["build"] : []), ...(chance(0.35) ? ["steal", "sic"] : []), ...(p.debt > 500 && chance(0.6) ? ["repay"] : []), ...(chance(0.5) ? ["deal"] : []), "back");
+      return choose(...(chance(0.7) ? ["build"] : []), ...(chance(0.2 + nerve * 0.35) ? ["trick"] : []), ...(p.debt > 500 && chance(0.6) ? ["repay"] : []), ...(chance(0.5) ? ["deal"] : []), "back");
     case "buy":
-      return choose(...(p.clean - CELLS[f.cell].price >= (wants(f.cell) ? 0 : 300 * (1 - nerve)) ? ["buy"] : []), "auction");
+      return choose(...(p.clean - priceNow(g, p, f.cell) >= (wants(f.cell) ? 0 : 300 * (1 - nerve)) ? ["buy"] : []), "auction");
     case "auction": {
       const limit = CELLS[f.cell].price * (wants(f.cell) ? 1.4 : 0.6 + nerve * 0.5);
       if (f.by !== null && f.bid > 200 && chance(0.3) && p.clean > f.bid + 200) return choose("outbid", "bid", "pass");
@@ -107,6 +140,7 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       return choose(...(p.dirty > 300 ? ["bribe"] : []), "open");
     case "odd":
       return choose(chance(0.6) ? "work" : "luck");
+    case "shake":
     case "sic": {
       const rich = g.players.filter((x) => x.id !== pid && !x.broke).sort((a, b) => worthOf(g, b) - worthOf(g, a))[0];
       return choose(String(rich?.id));

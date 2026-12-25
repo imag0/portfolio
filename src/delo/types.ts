@@ -1,8 +1,8 @@
-import type { CardKind, PieceId } from "./content";
+import type { CardKind, MissionId, NewsId, PieceId } from "./content";
 
 export type Mode = "fast" | "long";
 export type Source = "clean" | "dirty" | "mix";
-export type DuelGame = "dice" | "ochko" | "rps" | "ttt" | "coin" | "arm";
+export type DuelGame = "dice" | "ochko" | "rps" | "ttt" | "coin" | "arm" | "tap" | "quick";
 export type CasinoGame = "roulette" | "dice" | "ochko";
 export type PlayingCard = { rank: string; suit: string; value: number };
 
@@ -20,6 +20,12 @@ export type Player = {
   laps: number;
   broke: boolean;
   cards: CardKind[];
+  /** подлянки, о которых игроку ещё не сказали */
+  fresh: CardKind[];
+  /** тайное поручение Дона: видит только владелец */
+  mission: { id: MissionId; from: number; goal: number } | null;
+  /** счётчики для поручений */
+  done: Record<string, number>;
   /** сколько нашли при последней облаве: единственный раз, когда грязные видны всем */
   raided: number | null;
   stats: { borrowed: number; rat: number; duels: number; broke: number; washed: number };
@@ -28,13 +34,19 @@ export type Player = {
 export type Asset = { owner: number | null; level: number };
 export type Side = { cells: number[]; money: number };
 
-export type Reason = { kind: "rent"; cell: number; amount: number } | { kind: "clash"; stake: number } | { kind: "steal"; cell: number };
+export type Reason = { kind: "rent"; cell: number; amount: number } | { kind: "clash"; stake: number } | { kind: "steal"; cell: number } | { kind: "shake"; amount: number };
 
 export type Hands = Record<number, { cards: PlayingCard[]; done: boolean }>;
 
 /** n — номер вопроса: по нему отличают свежий ответ от старого. */
 export type Frame = { n?: number } & (
   | { t: "turn"; pid: number; stage: "start" | "end"; collected?: boolean }
+  | { t: "choose"; pid: number; dice: number[] }
+  | { t: "mission"; open: Record<number, MissionId[]> }
+  | { t: "fresh"; open: Record<number, CardKind[]> }
+  | { t: "trick"; pid: number }
+  | { t: "shake"; pid: number }
+  | { t: "shaken"; pid: number; from: number; amount: number }
   | { t: "move"; pid: number; left: number; way?: number }
   | { t: "affairs"; pid: number }
   | { t: "dealmake"; pid: number }
@@ -65,7 +77,7 @@ export type Frame = { n?: number } & (
       board: string;
       mover: number;
     }
-  | { t: "brawl"; game: "dice" | "ochko" | "coin"; pot: number; alive: number[]; rolls: Record<number, [number, number]>; picks: Record<number, string>; hands: Hands; deck: PlayingCard[]; tries: number }
+  | { t: "brawl"; game: "dice" | "ochko" | "coin" | "tap" | "quick"; pot: number; alive: number[]; rolls: Record<number, [number, number]>; picks: Record<number, string>; hands: Hands; deck: PlayingCard[]; tries: number }
   | { t: "casino"; pid: number; stage: "door" | "game" | "stake" | "bet" | "cards" | "again"; game: CasinoGame | null; stake: number; plays: number; hands: Hands; deck: PlayingCard[] }
   | { t: "races"; bets: Record<number, number>; until: number }
   | { t: "shark"; pid: number }
@@ -107,6 +119,10 @@ export type Game = {
   log: Log[];
   logN: number;
   deck: { events: number[]; alleys: number[]; jobs: number[] };
+  /** городская новость: меняет правила на два круга */
+  news: { id: NewsId; district: number } | null;
+  /** подложенные свиньи: клетка → чья */
+  pigs: Record<number, number>;
   betrayals: { pid: number; victim: number; score: number; text: string }[];
   result: Result | null;
   banned: string[];
@@ -138,5 +154,7 @@ export type Prompt = Base &
     | { kind: "offer"; from: string; give: string[]; take: string[]; ok: boolean }
     | { kind: "cards"; hand: PlayingCard[]; total: number; dealer?: PlayingCard[] }
     | { kind: "rps" }
+    | { kind: "tap"; seconds: number }
+    | { kind: "quick" }
     | { kind: "ttt"; board: string; mark: string }
   );
