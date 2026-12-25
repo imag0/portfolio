@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { PIECES, type PieceId } from "@/delo/content";
-import { MAX_PLAYERS, cleanName, createGame, fits, promptFor } from "@/delo/engine";
+import { MAX_PLAYERS, cleanName, createGame, fits, pace, promptFor } from "@/delo/engine";
 import { hash, newKey, seal, unseal } from "@/delo/seal";
 import { loadBox, loadBoxes, loadClaim, loadGame, loadKeys, saveBox, saveClaim, saveGame, saveKeyFor } from "@/delo/store";
 import { listening, tick, type HostAction, type Inbox } from "@/delo/tick";
@@ -9,6 +9,9 @@ import type { Game } from "@/delo/types";
 import { phoneView, publicView } from "@/delo/view";
 
 export const dynamic = "force-dynamic";
+
+// только для автотеста: npm run test:e2e
+pace.k = Math.max(1, Number(process.env.DELO_SPEED) || 1);
 
 type Body = Record<string, unknown>;
 

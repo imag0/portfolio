@@ -18,6 +18,7 @@ npm install
 npm run dev      # http://localhost:3000
 npm run build && npm start
 npm run lint
+npm test         # rules of «Семейное дело»
 ```
 
 ## Where things are
@@ -62,7 +63,29 @@ Requests go to the address in `CONTACT_EMAIL` (`src/site/i18n.ts`). Without the 
 
 Every figure comes from the benchmark reports and is shown with the conditions it was measured under. When a figure changes, update all four language files and the table in the results section.
 
-## The game («Бункер»)
+## «Семейное дело» (`/game`)
+
+A board game for 1 to 4 people. The tablet shows a 3D city; every decision is made on a phone. Free seats can be filled with players run by the server.
+
+It needs no database, keys or environment variables: a game lives for 30 days in the same Runtime Cache that «Бункер» uses.
+
+- `src/delo/engine.ts` holds the rules as pure functions. A game is a stack of questions; the top one waits for an answer, which removes it and opens the next. A save in the middle of a duel is therefore the same as a save between turns. Money and randomness exist only here.
+- `src/delo/tick.ts` is one step of time. Only the tablet's requests run it, so each cache entry has a single writer. Every question has a key that changes after the answer, which makes a second tap harmless.
+- `src/delo/view.ts` decides what leaves the server. A player's dirty money is sent only to that player's phone, except for the sum found in a raid and the final results.
+- `src/delo/seal.ts`: after every change the tablet receives an encrypted copy of the game, and only the phones hold the key. If the cache loses the game, the two together restore it.
+- `src/delo/board.ts` is the map (cells, prices, shape), `content.ts` the texts, `bot.ts` the server-run players, who also play the simulations.
+- `src/delo/scene/` is the Three.js part, with no asset files: `buildings.ts`, `pieces.ts` and `props.ts` build the models from simple solids, `shows.ts` has the big scenes, `stage.ts` directs the camera and plays the log. `public/delo/*.webp` are pictures of the same models for the phones.
+- `src/delo/ui/` is the tablet, the phone and the synthesised sounds.
+
+```bash
+npm test                              # every rule and 1000 simulated games
+npm run build && npm run test:e2e     # a tablet and four phones in Chrome, then 1 to 3 players
+SHOTS=shots npm run test:e2e          # the same, saving pictures of the screens
+```
+
+`DELO_SPEED` speeds up the clock for the end-to-end test. Leave it unset in production.
+
+## «Бункер» (`/bunker`)
 
 A co-operative survival game with a thief in it, for 1 to 12 players. Each day the tablet shows a crisis; every phone picks a post and plays a mini-game, and the stars feed five gauges. At night each phone secretly helps, gambles or steals. In the morning the table looks for the thief. A gauge that hits zero, or ends below the red line, costs a seat in the escape capsule. If there are not enough seats, the players vote.
 

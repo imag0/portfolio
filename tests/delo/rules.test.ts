@@ -282,7 +282,7 @@ describe("7. Ход", () => {
     say(g, a.id, "sell");
     say(g, a.id, "1");
     assert.equal(g.assets[1].owner, null);
-    assert.equal(a.clean, 10 + Math.round(CELLS[1].price * 0.6));
+    assert.equal(a.clean, 10 + sellPrice({ ...g, assets: { 1: { owner: 0, level: 0 } } } as Game, 1));
     assert.equal(ask(g, a.id).kind, "pay", "теперь хватает, платим");
   });
   it("нечем платить: заём под грабительский процент", () => {
@@ -315,7 +315,7 @@ describe("7. Ход", () => {
     const prompt = ask(g, a.id);
     assert.ok(prompt.kind === "cells");
     assert.deepEqual(prompt.cells.map((c) => c.id), [x]);
-    assert.equal(sellPrice(g, x), Math.round(buildCost(x) * 0.6));
+    assert.equal(sellPrice(g, x), Math.round((buildCost(x) * 0.6) / 10) * 10);
   });
   it("сделка: что даю, что беру, «Согласен»", () => {
     const { g, a, b } = table();

@@ -93,7 +93,7 @@ function build(): Cell[] {
     sign,
     district,
     price,
-    rent: Math.round((price * 0.3) / 5) * 5,
+    rent: Math.round((price * 0.3) / 10) * 10,
     next: [(id + 1) % RING_SIZE],
   }));
   for (const alley of ALLEYS) {
@@ -155,32 +155,43 @@ function along(path: XZ[], count: number, closed: boolean): XZ[] {
 
 const ringSpots = along(RING_PATH, RING_SIZE, true);
 
-/** Переулки срезают угол внутри кольца. */
-export const ALLEY_PATHS: XZ[][] = ALLEYS.map(({ from, to }) => {
+/** Наружная нормаль кольца в клетке. */
+function normal(id: number): XZ {
+  const a = ringSpots[(id + RING_SIZE - 1) % RING_SIZE];
+  const b = ringSpots[(id + 1) % RING_SIZE];
+  const dx = b[0] - a[0];
+  const dz = b[1] - a[1];
+  const d = Math.hypot(dx, dz) || 1;
+  // кольцо обходится против часовой стрелки, если смотреть сверху, поэтому поворот всегда в одну сторону
+  return [-dz / d, dx / d];
+}
+
+/** Переулки ныряют внутрь кольца и возвращаются. depth — насколько глубоко на входе и на выходе. */
+const DEPTH: [number, number][] = [[8.5, 9.5], [6.5, 6], [6, 7]];
+export const ALLEY_PATHS: XZ[][] = ALLEYS.map(({ from, to }, k) => {
   const a = ringSpots[from];
   const b = ringSpots[to];
-  const mid: XZ = [((a[0] + b[0]) / 2) * 0.62, ((a[1] + b[1]) / 2) * 0.62];
-  return Array.from({ length: 25 }, (_, i) => {
-    const t = i / 24;
-    return [(1 - t) ** 2 * a[0] + 2 * (1 - t) * t * mid[0] + t * t * b[0], (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * mid[1] + t * t * b[1]] as XZ;
+  const [na, nb] = [normal(from), normal(to)];
+  const c1: XZ = [a[0] - na[0] * DEPTH[k][0], a[1] - na[1] * DEPTH[k][0]];
+  const c2: XZ = [b[0] - nb[0] * DEPTH[k][1], b[1] - nb[1] * DEPTH[k][1]];
+  return Array.from({ length: 33 }, (_, i) => {
+    const t = i / 32;
+    const u = 1 - t;
+    const at = (j: 0 | 1) => u ** 3 * a[j] + 3 * u * u * t * c1[j] + 3 * u * t * t * c2[j] + t ** 3 * b[j];
+    return [at(0), at(1)] as XZ;
   });
 });
 
 export const SPOTS: XZ[] = [...ringSpots, ...ALLEYS.flatMap((alley, i) => along(ALLEY_PATHS[i], alley.length, false))];
 
-/** Наружная нормаль клетки: туда смотрит и там стоит здание. */
-export function outward(id: number): XZ {
-  if (id >= RING_SIZE) {
-    const [x, z] = SPOTS[id];
-    const d = Math.hypot(x, z) || 1;
-    return [-x / d, -z / d];
-  }
-  const a = SPOTS[(id + RING_SIZE - 1) % RING_SIZE];
-  const b = SPOTS[(id + 1) % RING_SIZE];
-  const dx = b[0] - a[0];
-  const dz = b[1] - a[1];
-  const d = Math.hypot(dx, dz) || 1;
-  const n: XZ = [dz / d, -dx / d];
-  const [x, z] = SPOTS[id];
-  return n[0] * x + n[1] * z > 0 ? n : [-n[0], -n[1]];
+/** Куда от клетки смотрит её здание. Камера стоит на юге, поэтому дома всегда за дорогой и ничего не заслоняют. */
+/** Поправки: здесь за клеткой начинается переулок или дома соседей слишком близко. */
+const ASIDE: Record<number, XZ> = {
+  6: [-0.55, -0.83], 12: [-0.71, -0.71], 13: [1, -0.12], 22: [0.1, -1], 23: [0.22, -0.97], 24: [0.08, -1], 29: [-0.12, -1], 35: [-0.96, -0.28], 37: [-0.95, -0.4], 38: [-1, -0.36], 39: [-1, 0.09],
+};
+export function behind(id: number): XZ {
+  if (id >= RING_SIZE) return [0, -1];
+  if (ASIDE[id]) return ASIDE[id];
+  const [x, z] = normal(id);
+  return z > 0.35 ? [-x, -z] : [x, z];
 }

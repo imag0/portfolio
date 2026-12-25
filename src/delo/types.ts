@@ -121,7 +121,7 @@ export type Claim = { id: number; tok: string; c: string; at: number };
 export type Rng = () => number;
 export type Action = { a: string; v?: unknown };
 
-export type Option = { id: string; label: string; sub?: string; tone?: "main" | "quiet" | "danger" | "dirty" };
+export type Option = { id: string; label: string; sub?: string; tone?: "main" | "quiet" | "danger" | "dirty" | "black" };
 export type CellChoice = { id: number; name: string; sub: string; district: number };
 
 type Base = { key: string; title: string; text?: string; until?: number; wait: string };

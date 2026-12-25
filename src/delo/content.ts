@@ -174,7 +174,7 @@ export const ODD_JOBS = [
   "Сторожить пустой гараж. {boss} говорит, что он не пустой",
 ];
 
-export const FRIENDS = ["Сеня Калькулятор", "Тётя Муся", "Колян Бетон"];
+export const FRIENDS = ["Сеня Сейф", "Дядя Гриша", "Коля Бетон"];
 
 export const PIECES = [
   { id: "cadillac", name: "Кадиллак" },

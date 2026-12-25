@@ -1,4 +1,4 @@
-import { CASINO, CELLS, MAX_LEVEL, buildCost, isAsset, pointsOf, priceOf } from "./board";
+import { CASINO, CELLS, DISTRICTS, MAX_LEVEL, buildCost, isAsset, pointsOf, priceOf } from "./board";
 import { ALLEY_EVENTS, CARDS, EVENTS, FRIENDS, HORSES, JOBS, ODD_JOBS, PIECES, type CardKind, type GameEvent, type PieceId } from "./content";
 import type { Action, Award, CasinoGame, CellChoice, Claim, DuelGame, Frame, Game, Hands, Log, Option, Player, PlayingCard, Prompt, Reason, Rng, Side, Source } from "./types";
 
@@ -35,6 +35,9 @@ const MS: Record<string, number> = {
   auction: 1200, sold: 2200, card: 1600, ride: 1700, note: 600, sell: 1500, final: 3000,
 };
 
+/** Ускорение партии для автотеста: анимации короче, часы быстрее. В обычной игре всегда 1. */
+export const pace = { k: 1 };
+
 const any = <T,>(list: T[], rnd: Rng) => list[Math.floor(rnd() * list.length)];
 const die = (rnd: Rng) => 1 + Math.floor(rnd() * 6);
 const money = (n: number) => `$${Math.round(n).toLocaleString("ru-RU").replace(/\s/g, " ")}`;
@@ -64,7 +67,7 @@ export function rentOf(g: Game, cell: number): number {
   const { owner, level } = g.assets[cell];
   if (owner === null) return 0;
   const full = CELLS[cell].rent * (hasDistrict(g, owner, CELLS[cell].district) ? RENT_LEVEL[level] : 1);
-  return Math.round((full * heat(g)) / 5) * 5;
+  return Math.round((full * heat(g)) / 10) * 10;
 }
 
 /** Город накаляется: после каждой общей заварушки дань растёт на половину от начальной, но не больше чем втрое. */
@@ -82,6 +85,7 @@ const funds = (p: Player) => p.clean + p.dirty;
 
 export function log(g: Game, kind: string, pid: number | null, text: string, data: Log["data"] = {}, ms = MS[kind] ?? 1200) {
   const at = Math.max(g.lastTick, g.busy);
+  ms = Math.round(ms / pace.k);
   g.log = [...g.log, { n: ++g.logN, kind, at, ms, pid, text, data }].slice(-24);
   g.busy = at + ms;
 }
@@ -192,8 +196,8 @@ const missing = (p: Player, amount: number) => Math.ceil((amount - funds(p)) / 5
 
 /** Снести самый дорогой ремонт района или продать саму точку. */
 export function sellPrice(g: Game, cell: number) {
-  if (cell === CASINO) return Math.round(priceOf(cell) * SELL);
-  return g.assets[cell].level ? Math.round(buildCost(cell) * SELL) : Math.round(CELLS[cell].price * SELL);
+  const full = cell !== CASINO && g.assets[cell].level ? buildCost(cell) : priceOf(cell);
+  return Math.round((full * SELL) / 10) * 10;
 }
 const sellable = (g: Game, id: number) => ownedBy(g, id).filter((c) => c === CASINO || g.assets[c].level > 0 || loose(g, c));
 
@@ -756,9 +760,9 @@ export function promptFor(g: Game, pid: number): Prompt | null {
       const cell = CELLS[f.cell];
       const can = p.clean >= cell.price;
       return choice(cell.name, [
-        ...(can ? [{ id: "buy", label: `Купить за ${money(cell.price)}`, sub: `Дань: ${money(cell.rent * heat(g))}`, tone: "main" as const }] : []),
+        ...(can ? [{ id: "buy", label: `Купить за ${money(cell.price)}`, sub: `Дань: ${money(cell.rent * heat(g))} с каждого гостя`, tone: "main" as const }] : []),
         { id: "auction", label: "На аукцион", sub: can ? "Пусть торгуются все" : "Чистых не хватает, но можно торговаться", tone: "quiet" },
-      ], "думает, покупать ли", "Свободная точка");
+      ], "думает, покупать ли", `Свободная точка. ${DISTRICTS[cell.district].name}: у тебя ${pointsOf(cell.district).filter((c) => ownerOf(g, c) === pid).length} из 3`);
     }
     case "auction": {
       if (!canBid(g, f).some((x) => x.id === pid)) return null;
@@ -788,7 +792,7 @@ export function promptFor(g: Game, pid: number): Prompt | null {
           ...(!f.debt && canBorrow(p, gap) ? [{ id: "loan", label: `Занять ${money(gap)}`, sub: `Вернёшь ${money(gap * (1 + LOAN_FEE))} и проценты`, tone: "danger" as const }] : []),
         ], "ищет деньги", f.why);
       }
-      return { kind: "pay", key, title: f.why, amount: f.amount, to, clean: p.clean >= f.amount, dirty: p.dirty >= f.amount, mix: p.clean < f.amount && p.dirty < f.amount, wait: "платит" };
+      return { kind: "pay", key, title: f.why, text: f.to === "each" ? "Каждому поровну" : f.to === null ? undefined : `Получает ${to}`, amount: f.amount, to, clean: p.clean >= f.amount, dirty: p.dirty >= f.amount, mix: p.clean < f.amount && p.dirty < f.amount, wait: "платит" };
     }
     case "note":
       if (f.pid !== pid) return null;
@@ -821,8 +825,8 @@ export function promptFor(g: Game, pid: number): Prompt | null {
       if (f.pid !== pid) return null;
       const job = JOBS[f.job];
       return choice(job.title, [
-        { id: "go", label: "Взяться", sub: `Шанс ${job.chance}%: ${money(job.win)} грязными`, tone: "danger" },
-        { id: "pass", label: "Мимо", sub: `Иначе: минус ${money(job.lose)}${job.raid ? " и облава" : ""}`, tone: "quiet" },
+        { id: "go", label: "Взяться", sub: `Шанс ${job.chance}%: ${money(job.win)} грязными. Сорвётся: минус ${money(job.lose)}${job.raid ? " и облава" : ""}`, tone: "danger" },
+        { id: "pass", label: "Мимо", tone: "quiet" },
       ], "решается на крупное дело", job.text);
     }
     case "ride":
@@ -908,7 +912,7 @@ function casinoPrompt(g: Game, f: Extract<Frame, { t: "casino" }>, p: Player, ke
   }
   if (f.stage === "bet")
     return f.game === "roulette"
-      ? choice("На что ставишь?", [{ id: "red", label: "Красное", sub: "Вдвое", tone: "danger" }, { id: "black", label: "Чёрное", sub: "Вдвое" }, { id: "zero", label: "Зеро", sub: "В 18 раз", tone: "main" }], wait, `Ставка ${money(f.stake)}`)
+      ? choice("На что ставишь?", [{ id: "red", label: "Красное", sub: "Вдвое", tone: "danger" }, { id: "black", label: "Чёрное", sub: "Вдвое", tone: "black" }, { id: "zero", label: "Зеро", sub: "В 18 раз", tone: "main" }], wait, `Ставка ${money(f.stake)}`)
       : choice("Сколько выпадет?", [{ id: "low", label: "Меньше 7", sub: "В 2,2 раза" }, { id: "seven", label: "Ровно 7", sub: "В 5,5 раза", tone: "danger" }, { id: "high", label: "Больше 7", sub: "В 2,2 раза" }], wait, `Ставка ${money(f.stake)}`);
   if (f.stage === "cards") return { kind: "cards", key, title: `«Очко», ставка ${money(f.stake)}`, hand: f.hands[p.id].cards, total: total(f.hands[p.id].cards), dealer: [f.hands[-1].cards[0]], wait };
   return choice("Ещё раз?", [{ id: "more", label: "Ещё!", sub: `Грязных: ${money(p.dirty)}`, tone: "danger" }, { id: "pass", label: "Хватит", tone: "main" }], wait);

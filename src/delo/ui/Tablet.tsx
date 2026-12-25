@@ -1,0 +1,475 @@
+"use client";
+
+import { CircleHelp, Undo2, X } from "lucide-react";
+import { QRCodeCanvas } from "qrcode.react";
+import { useEffect, useRef, useState } from "react";
+import { CASINO } from "../board";
+import { COLORS } from "../content";
+import type { Stage } from "../scene/stage";
+import type { Log } from "../types";
+import type { PublicPlayer, PublicView } from "../view";
+import { captionFor, sceneText, soundFor } from "./captions";
+import { Districts, MuteButton, Piece, money, useSeconds, useWakeLock } from "./common";
+import { forgetHost, messageFor, openGame, savedHost, useHost, useMounted, type HostMove, type HostSeat } from "./net";
+import { play, unlock } from "./sound";
+
+type Move = (move: HostMove) => void;
+
+export function Tablet() {
+  const mounted = useMounted();
+  return mounted ? <Table /> : <main className="tablet" />;
+}
+
+function Table() {
+  const [saved, setSaved] = useState<HostSeat | null>(savedHost);
+  const [seat, setSeat] = useState<HostSeat | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { view, error, asleep, offset, poke, move } = useHost(seat);
+  useWakeLock();
+
+  const [shown, setShown] = useState<PublicView | null>(null);
+  const [log, setLog] = useState<Log | null>(null);
+  const [broken, setBroken] = useState(false);
+  const canvas = useRef<HTMLDivElement>(null);
+  const stage = useRef<Stage | null>(null);
+  const latest = useRef<PublicView | null>(null);
+
+  useEffect(() => {
+    let stopped = false;
+    let made: Stage | null = null;
+    void (async () => {
+      const family = getComputedStyle(document.documentElement).getPropertyValue("--font-sofia").trim() || "sans-serif";
+      try {
+        await Promise.all([document.fonts.load(`900 40px ${family}`, "ЖЯ"), document.fonts.load(`900 40px ${family}`, "A1$")]);
+      } catch {}
+      const { Stage: Engine } = await import("../scene/stage");
+      if (stopped || !canvas.current) return;
+      try {
+        made = new Engine(
+          canvas.current,
+          family,
+          {
+            onLog: (next) => {
+              setLog(next);
+              const sound = next && soundFor(next);
+              if (sound) play(sound);
+            },
+            onSettled: () => setShown(latest.current),
+            onStep: () => play("step"),
+          },
+          new URLSearchParams(location.search).has("hq"),
+        );
+      } catch {
+        setBroken(true);
+        return;
+      }
+      stage.current = made;
+      if (new URLSearchParams(location.search).has("test")) (window as unknown as { stage: Stage }).stage = made;
+      if (latest.current) made.setView(latest.current);
+    })();
+    return () => {
+      stopped = true;
+      made?.destroy();
+      stage.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!view) return;
+    latest.current = view;
+    stage.current?.setView(view);
+  }, [view]);
+
+  const begin = async () => {
+    unlock();
+    play("tap");
+    setBusy(true);
+    setFailure(null);
+    const result = await openGame();
+    setBusy(false);
+    if ("error" in result) return setFailure(messageFor(result.error));
+    setSaved(result.seat);
+    setSeat(result.seat);
+  };
+  const leave = () => {
+    forgetHost();
+    location.reload();
+  };
+
+  const phase = view?.phase;
+  return (
+    <main className="tablet" onPointerDown={unlock}>
+      <div className="city" ref={canvas} />
+      {broken && <p className="notice">Этот браузер не показывает 3D. Открой страницу в свежем Chrome.</p>}
+      {!seat && <Title stage={stage} saved={!!saved} busy={busy} failure={failure} onNew={begin} onResume={() => { unlock(); play("tap"); setSeat(saved); }} />}
+      {seat && !view && !error && <p className="notice">Открываю партию…</p>}
+      {view && phase === "lobby" && <Lobby view={view} move={move} onLeave={leave} />}
+      {view && shown && phase !== "lobby" && <Hud view={view} shown={shown} log={log} offset={offset} move={move} stage={stage} onLeave={leave} />}
+      {view?.claim && <Claim view={view} move={move} />}
+      {error && <Trouble error={error} known={!!view} seat={seat} onLeave={leave} />}
+      {asleep && (
+        <button type="button" className="asleep" onClick={poke}>
+          <b>Пауза</b>
+          <span>Партия сохранена. Нажми, чтобы продолжить</span>
+        </button>
+      )}
+    </main>
+  );
+}
+
+function Title({ stage, saved, busy, failure, onNew, onResume }: { stage: React.RefObject<Stage | null>; saved: boolean; busy: boolean; failure: string | null; onNew: () => void; onResume: () => void }) {
+  const box = useMargins(stage, true);
+  return (
+    <section className="title-screen" ref={box}>
+      <div>
+        <h1>Семейное дело</h1>
+        <p>Скупай районы, собирай дань, отмывай деньги. Победит тот, у кого больше чистых.</p>
+      </div>
+      <div className="title-buttons">
+        {saved && (
+          <button type="button" className="big main" onClick={onResume}>
+            Продолжить
+          </button>
+        )}
+        <button type="button" className={`big ${saved ? "" : "main"}`} disabled={busy} onClick={onNew}>
+          Новая игра
+        </button>
+      </div>
+      {failure && <p className="failure" role="alert">{failure}</p>}
+    </section>
+  );
+}
+
+/** Сообщает сцене, сколько места снизу занял блок, чтобы город встал в свободную часть. */
+function useMargins(stage: React.RefObject<Stage | null>, on: boolean) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!on) return;
+    const measure = () => {
+      const bar = document.querySelector<HTMLElement>(".top");
+      stage.current?.setMargins((bar?.offsetHeight ?? 10) + 8, (box.current?.offsetHeight ?? 150) + 26);
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    if (box.current) watch.observe(box.current);
+    // сцена загружается позже табличек
+    const timers = [400, 1200, 3000].map((ms) => setTimeout(measure, ms));
+    return () => {
+      watch.disconnect();
+      timers.forEach(clearTimeout);
+    };
+  }, [stage, on]);
+  return box;
+}
+
+const joinUrl = (code: string) => `${location.origin}/game/${code}`;
+
+function Code({ code }: { code: string }) {
+  return (
+    <div className="code">
+      <QRCodeCanvas value={joinUrl(code)} size={768} marginSize={3} level="M" bgColor="#ffffff" fgColor="#000000" />
+      <p>
+        {joinUrl(code).replace(/^https?:\/\//, "").replace(/\d+$/, "")}
+        <b>{code}</b>
+      </p>
+    </div>
+  );
+}
+
+function Lobby({ view, move, onLeave }: { view: PublicView; move: Move; onLeave: () => void }) {
+  const people = view.players.filter((p) => !p.bot).length;
+  const count = useRef(view.players.length);
+  useEffect(() => {
+    if (view.players.length > count.current) play("join");
+    count.current = view.players.length;
+  }, [view.players.length]);
+  const seats = [0, 1, 2, 3].map((i) => view.players[i] ?? null);
+  return (
+    <section className="lobby">
+      <Code code={view.code} />
+      <div className="lobby-side">
+        <h1>Наведи камеру телефона на код</h1>
+        <ul className="seats">
+          {seats.map((p, i) =>
+            p ? (
+              <li key={p.id} style={{ "--p": COLORS[p.color] } as React.CSSProperties}>
+                <Piece id={p.piece} color={p.color} />
+                <b>{p.name}</b>
+                {p.bot && <small>подсадной, ходит сам</small>}
+                <button type="button" className="seat-out" aria-label={`Убрать: ${p.name}`} onClick={() => move({ do: "kick", id: p.id })}>
+                  <X />
+                </button>
+              </li>
+            ) : (
+              <li key={`empty${i}`} className="free">
+                {i === view.players.length ? (
+                  <button type="button" onClick={() => move({ do: "bot" })}>
+                    Посадить подсадного
+                  </button>
+                ) : (
+                  <span>Свободно</span>
+                )}
+              </li>
+            ),
+          )}
+        </ul>
+        {people > 0 ? (
+          <div className="starts">
+            <button type="button" className="big main" onClick={() => move({ do: "start", mode: "fast" })}>
+              Быстрая партия<small>45 минут</small>
+            </button>
+            <button type="button" className="big" onClick={() => move({ do: "start", mode: "long" })}>
+              Длинная<small>пока не надоест</small>
+            </button>
+          </div>
+        ) : (
+          <p className="hint">Нужен хотя бы один телефон. Играть можно от одного до четырёх человек.</p>
+        )}
+        <p className="lobby-foot">
+          <button type="button" className="link" onClick={onLeave}>
+            Назад
+          </button>
+          {people === 1 && view.players.length === 1 && <span>Соперника подсадим сами</span>}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicView; shown: PublicView; log: Log | null; offset: number; move: Move; stage: React.RefObject<Stage | null>; onLeave: () => void }) {
+  const [help, setHelp] = useState(false);
+  const calm = !log;
+  const final = view.phase === "final" && calm;
+  const bottom = useMargins(stage, !final);
+  const waiting = view.wait.ids.map((id) => view.players.find((p) => p.id === id)!).filter(Boolean);
+  const minutes = view.left === null ? null : Math.ceil(view.left / 60_000);
+  return (
+    <>
+      <header className="top">
+        <div className="clock">
+          <b>Круг {view.round}</b>
+          <span>{view.last ? "последний круг" : minutes === null ? "длинная партия" : `ещё ${minutes} мин`}</span>
+        </div>
+        {!final && (
+          <div className="now" aria-live="polite">
+            {calm && waiting.length === 1 && (
+              <>
+                <Piece id={waiting[0].piece} color={waiting[0].color} />
+                <b>{waiting[0].name}</b> <span>{view.wait.text}</span>
+              </>
+            )}
+            {calm && waiting.length > 1 && (
+              <span>
+                Ждём: <b>{waiting.map((p) => p.name).join(", ")}</b>
+              </span>
+            )}
+          </div>
+        )}
+        <div className="tools">
+          <button type="button" className="round-button" aria-label="Помощь и отмена" onClick={() => setHelp(true)}>
+            <CircleHelp />
+          </button>
+          <MuteButton />
+        </div>
+      </header>
+
+      {log ? <Banner key={log.n} log={log} view={view} /> : !final && <Waiting view={view} offset={offset} />}
+      {final && <Final stage={stage} view={view} move={move} onLeave={onLeave} />}
+
+      <footer className={`cards of${shown.players.length} ${final ? "gone" : ""}`} ref={bottom}>
+        {shown.players.map((p) => (
+          <Card key={p.id} p={p} active={view.turn === p.id} />
+        ))}
+      </footer>
+      {help && <Help view={view} move={move} onClose={() => setHelp(false)} onLeave={onLeave} />}
+    </>
+  );
+}
+
+function Card({ p, active }: { p: PublicPlayer; active: boolean }) {
+  return (
+    <article className={`card ${active ? "active" : ""} ${p.broke ? "broke" : ""}`} style={{ "--p": COLORS[p.color] } as React.CSSProperties}>
+      <Piece id={p.piece} color={p.color} />
+      <div>
+        <h2>{p.name}</h2>
+        <p className="worth">{money(p.worth)}</p>
+      </div>
+      <Districts cells={p.cells} />
+      <p className="card-note">{p.broke ? "на мели, ищет подработку" : [p.cells.includes(CASINO) && "своё казино", p.debt > 0 && `долг ${money(p.debt)}`].filter(Boolean).join(", ") || "чистый капитал"}</p>
+    </article>
+  );
+}
+
+function Banner({ log, view }: { log: Log; view: PublicView }) {
+  const caption = captionFor(log, view);
+  if (!caption) return null;
+  const delay = `${((caption.after ?? 0) * log.ms) / 1000}s`;
+  if (caption.paper)
+    return (
+      <div className={`paper ${caption.tone ?? ""}`}>
+        <h2>{caption.title}</h2>
+        <p>{caption.sub}</p>
+      </div>
+    );
+  return (
+    <div className={`banner ${caption.tone ?? ""} is-${log.kind}`} style={{ animationDelay: delay }}>
+      {caption.amount && <strong>{caption.amount}</strong>}
+      <h2>{caption.title}</h2>
+      {caption.sub && <p>{caption.sub}</p>}
+    </div>
+  );
+}
+
+function Waiting({ view, offset }: { view: PublicView; offset: number }) {
+  const text = sceneText(view);
+  const seconds = useSeconds(text?.until || undefined, offset);
+  if (!text) return null;
+  return (
+    <div className="banner calm">
+      <h2>{text.title}</h2>
+      {text.sub && <p>{text.sub}</p>}
+      {seconds !== null && <em>{seconds}</em>}
+    </div>
+  );
+}
+
+function Final({ stage, view, move, onLeave }: { stage: React.RefObject<Stage | null>; view: PublicView; move: Move; onLeave: () => void }) {
+  const result = view.result!;
+  const who = (id: number | null) => view.players.find((p) => p.id === id);
+  const box = useMargins(stage, true);
+  return (
+    <section className="final" ref={box}>
+      <h1>{who(result.ranking[0].pid)?.name} возглавляет Семью</h1>
+      <ol className="ranking">
+        {result.ranking.map((r) => {
+          const p = who(r.pid)!;
+          return (
+            <li key={r.pid} style={{ "--p": COLORS[p.color] } as React.CSSProperties}>
+              <Piece id={p.piece} color={p.color} />
+              <h2>{p.name}</h2>
+              <strong>{money(r.worth)}</strong>
+              <p>
+                чистыми {money(r.clean)}, имущество {money(r.property)}
+                {r.debt > 0 && `, долг ${money(r.debt)}`}
+              </p>
+              <p className="stash">{r.dirty ? `в заначке осталось ${money(r.dirty)}` : "заначка пуста"}</p>
+            </li>
+          );
+        })}
+      </ol>
+      <ul className="awards">
+        {result.awards.map((a) => (
+          <li key={a.title}>
+            <h3>{a.title}</h3>
+            {a.pid !== null && <b>{who(a.pid)?.name}</b>}
+            <p>{a.text}</p>
+          </li>
+        ))}
+        <li className="final-buttons">
+          <button type="button" className="big main" onClick={() => move({ do: "again" })}>
+            Ещё партию
+          </button>
+          <button type="button" className="big" onClick={onLeave}>
+            На главную
+          </button>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+function Help({ view, move, onClose, onLeave }: { view: PublicView; move: Move; onClose: () => void; onLeave: () => void }) {
+  const [sure, setSure] = useState(false);
+  const waiting = view.wait.ids.map((id) => view.players.find((p) => p.id === id)!).filter((p) => p && !p.bot);
+  const go = (action: HostMove) => {
+    move(action);
+    onClose();
+  };
+  return (
+    <div className="help" role="dialog" aria-label="Помощь">
+      <div className="help-box">
+        <button type="button" className="round-button close" aria-label="Закрыть" onClick={onClose}>
+          <X />
+        </button>
+        <div className="help-list">
+          <h2>Помощь</h2>
+          {view.undo && (
+            <button type="button" className="big" onClick={() => go({ do: "undo" })}>
+              <Undo2 /> Отменить ошибку<small>ход начнётся заново</small>
+            </button>
+          )}
+          {waiting.map((p) => (
+            <button key={p.id} type="button" className="big" onClick={() => go({ do: "decide", id: p.id })}>
+              Решить за игрока: {p.name}<small>если отошёл или сел телефон</small>
+            </button>
+          ))}
+          {view.phase === "play" && (
+            <button type="button" className="big danger" onClick={() => (sure ? go({ do: "finish" }) : setSure(true))}>
+              {sure ? "Точно закончить?" : "Закончить партию"}
+              <small>{sure ? "Нажми ещё раз, и подведём итоги" : "посчитаем деньги и наградим"}</small>
+            </button>
+          )}
+          <button type="button" className="link" onClick={onLeave}>
+            Начать всё заново, эту партию забыть
+          </button>
+        </div>
+        <div className="help-code">
+          <Code code={view.code} />
+          <p>Другой телефон? Наведи камеру и выбери себя.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Claim({ view, move }: { view: PublicView; move: Move }) {
+  const claim = view.claim!;
+  const p = view.players.find((x) => x.id === claim.id);
+  useEffect(() => play("yours"), []);
+  return (
+    <div className="help" role="alertdialog" aria-label="Другой телефон">
+      <div className="help-box ask">
+        {p && <Piece id={p.piece} color={p.color} />}
+        <h2>Новый телефон говорит, что он {p?.name}. Пустить?</h2>
+        <p>Старый телефон отключится.</p>
+        <div className="title-buttons">
+          <button type="button" className="big main" onClick={() => move({ do: "claim", c: claim.c, ok: true })}>
+            Пустить
+          </button>
+          <button type="button" className="big" onClick={() => move({ do: "claim", c: claim.c, ok: false })}>
+            Нет
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Trouble({ error, known, seat, onLeave }: { error: string; known: boolean; seat: HostSeat | null; onLeave: () => void }) {
+  if (error === "room")
+    return (
+      <div className="help">
+        <div className="help-box ask">
+          <h2>Собираю партию из копии</h2>
+          <p>Копия на планшете под замком, ключ у игроков. Пусть кто-нибудь откроет игру на своём телефоне.</p>
+          {seat && <Code code={seat.code} />}
+          <button type="button" className="link" onClick={onLeave}>
+            Не ждать, начать новую
+          </button>
+        </div>
+      </div>
+    );
+  if (error === "moved" || error === "host")
+    return (
+      <div className="help">
+        <div className="help-box ask">
+          <h2>Партия открыта в другом окне</h2>
+          <button type="button" className="big main" onClick={() => location.reload()}>
+            Забрать сюда
+          </button>
+        </div>
+      </div>
+    );
+  return known ? <p className="notice" role="status">{messageFor(error)}</p> : <p className="notice">{messageFor(error)}</p>;
+}

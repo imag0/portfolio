@@ -1,5 +1,5 @@
 import { botAction } from "./bot";
-import { act, addBot, addPlayer, createGame, expire, finishGame, fits, log, pl, promptFor, startGame, waiting } from "./engine";
+import { act, addBot, addPlayer, createGame, expire, finishGame, fits, log, pace, pl, promptFor, startGame, waiting } from "./engine";
 import type { Action, Claim, Game, Mode, Rng } from "./types";
 import type { PieceId } from "./content";
 
@@ -25,7 +25,7 @@ export function tick(g: Game, boxes: Map<number, Inbox>, now: number, action: Ho
   // время партии сохраняется вместе с ней, поэтому шаг длиннее этого означает, что планшет закрывали
   const dt = Math.min(25_000, Math.max(0, now - g.lastTick));
   g.lastTick = now;
-  if (g.phase === "play") g.elapsed += dt;
+  if (g.phase === "play") g.elapsed += dt * pace.k;
 
   const wanted = claim && now - claim.at < 45_000 && !g.settled?.includes(claim.c) ? g.players.find((p) => p.id === claim.id && !p.bot) : undefined;
   g.claim = g.phase !== "lobby" && wanted && wanted.tok !== claim!.tok ? claim : null;
@@ -49,7 +49,7 @@ export function tick(g: Game, boxes: Map<number, Inbox>, now: number, action: Ho
       if (box?.move && box.tok === p.tok && fits(g, id, box.move)) act(g, id, { a: box.move.a, v: box.move.v }, rnd);
     }
     expire(g, now, rnd);
-    if (now >= g.busy + 700) {
+    if (now >= g.busy + 700 / pace.k) {
       const bot = waiting(g).find((id) => pl(g, id).bot);
       if (bot !== undefined) act(g, bot, botAction(g, bot, promptFor(g, bot)!, rnd), rnd);
     }
