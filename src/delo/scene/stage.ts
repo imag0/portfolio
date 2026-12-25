@@ -217,18 +217,30 @@ export class Stage {
     const lowEdge = -1 + (2 * this.margins.bottom) / h;
     const p = new THREE.Vector3();
     for (let d = 36; d < 130; d += 1) {
-      // чем ниже экран, тем положе смотрим: так карта занимает всю ширину
-      for (const tilt of [0.84, 0.76, 0.68]) for (let z = -4; z < 14; z += 0.5) {
+      // сначала пробуем смотреть круче: так город занимает больше высоты; на низком экране положе
+      for (const tilt of [0.96, 0.9, 0.84, 0.76, 0.68]) {
+        const fits: number[] = [];
+        for (let z = -6; z < 14; z += 0.5) {
+          cam.position.set(0, d * Math.sin(tilt), z + d * Math.cos(tilt));
+          cam.lookAt(0, 0, z);
+          cam.updateMatrixWorld();
+          const ok = points.every((q) => {
+            p.copy(q).project(cam);
+            return Math.abs(p.x) < 0.985 && p.y < topEdge && p.y > lowEdge;
+          });
+          if (ok) fits.push(z);
+        }
+        if (!fits.length) continue;
+        const z = fits[fits.length >> 1];
         cam.position.set(0, d * Math.sin(tilt), z + d * Math.cos(tilt));
         cam.lookAt(0, 0, z);
         cam.updateMatrixWorld();
-        const ok = points.every((q) => {
-          p.copy(q).project(cam);
-          return Math.abs(p.x) < 0.985 && p.y < topEdge && p.y > lowEdge;
-        });
-        if (!ok) continue;
-        this.wide.eye.copy(cam.position);
-        this.wide.look.set(0, 0, z);
+        // ширина уже упёрлась в края: сдвигаем камеру по вертикали, чтобы город встал посередине свободного места
+        const ys = points.map((q) => p.copy(q).project(cam).y);
+        const off = (Math.min(...ys) + Math.max(...ys) - topEdge - lowEdge) / 2;
+        const up = new THREE.Vector3(0, Math.cos(tilt), -Math.sin(tilt)).multiplyScalar(off * d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
+        this.wide.eye.copy(cam.position).add(up);
+        this.wide.look.set(0, 0, z).add(up);
         return;
       }
     }
@@ -543,7 +555,7 @@ export class Stage {
       token.beam.visible = lit;
       if (lit) token.beam.children[1].scale.setScalar(1 + Math.sin(this.clock * 5) * 0.12);
       // табличка одного размера на экране, как бы далеко ни стояла камера
-      const size = far * (lit ? 0.034 : 0.027);
+      const size = far * (lit ? 0.022 : 0.017);
       token.tag.scale.set(size * token.wide, size, 1);
       token.tag.position.set(root.position.x, root.position.y + (token.piece === "cadillac" ? 2.1 : 3.2) * root.scale.y + size * (0.6 + token.slot * 1.02), root.position.z);
     }

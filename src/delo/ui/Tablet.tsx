@@ -299,6 +299,7 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
 /** Карточка игрока. Нажал, и камера показывает, где он стоит. */
 function Card({ p, active, onFind }: { p: PublicPlayer; active: boolean; onFind: () => void }) {
   const cell = CELLS[p.at];
+  const note = p.broke ? "на мели, ищет подработку" : [p.cells.includes(CASINO) && "своё казино", p.debt > 0 && `долг ${money(p.debt)}`].filter(Boolean).join(", ");
   return (
     <button type="button" aria-label={`Где ${p.name}? Клетка «${cell.name}»`} onClick={onFind} className={`card ${active ? "active" : ""} ${p.broke ? "broke" : ""}`} style={{ "--p": COLORS[p.color] } as React.CSSProperties}>
       <Piece id={p.piece} color={p.color} />
@@ -307,7 +308,7 @@ function Card({ p, active, onFind }: { p: PublicPlayer; active: boolean; onFind:
         <p className="worth">{money(p.worth)}</p>
       </div>
       <Districts cells={p.cells} />
-      <p className="card-note">{p.broke ? "на мели, ищет подработку" : [p.cells.includes(CASINO) && "своё казино", p.debt > 0 && `долг ${money(p.debt)}`].filter(Boolean).join(", ") || "чистый капитал"}</p>
+      {note && <p className="card-note">{note}</p>}
       <p className="card-place" style={{ "--c": cell.district >= 0 ? DISTRICTS[cell.district].color : "#ffd23e" } as React.CSSProperties}>
         <i aria-hidden="true" />
         {cell.sign ? cell.name.replace(/^.*«(.+)».*$/, "$1") : cell.name}
