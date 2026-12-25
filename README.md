@@ -75,7 +75,7 @@ It needs no database, keys or environment variables: a game lives for 30 days in
 - `src/delo/view.ts` decides what leaves the server. A player's dirty money is sent only to that player's phone, except for the sum found in a raid and the final results.
 - `src/delo/seal.ts`: after every change the tablet receives an encrypted copy of the game, and only the phones hold the key. If the cache loses the game, the two together restore it.
 - `src/delo/board.ts` is the map (cells, prices, shape), `content.ts` the texts, `bot.ts` the server-run players, who also play the simulations.
-- `src/delo/scene/` is the Three.js part, with no asset files: `buildings.ts`, `pieces.ts` and `props.ts` build the models from simple solids, `shows.ts` has the big scenes, `stage.ts` directs the camera and plays the log. `public/delo/*.webp` are pictures of the same models for the phones.
+- `src/delo/scene/` is the Three.js part, with no asset files: `buildings.ts`, `pieces.ts` and `props.ts` build the models from simple solids, `shows.ts` has the big scenes, `stage.ts` directs the camera and plays the log. The city's shadow map is redrawn only after `city.stale`, and behind a close-up the city is drawn into a half-size target every few frames. `public/delo/*.webp` are pictures of the same models for the phones.
 - `src/delo/ui/` is the tablet, the phone and the synthesised sounds.
 
 ```bash
