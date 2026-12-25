@@ -387,6 +387,9 @@ html:has(.tablet) body { overflow: hidden; }
   .way small { font-size: .95rem; }
   .chips button { width: 5rem; height: 5rem; font-size: 1.5rem; }
   .stack.two .btn small { font-size: .95rem; }
+  .kind-roll .stack.two .btn small, .kind-roll .question p { display: none; }
+  .kind-roll .throw { width: 11.5rem; }
+  .kind-roll .throw span { font-size: 1.8rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .banner, .paper, .pile.nudge, .map-ring { animation-duration: .01s; }

@@ -214,18 +214,23 @@ async function swipeUp(page: Page, x: number, from: number, way: number) {
 async function deal(phone: Phone) {
   const { page } = phone;
   const click = (sel: string) => page.locator(sel).first().click({ timeout: 800 });
-  if (await page.locator("text=С кем договорились?").count()) {
-    await shot(page, "phone-deal-who");
-    await click(".stack:not(.two) .btn");
+  // экран помнит, на каком шаге остановились, поэтому смотрим, что на нём сейчас
+  for (let guard = 0; guard < 6; guard++) {
+    if (await page.locator("text=С кем договорились?").count()) {
+      await shot(page, "phone-deal-who");
+      await click(".stack:not(.two) .btn");
+    } else if (await page.locator("text=Предложить").count()) {
+      await shot(page, "phone-deal-sum");
+      if (Math.random() < 0.8 && (await page.locator("button:has-text('Предложить'):enabled").count())) return click("text=Предложить");
+      return click("text=Назад");
+    } else {
+      const taking = (await page.locator("text=Что берёшь").count()) > 0;
+      if (await page.locator(".cells button").count()) await click(".cells button");
+      if (!taking) await click("[aria-label='Больше на 50']").catch(() => {});
+      await shot(page, taking ? "phone-deal-take" : "phone-deal-give");
+      await click("text=Дальше");
+    }
   }
-  if (await page.locator(".cells button").count()) await click(".cells button");
-  await shot(page, "phone-deal-take");
-  await click("text=Дальше");
-  await click("[aria-label='Больше на 50']").catch(() => {});
-  await shot(page, "phone-deal-give");
-  await click("text=Дальше");
-  await shot(page, "phone-deal-sum");
-  await (Math.random() < 0.8 ? click("text=Предложить") : click("text=Назад")).catch(() => {});
 }
 
 type Peek = { phase: string; scene: { t: string }; step: string; players: { id: number; clean: number }[] };

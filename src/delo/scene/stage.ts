@@ -46,7 +46,9 @@ type Token = {
 };
 
 /** Табличка с именем над фигуркой: белые буквы на цвете игрока. */
-function nameTag(name: string, color: string) {
+function nameTag(called: string, color: string) {
+  // строчные «т» и «г» у этого шрифта на холсте болгарские, поэтому пишем прописными
+  const name = called.toUpperCase();
   const probe = document.createElement("canvas").getContext("2d")!;
   probe.font = fontOf(84);
   const w = Math.ceil(Math.min(620, probe.measureText(name).width) + 72);
@@ -199,6 +201,8 @@ export class Stage {
     this.frontCamera.aspect = w / free;
     this.frontCamera.setViewOffset(w, free, 0, -head, w, h);
     this.fit(h);
+    // смена размера стирает холст: рисуем сразу, чтобы планшет не мигал
+    if (this.view) this.render();
   };
 
   /** Подбирает общий план: всё кольцо с домами видно между табличками. */

@@ -23,7 +23,9 @@ export const COLLECT = 500;
 export const LOAN_FEE = 0.2;
 export const INTEREST = 0.2;
 export const COMEBACK = 300;
-export const BRAWL_EVERY = 4;
+export const BRAWL_EVERY = 3;
+/** Каждые столько кругов дань растёт. */
+export const HEAT_EVERY = 4;
 export const BET = 100;
 /** Новости приходят в начале каждого второго круга. */
 export const NEWS_EVERY = 2;
@@ -104,8 +106,8 @@ const bribeNow = (g: Game) => (on(g, "hunt") ? 400 : 150);
 const chanceNow = (g: Game, job: number, crew = false) => Math.min(95, JOBS[job].chance + (on(g, "luck") ? 15 : 0) + (crew ? CREW_BONUS : 0));
 const count = (p: Player, key: string, n = 1) => (p.done[key] = (p.done[key] ?? 0) + n);
 
-/** Город накаляется: после каждой общей заварушки дань растёт на половину от начальной, но не больше чем втрое. */
-export const heat = (g: Game) => Math.min(3, 1 + 0.5 * Math.floor(Math.max(0, g.round - 1) / BRAWL_EVERY));
+/** Город накаляется: каждые четыре круга дань растёт на половину от начальной, но не больше чем втрое. */
+export const heat = (g: Game) => Math.min(3, 1 + 0.5 * Math.floor(Math.max(0, g.round - 1) / HEAT_EVERY));
 
 export const assetValue = (g: Game, cell: number) => priceOf(cell) + g.assets[cell].level * (cell === CASINO ? 0 : buildCost(cell));
 export const propertyOf = (g: Game, id: number) => ownedBy(g, id).reduce((n, c) => n + assetValue(g, c), 0);
@@ -482,9 +484,15 @@ export function waysOf(g: Game, p: Player, dice: number[], loaded = false): Way[
     ways.push({ id, via, steps: path.length, cell: path[path.length - 1], path, cost: extra + tolls.reduce((n, t) => n + t.sum, 0), tolls });
   };
   for (const n of list) add(`${n}`, "main", walkFrom(p.at, n), 0);
+  // в казино и на ипподром можно завернуть по дороге: там играют все
+  const longest = walkFrom(p.at, list[list.length - 1]);
+  longest.forEach((cell, i) => {
+    if ((CELLS[cell].kind === "casino" || CELLS[cell].kind === "races") && !sums.has(i + 1)) add(`v${i + 1}`, "main", longest.slice(0, i + 1), 0);
+  });
+  ways.sort((a, b) => a.steps - b.steps);
   const step = stepNow(g, p);
   if (funds(p) >= step && (p.step || !step))
-    for (const n of [...new Set(list.flatMap((x) => [x - 1, x + 1]))].sort((a, b) => a - b)) if (n > 0 && !sums.has(n)) add(`s${n}`, "step", walkFrom(p.at, n), step);
+    for (const n of [...new Set(list.flatMap((x) => [x - 1, x + 1]))].sort((a, b) => a - b)) if (n > 0 && !ways.some((w) => w.steps === n)) add(`s${n}`, "step", walkFrom(p.at, n), step);
   for (const n of list) {
     const straight = [p.at, ...walkFrom(p.at, n)];
     for (let i = 0; i < n; i++) {
@@ -500,7 +508,7 @@ export function waysOf(g: Game, p: Player, dice: number[], loaded = false): Way[
 }
 
 const PLACE: Record<string, string> = {
-  start: "Зарплата", event: "Что-нибудь да случится", transport: "Можно уехать дальше", shark: "Занять или вернуть долг", casino: "Сыграть на грязные", races: "Ставят все", job: "Озолотит или разорит", alley: "Темно",
+  start: "Зарплата", event: "Что-нибудь да случится", transport: "Можно уехать дальше", shark: "Занять или вернуть долг", casino: "Играют все", races: "Ставят все", job: "Озолотит или разорит", alley: "Темно",
 };
 function wayText(g: Game, p: Player, l: Way): WayChoice {
   const cell = CELLS[l.cell];
@@ -527,6 +535,7 @@ function wayText(g: Game, p: Player, l: Way): WayChoice {
   }
   const pig = g.pigs[l.cell] !== undefined && g.pigs[l.cell] !== p.id;
   const extra = [
+    l.id.startsWith("v") && "Можно завернуть по пути",
     pig && `Свинья! Минус ${money(PIG)}`,
     others(g, p.id).some((x) => x.at === l.cell && !x.broke) && cell.kind !== "start" && !(cell.kind === "point" && owner !== null && owner !== p.id) && "Будет разборка",
     l.path.includes(0) && l.cell !== 0 && "По пути зарплата",
@@ -1145,7 +1154,7 @@ function affairsOf(g: Game, p: Player): Option[] {
 const canRat = (g: Game, p: Player) => !p.broke && !turnOf(g)?.ratted && others(g, p.id).some((x) => !x.broke);
 function ratOptions(p: Player): Option[] {
   return [
-    { id: "dice", label: "Подкрутить кубики", sub: `Дойдёшь на любые 2–12 шагов. Заметят с шансом 1 из 4: штраф ${money(CHEAT_FINE)}` },
+    { id: "dice", label: "Подкрутить кубики", sub: `Встанешь на любую клетку в 2–12 шагах. Заметят с шансом 1 из 4: штраф ${money(CHEAT_FINE)}` },
     { id: "pocket", label: "Залезть в чужую заначку", sub: `До ${money(POCKET)}. Хозяин хватится в свой ход и будет гадать, кто` },
     { id: "peek", label: "Подслушать", sub: "Узнаешь чужие подлянки и поручение" },
     ...(p.dirty >= 100 ? [{ id: "wash", label: "Отмыть налево", sub: `${money(Math.min(300, p.dirty))} грязных станут ${money(tens(Math.min(300, p.dirty) * 0.7))} чистых. Шанс облавы 1 из 5` }] : []),
@@ -1786,7 +1795,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
         p.stats.rat += 1;
         g.betrayals.push({ pid: p.id, victim, score: 120 + f.bid / 2, text: `${p.name} перекупает лот из-под носа: ${pl(g, victim).name} остаётся с открытым ртом` });
         f.by = p.id;
-        log(g, "card", p.id, `${p.name} перекупает!`, { victim });
+        log(g, "card", p.id, `${p.name} перекупает!`, { card: "outbid", victim });
         f.out = g.players.map((x) => x.id);
       } else {
         f.bid += 100;

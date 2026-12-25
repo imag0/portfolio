@@ -190,7 +190,7 @@ function Body({ prompt, answer, sent, view, id }: { prompt: Prompt; answer: Answ
   }
 }
 
-const TABS: Record<Way["via"], string> = { main: "Прямо", step: "Шаг в сторону", alley: "Переулком" };
+const TABS: Record<Way["via"], string> = { main: "Прямо", step: "±1 шаг", alley: "Переулком" };
 /** Куда идти: карта с номерами и крупные кнопки под ней. Способы, кроме прямого, спрятаны во вкладках. */
 function Go({ prompt, answer, sent, view, id }: { prompt: Extract<Prompt, { kind: "go" }>; answer: Answer; sent: boolean; view: PublicView; id: number }) {
   const [tab, setTab] = useState<Way["via"]>("main");
@@ -204,7 +204,7 @@ function Go({ prompt, answer, sent, view, id }: { prompt: Extract<Prompt, { kind
           {tabs.map((t) => (
             <button key={t} type="button" role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>
               {TABS[t]}
-              {t === "step" && prompt.stepCost > 0 && <small>{money(prompt.stepCost)}, раз в круг</small>}
+              {t === "step" && prompt.stepCost > 0 && <small>за {money(prompt.stepCost)}</small>}
               {t === "step" && !prompt.stepCost && <small>бесплатно</small>}
               {t === "alley" && <small>короче</small>}
               {t === "main" && <small>бесплатно</small>}

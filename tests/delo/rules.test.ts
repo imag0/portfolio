@@ -291,7 +291,7 @@ describe("7. Ход", () => {
     const prompt = ask(g, a.id);
     assert.ok(prompt.kind === "build" && !prompt.lots.some((c) => c.id === x), "выше третьего не строим");
   });
-  it("дань растёт после каждой заварушки, но не больше чем втрое", () => {
+  it("дань растёт каждые четыре круга, но не больше чем втрое", () => {
     const { g } = table();
     const at = (round: number) => heat({ ...g, round });
     assert.deepEqual([at(1), at(4), at(5), at(9), at(17), at(99)], [1, 1, 1.5, 2, 3, 3]);
@@ -628,18 +628,18 @@ describe("9. Разборки", () => {
     say(g, c.id, "pass");
     assert.equal(ask(g, d.id).key, key);
   });
-  it("каждые 4 круга общая заварушка, банк забирает один", () => {
+  it("каждые 3 круга общая заварушка, банк забирает один", () => {
     const { g } = table();
     const random = seeded(3);
     const rounds: number[] = [];
     g.mode = "long";
-    for (let round = 2; round <= 9; round++) {
+    for (let round = 2; round <= 7; round++) {
       g.round = round - 1;
       g.stack = [{ t: "turn", pid: g.players[3].id, stage: "end", n: 1 }];
       settle(g, random);
       if (g.stack.at(-1)!.t === "brawl") rounds.push(g.round);
     }
-    assert.deepEqual(rounds, [5, 9]);
+    assert.deepEqual(rounds, [4, 7]);
     const f = g.stack.at(-1) as Extract<Frame, { t: "brawl" }>;
     const before = g.players.reduce((n, p) => n + p.dirty, 0);
     for (let guard = 0; g.stack.at(-1)!.t === "brawl" && guard < 200; guard++) {
@@ -1142,6 +1142,16 @@ describe("Третья версия: глубже и честнее", () => {
     assert.equal(steps().length, 0);
     own(g, a.id, ...pointsOf(3));
     assert.ok(steps().length && steps().every((w) => w.cost === 0));
+  });
+
+  it("мимо казино и ипподрома можно не проходить: завернуть разрешают всегда", () => {
+    const { g, a } = table();
+    a.at = CASINO - 3;
+    const ways = waysOf(g, a, [6, 5, 4]);
+    assert.ok(ways.some((w) => w.id === "v3" && w.cell === CASINO && w.cost === 0));
+    assert.equal(new Set(ways.filter((w) => w.via !== "alley").map((w) => w.steps)).size, ways.filter((w) => w.via !== "alley").length, "каждая клетка предлагается один раз");
+    a.at = CASINO + 1;
+    assert.ok(!waysOf(g, a, [2, 1]).some((w) => w.id.startsWith("v")));
   });
 
   it("можно построить сразу всё, но не больше, чем есть денег и уровней", () => {
