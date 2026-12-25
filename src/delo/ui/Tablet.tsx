@@ -240,9 +240,10 @@ function Lobby({ view, move, onLeave }: { view: PublicView; move: Move; onLeave:
 function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicView; shown: PublicView; log: Log | null; offset: number; move: Move; stage: React.RefObject<Stage | null>; onLeave: () => void }) {
   const [help, setHelp] = useState(false);
   const calm = !log;
-  const final = view.phase === "final" && calm;
+  // всё, что зависит от хода, берём из уже показанного состояния: иначе итог мелькнёт раньше анимации
+  const final = shown.phase === "final" && calm;
   const bottom = useMargins(stage, !final);
-  const waiting = view.wait.ids.map((id) => view.players.find((p) => p.id === id)!).filter(Boolean);
+  const waiting = shown.wait.ids.map((id) => shown.players.find((p) => p.id === id)!).filter(Boolean);
   const minutes = view.left === null ? null : Math.ceil(view.left / 60_000);
   return (
     <>
@@ -256,7 +257,7 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
             {calm && waiting.length === 1 && (
               <>
                 <Piece id={waiting[0].piece} color={waiting[0].color} />
-                <b>{waiting[0].name}</b> <span>{view.wait.text}</span>
+                <b>{waiting[0].name}</b> <span>{shown.wait.text}</span>
               </>
             )}
             {calm && waiting.length > 1 && (
@@ -274,12 +275,12 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
         </div>
       </header>
 
-      {log ? <Banner key={log.n} log={log} view={view} /> : !final && <Waiting view={view} offset={offset} />}
-      {final && <Final stage={stage} view={view} move={move} onLeave={onLeave} />}
+      {log ? <Banner key={log.n} log={log} view={view} /> : !final && <Waiting view={shown} offset={offset} />}
+      {final && <Final stage={stage} view={shown} move={move} onLeave={onLeave} />}
 
       <footer className={`cards of${shown.players.length} ${final ? "gone" : ""}`} ref={bottom}>
         {shown.players.map((p) => (
-          <Card key={p.id} p={p} active={view.turn === p.id} />
+          <Card key={p.id} p={p} active={shown.turn === p.id} />
         ))}
       </footer>
       {help && <Help view={view} move={move} onClose={() => setHelp(false)} onLeave={onLeave} />}

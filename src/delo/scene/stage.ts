@@ -341,7 +341,7 @@ export class Stage {
       this.setStill(this.view.phase === "final" ? { key: "final", make: () => finalShow(this.cast(), this.view!.result!.ranking.map((r) => r.pid)) } : stillFor(this.view.scene, this.cast()));
       if (this.still) this.still.show.update(this.clock - this.still.start, 6);
       const scene = this.view.scene;
-      if (scene.t === "auction") focus = this.shot(this.city.home(scene.cell), 13);
+      if (scene.t === "auction") focus = this.shot(this.city.home(scene.cell), 14, 2.3);
     }
 
     for (const token of this.tokens.values()) {
@@ -381,8 +381,8 @@ export class Stage {
   }
 
   /** План на точку: d — насколько близко. */
-  private shot(at: THREE.Vector3, d: number) {
-    return { eye: new THREE.Vector3(at.x * 0.94, d * 0.72, at.z + d * 0.95), look: new THREE.Vector3(at.x, 0.9, at.z + 0.6) };
+  private shot(at: THREE.Vector3, d: number, aim = 0.9) {
+    return { eye: new THREE.Vector3(at.x * 0.94, d * 0.72, at.z + d * 0.95), look: new THREE.Vector3(at.x, aim, at.z + 0.6) };
   }
 
   private act(play: NonNullable<Stage["playing"]>, t: number) {
@@ -402,7 +402,7 @@ export class Stage {
       return this.shot(token.root.position, 19);
     }
     const cell = log.data.cell as number | undefined;
-    if (cell !== undefined && ["buy", "build", "sell", "steal"].includes(log.kind)) return this.shot(this.city.home(cell), 11.5);
+    if (cell !== undefined && ["buy", "build", "sell", "steal"].includes(log.kind)) return this.shot(this.city.home(cell), 13.5, 2.3);
     if (["event", "turn", "lap", "note", "card"].includes(log.kind) && token) return part(t, 0, 0.1) >= 0 ? this.shot(token.root.position, log.kind === "turn" ? 22 : 15) : null;
     return play.show ? { eye: this.eye, look: this.look } : null;
   }

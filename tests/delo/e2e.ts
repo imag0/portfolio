@@ -341,7 +341,7 @@ async function fullGame(browser: Browser) {
     const ok = (await tablet.locator("text=Отменить ошибку").count()) > 0;
     if (!ok) await tablet.click("[aria-label='Закрыть']");
     return ok;
-  }, 60_000);
+  }, 300_000); // после восстановления из копии отменять нечего до следующего хода
   await shot(tablet, "tablet-help");
   await tablet.click("text=Отменить ошибку");
   await until("ход отмотали", async () => (await state(phones[0], code)).log.some((l) => l.kind === "undo"));

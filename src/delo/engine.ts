@@ -1342,7 +1342,7 @@ function closeAuction(g: Game, f: Extract<Frame, { t: "auction" }>) {
   const p = pl(g, f.by);
   spend(p, f.bid, "clean");
   g.assets[f.cell].owner = p.id;
-  log(g, "buy", p.id, `Продано! ${p.name}: ${CELLS[f.cell].name} за ${money(f.bid)}`, { cell: f.cell, amount: f.bid });
+  log(g, "buy", p.id, `Продано! ${p.name}: ${CELLS[f.cell].name}`, { cell: f.cell, amount: f.bid });
 }
 
 function runRace(g: Game, f: Extract<Frame, { t: "races" }>, rnd: Rng) {
