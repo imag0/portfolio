@@ -228,7 +228,6 @@ export const MISSIONS = {
   sneak: { text: "Сделай два дела в крысу", goal: 2, pay: 250 },
   crew: { text: "Сходи на дело с напарником", goal: 1, pay: 350 },
   toll: { text: "Собери за проход переулком $60", goal: 60, pay: 300, cash: true },
-  guess: { text: "Угадай три чужих хода", goal: 3, pay: 250 },
 } satisfies Record<string, { text: string; goal: number; pay: number; own?: boolean; cash?: boolean }>;
 export type MissionId = keyof typeof MISSIONS;
 export type Mission = { text: string; goal: number; pay: number; own?: boolean; cash?: boolean };

@@ -1,5 +1,5 @@
 import { botAction } from "./bot";
-import { act, addBot, addPlayer, asideFor, createGame, guess, upgrade, expire, finishGame, fits, log, pace, pl, promptFor, settle, startGame, waiting } from "./engine";
+import { act, addBot, addPlayer, createGame, upgrade, expire, finishGame, fits, log, pace, pl, promptFor, settle, startGame, waiting } from "./engine";
 import type { Action, Claim, Game, Mode, Rng } from "./types";
 import type { PieceId } from "./content";
 
@@ -18,7 +18,7 @@ export type HostAction =
   | { do: "again" };
 
 /** Чьи ящики сейчас стоит читать. */
-export const listening = (g: Game): number[] => (g.phase === "lobby" ? [0, 1, 2, 3] : g.players.filter((p) => !p.bot && (promptFor(g, p.id) || asideFor(g, p.id)?.picked === null)).map((p) => p.id));
+export const listening = (g: Game): number[] => (g.phase === "lobby" ? [0, 1, 2, 3] : waiting(g).filter((id) => !pl(g, id).bot));
 
 export function tick(g: Game, boxes: Map<number, Inbox>, now: number, action: HostAction | null, rnd: Rng, claim: Claim | null = null): boolean {
   const before = JSON.stringify({ ...g, lastTick: 0, elapsed: 0 });
@@ -42,8 +42,6 @@ export function tick(g: Game, boxes: Map<number, Inbox>, now: number, action: Ho
       } else if (!seat && !box.leave) addPlayer(g, { id, tok: box.tok, j: box.j, name: box.name, piece: box.piece });
     }
   } else if (g.phase === "play") {
-    // догадки раньше хода: они в одном пульсе, но сделаны до него
-    for (const [id, box] of boxes) if (box.move?.a === "guess" && g.players.some((p) => p.id === id && p.tok === box.tok)) guess(g, id, box.move);
     for (const id of waiting(g)) {
       const box = boxes.get(id);
       const p = pl(g, id);

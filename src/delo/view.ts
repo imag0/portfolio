@@ -1,8 +1,8 @@
 import { CELLS } from "./board";
 import { LAWS, NEWS, PIECES, type PieceId } from "./content";
-import { asideFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, shut, waiting, washOf, waysOf, worthOf } from "./engine";
+import { CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, shut, waiting, washOf, waysOf, worthOf } from "./engine";
 import { canUndo } from "./tick";
-import type { Aside, Asset, CasinoGame, DuelGame, Game, Log, Mode, Prompt, Result } from "./types";
+import type { Asset, CasinoGame, DuelGame, Game, Log, Mode, Prompt, Result } from "./types";
 
 /**
  * Кто что видит. Грязные деньги есть только в `me` у владельца; остальным их негде прочитать даже в сетевых ответах.
@@ -67,7 +67,7 @@ export type PublicView = {
 };
 
 export type PhoneView = PublicView & {
-  me: { id: number; name: string; clean: number; dirty: number; debt: number; worth: number; wash: number; broke: boolean; cards: string[]; perk: string; grit: number; mission: { text: string; pay: number; progress: string } | null; prompt: Prompt | null; aside: Aside | null } | null;
+  me: { id: number; name: string; clean: number; dirty: number; debt: number; worth: number; wash: number; broke: boolean; cards: string[]; perk: string; grit: number; mission: { text: string; pay: number; progress: string } | null; prompt: Prompt | null } | null;
   /** половина сохранения: планшет хранит шифр, телефоны хранят ключ */
   key: string | null;
 };
@@ -152,6 +152,6 @@ export function phoneView(g: Game, id: number, tok: string, now: number): PhoneV
   return {
     ...view,
     key: g.key,
-    me: { id, name: p.name, clean: p.clean, dirty: p.dirty, debt: p.debt, worth: worthOf(g, p), wash: washOf(g, id), broke: p.broke, cards: [...p.cards], grit: p.grit, perk: PIECES.find((x) => x.id === p.piece)?.perk ?? "", mission: mission && { text: mission.text, pay: mission.pay, progress: mission.progress }, prompt: promptFor(g, id), aside: asideFor(g, id) },
+    me: { id, name: p.name, clean: p.clean, dirty: p.dirty, debt: p.debt, worth: worthOf(g, p), wash: washOf(g, id), broke: p.broke, cards: [...p.cards], grit: p.grit, perk: PIECES.find((x) => x.id === p.piece)?.perk ?? "", mission: mission && { text: mission.text, pay: mission.pay, progress: mission.progress }, prompt: promptFor(g, id) },
   };
 }

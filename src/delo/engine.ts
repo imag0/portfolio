@@ -1,6 +1,6 @@
 import { ALLEYS, CASINO, CELLS, DISTRICTS, MAX_LEVEL, RING_SIZE, alleyAt, buildCost, bypassed, isAsset, pointsOf, priceOf } from "./board";
 import { ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, EVENTS, FRIENDS, HORSES, JOBS, LAWS, MISSIONS, NEWS, ODD_JOBS, PIECES, type CardKind, type GameEvent, type LawId, type Mission, type MissionId, type NewsId, type PieceId } from "./content";
-import type { Action, Aside, Award, BetResult, Bets, CasinoGame, CellChoice, Claim, DuelGame, Frame, Game, Hands, Law, Log, Option, Player, PlayingCard, Prompt, RaceMove, Reason, Rng, Side, Source, TargetFor, Way, WayChoice } from "./types";
+import type { Action, Award, BetResult, Bets, CasinoGame, CellChoice, Claim, DuelGame, Frame, Game, Hands, Law, Log, Option, Player, PlayingCard, Prompt, RaceMove, Reason, Rng, Side, Source, TargetFor, Way, WayChoice } from "./types";
 
 /**
  * Правила «Семейного дела»: чистые функции, без сети и часов.
@@ -44,8 +44,6 @@ export const TAKEOVER = 2;
 export const POCKET = 300;
 export const STEP = 100;
 export const CHEAT_FINE = 200;
-/** Чуйка: угадал чужой ход. */
-export const GUESS = 50;
 /** Фургон: с чего начинает, сколько добавляет за ход и сколько в него влезает. */
 export const VAN = { from: 200, add: 40, max: 1000 };
 /** Даже при самом кривом взломе из фургона выпадает эта доля. */
@@ -239,6 +237,8 @@ export function upgrade(g: Game): Game {
   for (const p of g.players) {
     p.fresh ??= [];
     p.mission ??= null;
+    // поручение могли убрать из игры
+    if (p.mission && !(p.mission.id in MISSIONS)) p.mission = null;
     p.done ??= {};
     p.grit ??= 1;
     p.step ??= true;
@@ -252,6 +252,7 @@ export function upgrade(g: Game): Game {
       if (f.stage === "bet" || f.stage === "cards") pl(g, f.pid).dirty += f.stake ?? 0;
       return [];
     }
+    if (frame.t === "mission") for (const id in frame.open) frame.open[id] = frame.open[id].filter((m) => m in MISSIONS);
     if (f.t === "sic") return [{ t: "target", pid: f.pid, what: "fbi", n: frame.n }];
     if (f.t === "shake") return [{ t: "target", pid: f.pid, what: "shake", n: frame.n }];
     if (f.t === "steal") return [{ t: "spot", pid: f.pid, what: "steal", n: frame.n }];
@@ -344,8 +345,9 @@ function nextTurn(g: Game, pid: number, rnd: Rng) {
   if (g.lastRound || (g.mode === "fast" && g.elapsed >= FAST_MS)) return finishGame(g);
   const council = g.round % COUNCIL_EVERY === 0;
   g.jackpot = Math.min(JACK.max, g.jackpot + JACK.round);
+  const last = g.news?.id;
   if (g.round >= g.hold) g.news = null;
-  if (g.round % NEWS_EVERY === 0 && !g.news && !council) breakNews(g, rnd);
+  if (g.round % NEWS_EVERY === 0 && !g.news && !council) breakNews(g, rnd, last);
   beginTurn(g, 0, rnd);
   // общее дело идёт перед первым ходом нового круга
   if (council) startCouncil(g, rnd);
@@ -354,8 +356,9 @@ function nextTurn(g: Game, pid: number, rnd: Rng) {
 
 /** {d} в новости — название района. */
 export const newsText = (g: Game, text: string) => text.replace("{d}", g.news && g.news.district >= 0 ? DISTRICTS[g.news.district].name : "");
-function breakNews(g: Game, rnd: Rng) {
-  const id = any((Object.keys(NEWS) as NewsId[]).filter((x) => x !== g.news?.id), rnd);
+/** last — прошлая новость: два раза подряд одно и то же не приходит. */
+function breakNews(g: Game, rnd: Rng, last?: NewsId) {
+  const id = any((Object.keys(NEWS) as NewsId[]).filter((x) => x !== last), rnd);
   // гуляния бывают там, где уже есть чья-то точка
   const busy = DISTRICTS.map((_, d) => d).filter((d) => pointsOf(d).some((c) => ownerOf(g, c) !== null));
   g.news = { id, district: id === "fest" && busy.length ? any(busy, rnd) : id === "fest" ? 0 : -1 };
@@ -669,7 +672,7 @@ function walk(g: Game, frame: Extract<Frame, { t: "move" }>, rnd: Rng) {
 }
 
 /** Сначала дядя Гриша снимает плату, потом фигурка идёт. */
-function go(g: Game, p: Player, way: Way, rnd: Rng, hunch: Log["data"] = {}) {
+function go(g: Game, p: Player, way: Way, rnd: Rng) {
   if (way.via === "step" && stepNow(g, p)) p.step = false;
   if (way.cost) spend(p, way.cost, "mix");
   if (way.tolls.length) {
@@ -682,7 +685,7 @@ function go(g: Game, p: Player, way: Way, rnd: Rng, hunch: Log["data"] = {}) {
     log(g, "toll", p.id, way.via === "alley" ? `${p.name} срезает переулком` : `${p.name} едет через чужой район`, { tolls: way.tolls, amount: way.cost });
   }
   p.at = way.cell;
-  log(g, "move", p.id, "", { path: way.path, ...hunch }, (hunch.right || hunch.fooled ? 900 : 350) + way.path.length * 300);
+  log(g, "move", p.id, "", { path: way.path }, 350 + way.path.length * 300);
   if (way.path.includes(0)) passStart(g, p, rnd);
   if (way.path.some((c) => CELLS[c].kind === "alley")) count(p, "alley");
   land(g, p, rnd);
@@ -1693,48 +1696,6 @@ function casinoPrompt(g: Game, f: Casino, p: Player, key: string, choice: Choice
   ], wait);
 }
 
-// ---------- чуйка ----------
-
-/** Вопрос на стороне: его можно не заметить, партия никого не ждёт. */
-export function asideFor(g: Game, pid: number): Aside | null {
-  const f = top(g);
-  if (g.phase !== "play" || f?.t !== "choose" || f.pid === pid) return null;
-  const p = g.players.find((x) => x.id === pid);
-  if (!p || p.broke) return null;
-  // про грузик в кубиках не проговариваемся: варианты те же, что на планшете
-  const ways = waysOf(g, pl(g, f.pid), f.dice).filter((w, i, all) => w.via !== "step" && all.findIndex((x) => x.cell === w.cell && x.via !== "step") === i);
-  if (ways.length < 2) return null;
-  return { key: `${g.turnNo}.f${f.n}.guess`, pid: f.pid, pay: GUESS, picked: f.guess?.[pid] ?? null, ways: ways.map((w) => ({ cell: w.cell, name: CELLS[w.cell].name, steps: w.steps, alley: w.via === "alley" })) };
-}
-
-/** Запоминает догадку. Номер шага не растёт: иначе у того, кто ходит, сбросился бы его вопрос. */
-export function guess(g: Game, pid: number, move: { key: string } & Action): boolean {
-  const aside = asideFor(g, pid);
-  const f = top(g);
-  const cell = Number(move.v);
-  if (!aside || f?.t !== "choose" || aside.key !== move.key || aside.picked !== null || !aside.ways.some((w) => w.cell === cell)) return false;
-  f.guess = { ...f.guess, [pid]: cell };
-  return true;
-}
-
-function settleGuess(g: Game, p: Player, f: Extract<Frame, { t: "choose" }>, way: Way, rnd: Rng): Log["data"] {
-  // подсадные тоже гадают, но наугад
-  for (const x of others(g, p.id)) {
-    const aside = x.bot ? asideFor(g, x.id) : null;
-    if (aside) f.guess = { ...f.guess, [x.id]: any(aside.ways, rnd).cell };
-  }
-  const all = Object.entries(f.guess ?? {}).map(([id, cell]) => ({ id: Number(id), cell }));
-  if (!all.length) return {};
-  const right = all.filter((x) => x.cell === way.cell).map((x) => x.id);
-  for (const id of right) {
-    pl(g, id).dirty += GUESS;
-    count(pl(g, id), "guess");
-  }
-  if (right.length) return { right };
-  p.dirty += GUESS;
-  return { fooled: true };
-}
-
 /** Кого сейчас ждут. */
 export const waiting = (g: Game) => (g.phase === "play" ? g.players.filter((p) => promptFor(g, p.id)).map((p) => p.id) : []);
 
@@ -1790,7 +1751,6 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
     }
     case "choose": {
       const way = waysOf(g, p, f.dice, f.loaded).find((w) => w.id === id)!;
-      const hunch = settleGuess(g, p, f, way, rnd);
       const honest = !f.loaded || waysOf(g, p, f.dice).some((w) => w.cell === way.cell && w.via !== "step");
       pop(g);
       // штраф ложится под клетку: сперва дойти, потом разбираться
@@ -1798,7 +1758,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
         push(g, { t: "pay", pid: p.id, to: "each", amount: CHEAT_FINE, why: "За кубики с грузиком" });
         log(g, "caught", p.id, `${p.name} кидает кубики с грузиком. И все это видят`, { what: "dice" });
       }
-      go(g, p, way, rnd, hunch);
+      go(g, p, way, rnd);
       return true;
     }
     case "rat": {

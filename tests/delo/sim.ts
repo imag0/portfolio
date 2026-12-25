@@ -1,5 +1,5 @@
 import { botAction } from "../../src/delo/bot";
-import { act, addPlayer, asideFor, createGame, guess, expire, pl, promptFor, shuffle, startGame, waiting } from "../../src/delo/engine";
+import { act, addPlayer, createGame, expire, pl, promptFor, shuffle, startGame, waiting } from "../../src/delo/engine";
 import { PIECES } from "../../src/delo/content";
 import type { Game, Rng } from "../../src/delo/types";
 
@@ -44,11 +44,6 @@ export function simulate(seed: number, players: number, check?: (g: Game) => voi
     const before = g.players.reduce((n, p) => n + p.stats.broke, 0);
     const id = ids[Math.floor(rnd() * ids.length)];
     const prompt = promptFor(g, id)!;
-    // пока один выбирает ход, остальные гадают: кто-то всегда, кто-то через раз
-    for (const p of g.players) {
-      const aside = asideFor(g, p.id);
-      if (aside?.picked === null && rnd() < 0.7) guess(g, p.id, { key: aside.key, a: "guess", v: aside.ways[Math.floor(rnd() * aside.ways.length)].cell });
-    }
     if (!act(g, id, botAction(g, id, prompt, rnd), rnd) && !expire(g, now, rnd)) throw new Error(`ответ не подошёл: ${prompt.kind} «${prompt.title}» ${JSON.stringify(g.stack.at(-1))}`);
     if (g.players.reduce((n, p) => n + p.stats.broke, 0) > before) brokeAt.push(g.elapsed / 60000);
     check?.(g);

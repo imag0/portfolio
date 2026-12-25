@@ -309,13 +309,6 @@ html:has(.phone) { font-size: 13px; }
   .chips button:nth-child(3) { background: var(--color-red); }
   .chips button[aria-checked="true"] { transform: translateY(-.4rem) scale(1.08); outline: .4rem solid #ffd23e; }
   .chips button[data-zero] { background: #ffffff; color: var(--color-ink); border-color: var(--color-line); }
-  .hunch { display: flex; flex-direction: column; gap: .7rem; min-height: 0; flex: 1 1 0; }
-  .hunch .question { text-align: center; }
-  .hunch .way.picked { border-color: var(--color-ink); background: #fff3c4; opacity: 1; }
-  .phone:has(.hunch) .property { display: none; }
-  .phone:has(.hunch) .decision { flex: 1 1 0; min-height: 0; border-top: 0; display: flex; padding-top: .5rem; }
-  .hunch { width: 100%; }
-  .hunch .map { flex: 0 1 auto; min-height: 7.5rem; }
   .pot { text-align: center; font-size: 1.1rem; font-weight: 600; }
   .spots { margin-top: auto; }
   .whole-perk { display: block; font-weight: 700 !important; color: var(--color-green) !important; }

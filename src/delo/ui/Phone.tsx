@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { CASINO, CELLS, DISTRICTS, pointsOf } from "../board";
 import { CARDS, COLORS, DISTRICT_PERKS, PIECES, type CardKind, type PieceId } from "../content";
-import type { Aside } from "../types";
 import type { PhoneView, PublicPlayer } from "../view";
 import { Decision } from "./Decision";
 import { CityMap, Here } from "./Map";
@@ -292,7 +291,7 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
       <Property view={view} mine={mine} me={me} short={!!prompt} />
       {error && error !== "stale" && <p className="offline" role="status">{messageFor(error === "room" ? "net" : error)}</p>}
       <section className="decision" aria-live="polite">
-        {prompt ? <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} view={view} id={id} /> : me.aside && !watching ? <Hunch key={me.aside.key} view={view} id={id} aside={me.aside} send={act} /> : <Idle view={view} watching={watching} id={id} />}
+        {prompt ? <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} view={view} id={id} /> : <Idle view={view} watching={watching} id={id} />}
       </section>
     </main>
   );
@@ -353,41 +352,6 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
         </>
       )}
     </section>
-  );
-}
-
-/** Пока другой выбирает ход, остальные гадают, куда он пойдёт. Не ответил, и ладно: никто не ждёт. */
-function Hunch({ view, id, aside, send }: { view: PhoneView; id: number; aside: Aside; send: (move: { key?: string; a: string; v?: unknown }) => Promise<{ data: { ok: true } } | { error: string }> }) {
-  const [mine, setMine] = useState<number | null>(null);
-  const picked = aside.picked ?? mine;
-  const who = view.players.find((p) => p.id === aside.pid);
-  const choose = (cell: number) => {
-    if (picked !== null) return;
-    setMine(cell);
-    navigator.vibrate?.(30);
-    void send({ key: aside.key, a: "guess", v: cell }).then((result) => {
-      if ("error" in result && result.error !== "late") setMine(null);
-    });
-  };
-  return (
-    <div className="hunch">
-      <div className="question">
-        <h1>Куда пойдёт {who?.name}?</h1>
-        <p>{picked === null ? `Угадаешь: ${money(aside.pay)}. Не угадает никто: деньги уйдут ходящему` : "Записано. Делай честное лицо"}</p>
-      </div>
-      <CityMap view={view} id={id} targets={aside.ways.map((w) => ({ cell: w.cell, label: String(w.steps) }))} />
-      <div className="ways">
-        {aside.ways.map((w) => (
-          <button key={w.cell} type="button" className={`way ${picked === w.cell ? "picked" : ""}`} disabled={picked !== null} style={{ "--c": CELLS[w.cell].district >= 0 ? DISTRICTS[CELLS[w.cell].district].color : "#14161a" } as React.CSSProperties} onClick={() => choose(w.cell)}>
-            <strong>{w.steps}</strong>
-            <span>
-              <b>{w.name}</b>
-              {w.alley && <small>переулком</small>}
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 

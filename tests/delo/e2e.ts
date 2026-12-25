@@ -113,7 +113,6 @@ async function shot(page: Page, name: string, limit = 1) {
   await page.screenshot({ path: `${SHOTS}/${name}${n ? `-${n + 1}` : ""}.png` }).catch(() => {});
 }
 
-let guesses = 0;
 /** Что успело случиться в партии: по записям журнала. */
 const seen = new Map<string, number>();
 let lastLog = 0;
@@ -122,17 +121,7 @@ let lastLog = 0;
 async function answer(phone: Phone): Promise<boolean> {
   const { page } = phone;
   const ask = page.locator(".ask:not(.sent)");
-  if (!(await ask.count())) {
-    // чужой ход: иногда гадаем, куда пойдёт соперник
-    const ways = page.locator(".hunch .way:enabled");
-    const n = await ways.count().catch(() => 0);
-    if (n) await shot(page, "phone-hunch");
-    if (n && Math.random() < 0.5) {
-      await ways.nth(Math.floor(Math.random() * n)).click({ timeout: 500 }).then(() => (guesses++), () => {});
-      await shot(page, "phone-hunch-done");
-    }
-    return false;
-  }
+  if (!(await ask.count())) return false;
   try {
     const kind = ((await ask.getAttribute("class", { timeout: 500 })) ?? "").match(/kind-(\w+)/)?.[1] ?? "";
     const title = (await ask.locator("h1").innerText({ timeout: 500 })).slice(0, 26);
@@ -463,7 +452,7 @@ async function fullGame(browser: Browser) {
   await shot(phones.find((p) => p !== winner)!.page, "phone-final");
   assert.ok((await tablet.locator(".final h1").innerText()).includes(winner.name));
   say(`победа: ${winner.name}. Кругов: ${end.round}, решений с телефонов: ${total()}, виды вопросов: ${[...new Set(phones.flatMap((p) => [...p.kinds]))].join(", ")}`);
-  say(`догадок: ${guesses}; показано: ${[...seen].map(([k, n]) => `${k} ${n}`).join(", ")}`);
+  say(`показано: ${[...seen].map(([k, n]) => `${k} ${n}`).join(", ")}`);
 
   // ещё партию тем же составом, без нового входа
   await tablet.click("text=Ещё партию");

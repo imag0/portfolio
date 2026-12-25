@@ -56,7 +56,7 @@ export type Hands = Record<number, { cards: PlayingCard[]; done: boolean }>;
 /** n — номер вопроса: по нему отличают свежий ответ от старого. */
 export type Frame = { n?: number } & (
   | { t: "turn"; pid: number; stage: "start" | "end"; collected?: boolean; /** уже сходил в крысу */ ratted?: boolean; /** кубики с грузиком */ loaded?: boolean; /** уже купил подлянку */ bought?: boolean }
-  | { t: "choose"; pid: number; dice: number[]; loaded?: boolean; /** чуйка: кто на какую клетку поставил */ guess?: Record<number, number> }
+  | { t: "choose"; pid: number; dice: number[]; loaded?: boolean }
   | { t: "van"; pid: number }
   | { t: "council"; laws: [Law, Law]; bets: Bets; out: number[]; until: number }
   | { t: "rat"; pid: number }
@@ -218,6 +218,3 @@ export type Prompt = Base &
     | { kind: "stop" }
     | { kind: "ttt"; board: string; mark: string }
   );
-
-/** Чуйка: пока другой выбирает ход, остальные угадывают, куда он пойдёт. Никого не задерживает. */
-export type Aside = { key: string; pid: number; pay: number; picked: number | null; ways: { cell: number; name: string; steps: number; alley: boolean }[] };

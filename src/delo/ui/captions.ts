@@ -72,11 +72,6 @@ export function captionFor(log: Log, view: PublicView): Caption | null {
     case "race":
       if (d.stage === "half") return { title: log.text, sub: "Телефоны в руки: билет ещё можно спасти", after: 0.86 };
       return { title: log.text, sub: tally(d.results as BetResult[], name), tone: (d.results as BetResult[]).some((r) => r.back > r.stake) ? "good" : undefined, after: 0.72 };
-    case "move": {
-      const right = d.right as number[] | undefined;
-      if (right?.length) return { title: `Чуйка не подвела: ${right.map(name).join(", ")}`, sub: "Угадали ход. По $50 грязными", tone: "good" };
-      return d.fooled ? { title: `${name(log.pid)} обводит всех вокруг пальца`, sub: "Ход никто не угадал. $50 грязными за хитрость" } : null;
-    }
     case "van":
       return { title: log.text, sub: Number(d.share) >= 95 ? "Чисто, как по учебнику" : Number(d.share) < 50 ? "Замок обиделся, половина денег порвалась" : `Унесли ${d.share}% из ${money(Number(d.cash))}`, amount: `+${money(Number(d.amount))}`, tone: "good", after: 0.15 };
     case "council":

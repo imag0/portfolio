@@ -3,11 +3,11 @@ import { describe, it } from "node:test";
 import { ALLEYS, CASINO, CASINO_PRICE, CELLS, DISTRICTS, RING_PATH, RING_SIZE, buildCost, bypassed, pointsOf, priceOf } from "../../src/delo/board";
 import { ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, DISTRICT_PERKS, EVENTS, HORSES, JOBS, LAWS, MISSIONS, PIECES, type LawId, type PieceId } from "../../src/delo/content";
 import {
-  BANANA, BET, CHEAT_FINE, COLLECT, COUNCIL_EVERY, GUESS, JACK, JACKPOT, TICKET, VAN, VAN_MIN, VOICE, WHIP, natural, asideFor, guess, halfChances, raceFee, LIFT, LIFT_CRASH, PASS, POCKET, STEP, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, waysOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentOf, sellPrice, settle, startGame, total, tttWinner,
+  BANANA, BET, CHEAT_FINE, COLLECT, COUNCIL_EVERY, JACK, JACKPOT, TICKET, VAN, VAN_MIN, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, PASS, POCKET, STEP, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, waysOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentOf, sellPrice, settle, startGame, total, tttWinner,
   waiting, washOf, worthOf,
 } from "../../src/delo/engine";
 import { hash, newKey, seal, unseal } from "../../src/delo/seal";
-import { canUndo, listening, tick, type Inbox } from "../../src/delo/tick";
+import { canUndo, tick, type Inbox } from "../../src/delo/tick";
 import type { Frame, Game, PlayingCard, Prompt, Rng } from "../../src/delo/types";
 import { phoneView, publicView } from "../../src/delo/view";
 import { newGame, seeded } from "./sim";
@@ -971,6 +971,14 @@ describe("Новое: выбор, поручения, новости, фигур
     assert.equal(seen[0], seen[1]);
     assert.notEqual(seen[1], seen[2]);
     assert.equal(seen[2], seen[3]);
+    for (let i = 0; i < 300; i++) {
+      g.news = { id: "hot", district: -1 };
+      g.hold = g.round = 4;
+      g.round = 3;
+      g.stack = [{ t: "turn", pid: g.players[3].id, stage: "end", n: 1 }];
+      settle(g, rnd);
+      assert.notEqual(g.news?.id, "hot", "два раза подряд одна новость не приходит");
+    }
   });
   it("новости меняют цены, дань, зарплату, отмыв, стройку, заём и облавы", () => {
     const { g, a, b } = table();
@@ -1467,7 +1475,7 @@ describe("Третья версия: глубже и честнее", () => {
   });
 });
 
-describe("Четвёртая версия: фургон, совет, чуйка, джекпот и поворот", () => {
+describe("Четвёртая версия: фургон, совет, джекпот и поворот", () => {
   it("джекпот: зеро делит весь стол, проигрыши его пополняют", () => {
     const { g, a, b, c, d } = table();
     put(g, casino(a.id, { stage: "bet", game: "roulette", out: [c.id, d.id] }));
@@ -1649,43 +1657,17 @@ describe("Четвёртая версия: фургон, совет, чуйка,
     }
   });
 
-  it("чуйка: угадал ход и получил, а вопрос того, кто ходит, не сбился", () => {
-    const { g, a, b, c, d } = table();
-    fresh(g, a.id);
+  it("чуйки больше нет: партия с начатой догадкой и её поручением продолжается", () => {
+    const { g, a, b, c } = table();
     a.at = 0;
-    assert.ok(act(g, a.id, { a: "roll", v: 1 }, scripted(dice(1, 2, 4))));
-    const key = ask(g, a.id).key;
-    const aside = asideFor(g, b.id)!;
-    assert.deepEqual(aside.ways.map((w) => w.steps), [3, 5, 6]);
-    assert.equal(asideFor(g, a.id), null, "за себя не гадают");
-    assert.deepEqual(waiting(g), [a.id], "догадок никто не ждёт");
-    assert.ok(guess(g, b.id, { key: aside.key, a: "guess", v: 5 }));
-    assert.equal(guess(g, b.id, { key: aside.key, a: "guess", v: 6 }), false, "второй раз нельзя");
-    assert.equal(guess(g, c.id, { key: aside.key, a: "guess", v: 33 }), false, "туда не дойти");
-    assert.ok(guess(g, c.id, { key: aside.key, a: "guess", v: 3 }));
-    assert.equal(ask(g, a.id).key, key);
-    assert.ok(!JSON.stringify(phoneView(g, a.id, a.tok, 0)).includes("guess"), "ходящий не видит, что на него ставят");
+    b.mission = { id: "guess", from: 0, goal: 3 } as never;
+    g.stack = [{ t: "turn", pid: a.id, stage: "end", n: 1 }, { t: "choose", pid: a.id, dice: [1, 2, 4], guess: { [b.id]: 5 }, n: 2 } as unknown as Frame];
+    upgrade(g);
+    assert.equal(b.mission, null);
     say(g, a.id, "5");
-    assert.deepEqual([b.dirty, c.dirty, d.dirty], [GUESS, 0, 0]);
-  });
-  it("чуйка: не угадал никто, деньги тому, кто всех провёл", () => {
-    const { g, a, b } = table();
-    fresh(g, a.id);
-    a.at = 0;
-    act(g, a.id, { a: "roll", v: 1 }, scripted(dice(1, 2, 4)));
-    guess(g, b.id, { key: asideFor(g, b.id)!.key, a: "guess", v: 3 });
-    say(g, a.id, "5");
-    assert.deepEqual([a.dirty, b.dirty], [GUESS, 0]);
-  });
-  it("чуйка доходит через ящик телефона и не требует быть в очереди", () => {
-    const { g, a, b } = table();
-    fresh(g, a.id);
-    a.at = 0;
-    act(g, a.id, { a: "roll", v: 1 }, scripted(dice(1, 2, 4)));
-    const key = asideFor(g, b.id)!.key;
-    assert.ok(listening(g).includes(b.id));
-    const boxes = new Map<number, Inbox>([[b.id, { tok: b.tok, name: b.name, move: { key, a: "guess", v: 5 } }], [a.id, { tok: a.tok, name: a.name, move: { key: ask(g, a.id).key, a: "choose", v: "5" } }]]);
-    tick(g, boxes, 1000, null, rnd);
-    assert.equal(b.dirty, GUESS, "в одном пульсе догадка раньше хода");
+    assert.deepEqual([a.dirty, b.dirty], [0, 0]);
+    g.stack = [{ t: "mission", open: { [c.id]: ["guess", "lap"] }, n: 9 } as unknown as Frame];
+    upgrade(g);
+    assert.deepEqual((g.stack[0] as Extract<Frame, { t: "mission" }>).open[c.id], ["lap"]);
   });
 });
