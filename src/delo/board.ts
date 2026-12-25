@@ -44,7 +44,7 @@ const RING: Seed[] = [
   p(1, "Рыба «Вчерашняя»", "РЫБА", 150),
   ["shark", "Дядя Процент", "ДЯДЯ ПРОЦЕНТ"],
   p(1, "Кран «Случайный»", "КРАН", 160),
-  ["event", "Новости с улицы", "НОВОСТИ"],
+  ["job", "Крупное дело", "ДЕЛО"],
   p(2, "Мясная «Фарш и точка»", "МЯСО", 180),
   p(2, "Пекарня «Последний батон»", "БАТОН", 190),
   p(2, "Ломбард «Бабушкины зубы»", "ЛОМБАРД", 200),
@@ -113,6 +113,10 @@ export const MAX_LEVEL = 3;
 export const LEVEL_NAMES = ["Точка", "Заведение", "Дворец", "Империя"];
 
 export const pointsOf = (district: number) => CELLS.filter((c) => c.district === district).map((c) => c.id);
+/** Точки, которые переулок обходит стороной: их хозяевам платят за проход. */
+export const bypassed = (alley: number) => CELLS.filter((c) => c.kind === "point" && c.id > ALLEYS[alley].from && c.id < ALLEYS[alley].to).map((c) => c.id);
+/** Какой переулок начинается на этой клетке; -1, если никакого. */
+export const alleyAt = (cell: number) => ALLEYS.findIndex((a) => a.from === cell);
 export const isAsset = (id: number) => CELLS[id].kind === "point" || id === CASINO;
 export const priceOf = (id: number) => (id === CASINO ? CASINO_PRICE : CELLS[id].price);
 export const buildCost = (id: number) => Math.round((CELLS[id].price * 0.4) / 10) * 10;

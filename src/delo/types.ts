@@ -2,8 +2,10 @@ import type { CardKind, MissionId, NewsId, PieceId } from "./content";
 
 export type Mode = "fast" | "long";
 export type Source = "clean" | "dirty" | "mix";
-export type DuelGame = "dice" | "ochko" | "rps" | "ttt" | "coin" | "arm" | "tap" | "quick";
-export type CasinoGame = "roulette" | "dice" | "ochko";
+export type DuelGame = "dice" | "ochko" | "rps" | "ttt" | "coin" | "stop" | "tap" | "quick";
+export type CasinoGame = "roulette" | "dice" | "ochko" | "lift";
+/** Итог одной ставки за общим столом. */
+export type BetResult = { pid: number; stake: number; on: string; back: number };
 export type PlayingCard = { rank: string; suit: string; value: number };
 
 export type Player = {
@@ -24,6 +26,14 @@ export type Player = {
   fresh: CardKind[];
   /** тайное поручение Дона: видит только владелец */
   mission: { id: MissionId; from: number; goal: number } | null;
+  /** сколько раз ещё можно отказаться платить: один отказ на круг */
+  grit: number;
+  /** шаг в сторону: один на круг */
+  step: boolean;
+  /** проколотые шины: следующий бросок одним кубиком */
+  flat: boolean;
+  /** что вытащили из заначки, пока хозяин не знает */
+  thefts: { by: number; amount: number }[];
   /** счётчики для поручений */
   done: Record<string, number>;
   /** сколько нашли при последней облаве: единственный раз, когда грязные видны всем */
@@ -40,25 +50,28 @@ export type Hands = Record<number, { cards: PlayingCard[]; done: boolean }>;
 
 /** n — номер вопроса: по нему отличают свежий ответ от старого. */
 export type Frame = { n?: number } & (
-  | { t: "turn"; pid: number; stage: "start" | "end"; collected?: boolean }
-  | { t: "choose"; pid: number; dice: number[] }
+  | { t: "turn"; pid: number; stage: "start" | "end"; collected?: boolean; /** уже сходил в крысу */ ratted?: boolean; /** кубики с грузиком */ loaded?: boolean; /** уже купил подлянку */ bought?: boolean }
+  | { t: "choose"; pid: number; dice: number[]; loaded?: boolean }
+  | { t: "rat"; pid: number }
+  | { t: "takeover"; pid: number; cell: number }
+  | { t: "target"; pid: number; what: TargetFor; cell?: number; amount?: number; job?: number }
+  | { t: "spot"; pid: number; what: "steal" | "close" | "wreck" }
+  | { t: "robbed"; pid: number; amount: number; by: number[] }
+  | { t: "crew"; pid: number; mate: number; job: number; stage: "ask" | "split"; picks: Record<number, "share" | "grab"> }
   | { t: "mission"; open: Record<number, MissionId[]> }
   | { t: "fresh"; open: Record<number, CardKind[]> }
   | { t: "trick"; pid: number }
-  | { t: "shake"; pid: number }
   | { t: "shaken"; pid: number; from: number; amount: number }
   | { t: "move"; pid: number; left: number; way?: number }
   | { t: "affairs"; pid: number }
   | { t: "dealmake"; pid: number }
   | { t: "dealwait"; from: number; to: number; give: Side; take: Side }
   | { t: "build"; pid: number }
-  | { t: "steal"; pid: number }
-  | { t: "sic"; pid: number }
   | { t: "buy"; pid: number; cell: number }
   | { t: "auction"; cell: number; bid: number; by: number | null; out: number[]; until: number }
   | { t: "rent"; pid: number; cell: number; amount: number }
   | { t: "pay"; pid: number; to: number | "each" | null; amount: number; why: string; selling?: boolean; /** платёж гасит долг ростовщику */ debt?: boolean }
-  | { t: "note"; pid: number; title: string; text: string }
+  | { t: "note"; pid: number; title: string; text: string; /** что видит стол вместо «прячет что-то в карман» */ wait?: string }
   | {
       t: "duel";
       a: number;
@@ -77,16 +90,35 @@ export type Frame = { n?: number } & (
       board: string;
       mover: number;
     }
-  | { t: "brawl"; game: "dice" | "ochko" | "coin" | "tap" | "quick"; pot: number; alive: number[]; rolls: Record<number, [number, number]>; picks: Record<number, string>; hands: Hands; deck: PlayingCard[]; tries: number }
-  | { t: "casino"; pid: number; stage: "door" | "game" | "stake" | "bet" | "cards" | "again"; game: CasinoGame | null; stake: number; plays: number; hands: Hands; deck: PlayingCard[] }
+  | { t: "brawl"; game: "dice" | "ochko" | "coin" | "tap" | "quick" | "stop"; pot: number; alive: number[]; rolls: Record<number, [number, number]>; picks: Record<number, string>; hands: Hands; deck: PlayingCard[]; tries: number }
+  | {
+      /** общий стол: ставят все, кто хочет; pid — кто привёл */
+      t: "casino";
+      pid: number;
+      stage: "door" | "game" | "bet" | "play" | "again";
+      game: CasinoGame | null;
+      bets: Record<number, { stake: number; on: string }>;
+      out: number[];
+      until: number;
+      plays: number;
+      hands: Hands;
+      deck: PlayingCard[];
+      /** этаж лифта */
+      level: number;
+      /** кто вышел из лифта и на каком этаже */
+      gone: Record<number, number>;
+      picks: Record<number, "up" | "exit">;
+    }
   | { t: "races"; bets: Record<number, number>; until: number }
   | { t: "shark"; pid: number }
   | { t: "repay"; pid: number }
-  | { t: "job"; pid: number; job: number }
+  | { t: "job"; pid: number; job: number; /** уже звал и получил отказ */ alone?: boolean }
   | { t: "ride"; pid: number; to: number }
   | { t: "fbi"; pid: number; bribe: number }
   | { t: "odd"; pid: number; boss: number | null; job: number }
 );
+
+export type TargetFor = "fbi" | "shake" | "swap" | "tires" | "hang" | "blame" | "pocket" | "peek" | "mate";
 
 /** Запись для планшета: что показать и сколько это длится. */
 export type Log = { n: number; kind: string; at: number; ms: number; pid: number | null; text: string; data: Record<string, unknown> };
@@ -123,6 +155,8 @@ export type Game = {
   news: { id: NewsId; district: number } | null;
   /** подложенные свиньи: клетка → чья */
   pigs: Record<number, number>;
+  /** закрытые точки: клетка → номер хода, до которого закрыта */
+  closed: Record<number, number>;
   betrayals: { pid: number; victim: number; score: number; text: string }[];
   result: Result | null;
   banned: string[];
@@ -139,22 +173,31 @@ export type Action = { a: string; v?: unknown };
 
 export type Option = { id: string; label: string; sub?: string; tone?: "main" | "quiet" | "danger" | "dirty" | "black" };
 export type CellChoice = { id: number; name: string; sub: string; district: number };
+/** Куда можно прийти: прямо, на шаг в сторону за деньги или через переулок. */
+export type Way = { id: string; via: "main" | "step" | "alley"; steps: number; cell: number; path: number[]; cost: number; tolls: { to: number; sum: number }[] };
+export type WayChoice = { id: string; via: Way["via"]; steps: number; cell: number; district: number; name: string; sub: string; cost: number; tone?: Option["tone"] };
+/** rents — дань на каждом уровне, начиная с нынешнего. */
+export type Lot = { id: number; name: string; district: number; level: number; max: number; cost: number; rents: number[] };
 
 type Base = { key: string; title: string; text?: string; until?: number; wait: string };
 /** Один вопрос телефону. Всё, что в нём есть, видит только тот, кому он задан. */
 export type Prompt = Base &
   (
-    | { kind: "roll"; affairs: boolean }
+    | { kind: "roll"; affairs: boolean; rat: boolean }
+    | { kind: "go"; at: number; ways: WayChoice[]; stepCost: number }
+    | { kind: "build"; lots: Lot[]; clean: number }
+    | { kind: "bet"; stakes: number[]; spots: Option[]; pot: string }
     | { kind: "throw" }
     | { kind: "fork"; ways: { id: string; label: string; sub: string }[] }
     | { kind: "choice"; options: Option[] }
     | { kind: "cells"; cells: CellChoice[]; back: boolean }
-    | { kind: "pay"; amount: number; to: string; clean: boolean; dirty: boolean; mix: boolean }
+    | { kind: "pay"; amount: number; to: string; clean: boolean; dirty: boolean; mix: boolean; extra?: Option[] }
     | { kind: "deal"; partners: { id: number; name: string; clean: number; cells: CellChoice[] }[]; mine: CellChoice[]; clean: number }
     | { kind: "offer"; from: string; give: string[]; take: string[]; ok: boolean }
     | { kind: "cards"; hand: PlayingCard[]; total: number; dealer?: PlayingCard[] }
     | { kind: "rps" }
     | { kind: "tap"; seconds: number }
     | { kind: "quick" }
+    | { kind: "stop" }
     | { kind: "ttt"; board: string; mark: string }
   );

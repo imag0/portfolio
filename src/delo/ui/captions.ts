@@ -159,7 +159,7 @@ export function sceneText(view: PublicView): { title: string; sub: string; until
       const versus = `${name(s.a)} против ${name(s.b)}`;
       if (s.stage === "pick") return { title: versus, sub: `${s.stake}. ${name(s.a)} выбирает игру`, until: 0 };
       if (s.stage === "bet") return { title: `${versus}: ${s.name}`, sub: "Остальные ставят $100 на победителя", until: s.until };
-      return { title: s.name, sub: s.game === "tap" ? "Пять секунд, кто больше натапает" : s.game === "quick" ? "Кто первым нажмёт по сигналу. Поторопился и проиграл" : s.game === "arm" ? "Локти на стол! Потом оба отмечают победителя" : s.stake, until: 0 };
+      return { title: s.name, sub: s.game === "tap" ? "Пять секунд, кто больше натапает" : s.game === "quick" ? "Кто первым нажмёт по сигналу. Поторопился и проиграл" : s.game === "stop" ? "Останови стрелку ближе к центру" : s.stake, until: 0 };
     }
     case "brawl":
       return { title: "Общая заварушка", sub: `${DUEL_NAMES[s.game as DuelGame][0]}. Банк ${money(s.pot)}`, until: 0 };

@@ -1,6 +1,6 @@
 import { CASINO, CELLS, pointsOf, priceOf } from "./board";
 import { MISSIONS, type MissionId } from "./content";
-import { hasDistrict, landings, on, pl, priceNow, rentOf, worthOf } from "./engine";
+import { canTake, hasDistrict, on, pl, priceNow, rentOf, shut, waysOf, worthOf } from "./engine";
 import type { Action, Game, Prompt, Rng } from "./types";
 
 /** «Подсадной»: осторожный, но живой соперник. Он же играет в симуляциях и вместо отошедшего игрока. */
@@ -21,13 +21,54 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
 
   switch (prompt.kind) {
     case "roll":
+      if (prompt.rat && chance(nerve * 0.3)) return { a: "rat" };
       return prompt.affairs && chance(0.55) ? { a: "affairs" } : { a: "roll", v: 0.3 + rnd() * 0.7 };
+    case "go": {
+      const f = g.stack.at(-1);
+      if (f?.t !== "choose") return { a: "choose", v: prompt.ways[0].id };
+      const score = (cell: number) => {
+        const c = CELLS[cell];
+        const owner = g.assets[cell]?.owner ?? null;
+        const pig = g.pigs[cell] !== undefined && g.pigs[cell] !== pid ? -250 : 0;
+        if (c.kind === "point") {
+          if (owner === null) return pig + (p.clean >= priceNow(g, p, cell) ? (wants(cell) ? 400 : 160) : 0);
+          return pig + (owner === pid ? 20 : shut(g, cell) ? 0 : -rentOf(g, cell) + (canTake(g, p, cell) ? 260 : 0));
+        }
+        if (c.kind === "fbi") return pig - (on(g, "calm") ? 0 : p.dirty * 0.8);
+        if (c.kind === "casino") return pig + (p.dirty > 300 ? 120 * nerve : 0);
+        if (c.kind === "job") return pig + 100 * nerve;
+        if (c.kind === "shark") return pig + (p.debt && p.dirty ? 80 : 0);
+        return pig + 40;
+      };
+      const ways = waysOf(g, p, f.dice, f.loaded).map((w) => ({ id: w.id, value: score(w.cell) + (w.path.includes(0) ? 200 : 0) - w.cost + rnd() * 90 }));
+      return { a: "choose", v: ways.sort((a, b) => b.value - a.value)[0].id };
+    }
+    case "build": {
+      const plan: Record<number, number> = {};
+      let left = p.clean - 250;
+      // строим ровно: сперва самую отстающую точку
+      for (let guard = 0; guard < 12; guard++) {
+        const lot = prompt.lots.filter((x) => x.level + (plan[x.id] ?? 0) < x.max && x.cost <= left).sort((a, b) => a.level + (plan[a.id] ?? 0) - b.level - (plan[b.id] ?? 0) || b.cost - a.cost)[0];
+        if (!lot) break;
+        plan[lot.id] = (plan[lot.id] ?? 0) + 1;
+        left -= lot.cost;
+      }
+      return Object.keys(plan).length ? { a: "build", v: plan } : { a: "back" };
+    }
+    case "bet": {
+      if (p.dirty < 100 || !chance(0.35 + nerve / 2)) return { a: "pass" };
+      const stake = p.dirty >= 1000 && chance(nerve * 0.2) ? 1000 : p.dirty >= 300 && chance(0.35) ? 300 : 100;
+      return { a: "bet", v: { stake, on: prompt.spots[Math.floor(rnd() * prompt.spots.length)].id } };
+    }
     case "throw":
       return { a: "throw", v: rnd() };
     case "fork":
       return { a: "choose", v: chance(0.45) ? "1" : "0" };
-    case "pay":
+    case "pay": {
+      if (prompt.extra?.some((o) => o.id === "blame")) return { a: "choose", v: "blame" };
+      if (prompt.extra?.some((o) => o.id === "duel") && chance(nerve * 0.6 + (prompt.amount > 250 ? 0.25 : 0))) return { a: "choose", v: "duel" };
       return { a: "pay", v: prompt.dirty ? "dirty" : prompt.clean ? "clean" : "mix" };
+    }
     case "cells": {
       const list = [...prompt.cells].sort((a, b) => priceOf(a.id) - priceOf(b.id));
       if (g.stack.at(-1)?.t === "pay") {
@@ -59,6 +100,8 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       return { a: prompt.total < 16 || (prompt.total === 16 && chance(0.5)) ? "hit" : "stand" };
     case "tap":
       return { a: "score", v: 24 + Math.floor(rnd() * 16) };
+    case "stop":
+      return { a: "score", v: Math.floor(rnd() * rnd() * 600) };
     case "quick":
       return { a: "score", v: chance(0.06) ? 9999 : 260 + Math.floor(rnd() * 330) };
     case "rps":
@@ -74,24 +117,6 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
 
   const f = g.stack.at(-1)!;
   switch (f.t) {
-    case "choose": {
-      const score = (cell: number) => {
-        const c = CELLS[cell];
-        const owner = g.assets[cell]?.owner ?? null;
-        const pig = g.pigs[cell] !== undefined && g.pigs[cell] !== pid ? -250 : 0;
-        if (c.kind === "point") {
-          if (owner === null) return pig + (p.clean >= priceNow(g, p, cell) ? (wants(cell) ? 400 : 160) : 0);
-          return pig + (owner === pid ? 20 : -rentOf(g, cell));
-        }
-        if (c.kind === "fbi") return pig - (on(g, "calm") ? 0 : p.dirty * 0.8);
-        if (c.kind === "casino") return pig + (p.dirty > 300 ? 120 * nerve : 0);
-        if (c.kind === "job") return pig + 100 * nerve;
-        if (c.kind === "shark") return pig + (p.debt && p.dirty ? 80 : 0);
-        return pig + 40;
-      };
-      const ways = landings(p, f.dice).map((l) => ({ id: String(l.sum), value: score(l.cell) + (l.path.includes(0) ? 200 : 0) + rnd() * 90 }));
-      return choose(ways.sort((a, b) => b.value - a.value)[0].id);
-    }
     case "mission": {
       const hard: Partial<Record<MissionId, number>> = { district: 3, build: 2 };
       return choose([...f.open[pid]].sort((a, b) => MISSIONS[b].pay / (hard[b] ?? 1) - MISSIONS[a].pay / (hard[a] ?? 1))[0]);
@@ -99,11 +124,11 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     case "fresh":
       return choose("ok");
     case "trick":
-      return choose("steal", "fbi", "shake", "pig", "back");
+      return choose(...["steal", "wreck", "fbi", "hang", "close", "shake", "tires", "pig", ...(chance(0.3) ? ["swap"] : [])].sort(() => rnd() - 0.5), "back");
     case "shaken":
       return choose(chance(nerve * 0.7) ? "duel" : "pay");
     case "affairs":
-      return choose(...(chance(0.7) ? ["build"] : []), ...(chance(0.2 + nerve * 0.35) ? ["trick"] : []), ...(p.debt > 500 && chance(0.6) ? ["repay"] : []), ...(chance(0.5) ? ["deal"] : []), "back");
+      return choose(...(chance(0.7) ? ["build"] : []), ...(chance(0.2 + nerve * 0.35) ? ["trick"] : []), ...(p.debt > 500 && chance(0.6) ? ["repay"] : []), ...(chance(0.5) ? ["deal"] : []), ...(chance(0.35) ? ["card"] : []), "back");
     case "buy":
       return choose(...(p.clean - priceNow(g, p, f.cell) >= (wants(f.cell) ? 0 : 300 * (1 - nerve)) ? ["buy"] : []), "auction");
     case "auction": {
@@ -112,7 +137,7 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       return choose(...(f.bid + 100 <= limit && p.clean - f.bid - 100 >= 200 * (1 - nerve) ? ["bid"] : []), "pass");
     }
     case "rent":
-      return choose(chance(nerve * 0.6 + (f.amount > 250 ? 0.15 : 0)) ? "duel" : "pay");
+      return choose(...(chance(0.7) ? ["blame"] : []), ...(chance(0.6) ? ["duel"] : []), "pay");
     case "pay":
       return choose(p.debt < 400 && chance(0.5) ? "loan" : "sell", "sell", "loan");
     case "duel":
@@ -122,9 +147,8 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       return choose(chance(0.5) ? "heads" : "tails");
     case "casino":
       if (f.stage === "door") return choose(...(p.clean > 1200 && chance(0.5) ? ["own"] : []), ...(chance(0.5 + nerve / 2) ? ["play"] : []), "pass");
-      if (f.stage === "game") return choose(["roulette", "dice", "ochko"][Math.floor(rnd() * 3)]);
-      if (f.stage === "stake") return choose(...(chance(nerve * 0.25) ? ["1000"] : chance(0.3) ? ["300"] : []), "100");
-      if (f.stage === "bet") return prompt.kind === "choice" ? { a: "choose", v: prompt.options[Math.floor(rnd() * prompt.options.length)].id } : choose();
+      if (f.stage === "game") return choose(["roulette", "dice", "ochko", "lift"][Math.floor(rnd() * 4)]);
+      if (f.stage === "play") return choose(chance(0.3 + f.level * 0.12) ? "exit" : "up");
       return choose(chance(nerve * 0.7) ? "more" : "pass");
     case "races":
       return choose(...(chance(0.7) ? [String(Math.floor(rnd() * 4))] : []), "pass");
@@ -133,17 +157,30 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     case "repay":
       return choose("dirty", ...(p.clean > p.debt + 400 ? ["clean"] : []), "back");
     case "job":
-      return choose(worthOf(g, p) > 400 * (1 - nerve) && chance(nerve) ? "go" : "pass");
+      if (worthOf(g, p) <= 400 * (1 - nerve) || !chance(nerve + 0.1)) return choose("pass");
+      return choose(...(chance(0.45) ? ["crew"] : []), "go");
+    case "crew":
+      return f.stage === "ask" ? choose(chance(0.4 + nerve / 2) ? "yes" : "no") : choose(chance(0.25 + nerve * 0.35) ? "grab" : "share");
+    case "robbed": {
+      const who = prompt.kind === "choice" ? prompt.options.filter((o) => o.id !== "pass") : [];
+      return who.length && chance(nerve * 0.7) ? { a: "choose", v: who[Math.floor(rnd() * who.length)].id } : choose("pass");
+    }
+    case "takeover":
+      return choose(...(chance(0.8) ? ["take"] : []), "pass");
+    case "rat":
+      return choose(...(p.dirty > 400 && chance(0.6) ? ["wash"] : []), ["dice", "pocket", "pocket", "peek"][Math.floor(rnd() * 4)]);
     case "ride":
       return choose(chance(0.35) ? "ride" : "stay");
     case "fbi":
       return choose(...(p.dirty > 300 ? ["bribe"] : []), "open");
     case "odd":
       return choose(chance(0.6) ? "work" : "luck");
-    case "shake":
-    case "sic": {
-      const rich = g.players.filter((x) => x.id !== pid && !x.broke).sort((a, b) => worthOf(g, b) - worthOf(g, a))[0];
-      return choose(String(rich?.id));
+    case "target": {
+      const open = prompt.kind === "choice" ? prompt.options.map((o) => Number(o.id)) : [];
+      const rich = g.players.filter((x) => open.includes(x.id)).sort((a, b) => worthOf(g, b) - worthOf(g, a));
+      // напарника и чужую заначку выбираем наугад, подлянки шлём самому богатому
+      const who = f.what === "mate" || f.what === "pocket" || f.what === "peek" ? rich[Math.floor(rnd() * rich.length)] : rich[0];
+      return choose(...(who ? [String(who.id)] : []), "back");
     }
     case "note":
       return choose("ok");

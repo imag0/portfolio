@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ALLEYS, CASINO, CASINO_PRICE, CELLS, DISTRICTS, RING_PATH, RING_SIZE, buildCost, pointsOf } from "../../src/delo/board";
-import { ALLEY_EVENTS, CARDS, EVENTS, HORSES, JOBS, MISSIONS, PIECES, type PieceId } from "../../src/delo/content";
+import { ALLEYS, CASINO, CASINO_PRICE, CELLS, DISTRICTS, RING_PATH, RING_SIZE, buildCost, bypassed, pointsOf, priceOf } from "../../src/delo/board";
+import { ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, DISTRICT_PERKS, EVENTS, HORSES, JOBS, MISSIONS, PIECES, type PieceId } from "../../src/delo/content";
 import {
-  BET, COLLECT, JACKPOT, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentOf, sellPrice, settle, startGame, total, tttWinner,
+  BET, CHEAT_FINE, COLLECT, JACKPOT, LIFT, LIFT_CRASH, PASS, POCKET, STEP, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, waysOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentOf, sellPrice, settle, startGame, total, tttWinner,
   waiting, washOf, worthOf,
 } from "../../src/delo/engine";
 import { hash, newKey, seal, unseal } from "../../src/delo/seal";
@@ -50,6 +50,18 @@ const roll = (g: Game, id: number, x: number, y: number) => {
   return act(g, id, { a: "choose", v: String(x + y) }, rnd);
 };
 const own = (g: Game, id: number, ...cells: number[]) => cells.forEach((c) => (g.assets[c].owner = id));
+/** Общий стол казино на нужной стадии. */
+const casino = (pid: number, more: object = {}): Frame => ({ t: "casino", pid, stage: "door", game: null, bets: {}, out: [], until: 0, plays: 0, hands: {}, deck: [], level: 0, gone: {}, picks: {}, ...more }) as Frame;
+/** Начало хода игрока без старых вопросов. */
+const fresh = (g: Game, id: number) => {
+  g.stack = [{ t: "turn", pid: id, stage: "start", n: 1 }];
+};
+const trick = (g: Game, id: number, kind: string) => {
+  fresh(g, id);
+  act(g, id, { a: "affairs" }, rnd);
+  say(g, id, "trick");
+  say(g, id, kind);
+};
 const card = (value: number): PlayingCard => ({ rank: String(value), suit: "♠", value });
 
 describe("5. Карта", () => {
@@ -129,16 +141,17 @@ describe("6. Деньги", () => {
     act(g, a.id, { a: "affairs" }, rnd);
     assert.ok(!ids(ask(g, a.id)).includes("build"));
   });
-  it("взятка и казино берут только грязные", () => {
+  it("взятку берут только грязными, в казино грязные уходят первыми", () => {
     const { g, a } = table();
     put(g, { t: "fbi", pid: a.id, bribe: 150 });
     assert.deepEqual(ids(ask(g, a.id)), ["open"], "чистыми не возьмёт");
-    put(g, { t: "casino", pid: a.id, stage: "door", game: null, stake: 0, plays: 0, hands: {}, deck: [] });
-    assert.ok(!ids(ask(g, a.id)).includes("play"));
     a.dirty = 500;
     put(g, { t: "fbi", pid: a.id, bribe: 150 });
     say(g, a.id, "bribe");
     assert.deepEqual([a.clean, a.dirty], [1500, 350]);
+    put(g, casino(a.id, { stage: "bet", game: "roulette" }));
+    say(g, a.id, { stake: 300, on: "red" }, rnd, "bet");
+    assert.deepEqual([a.clean, a.dirty], [1500, 50]);
   });
   it("облава забирает все грязные и показывает найденное всем", () => {
     const { g, a, b } = table();
@@ -181,26 +194,23 @@ describe("7. Ход", () => {
     };
     assert.equal(land(0), land(1));
   });
-  it("на развилке спрашивает дорогу; переулок возвращает на кольцо", () => {
+  it("переулок виден сразу при выборе хода и возвращает на кольцо", () => {
     const { g, a } = table();
     a.at = 4;
-    roll(g, a.id, 3, 3);
-    assert.equal(ask(g, a.id).kind, "fork");
-    assert.equal(a.at, 6);
-    say(g, a.id, "1");
-    assert.equal(a.at, 13, "три клетки переулка и обратно на кольцо");
-    const second = table();
-    second.a.at = 6;
-    roll(second.g, second.a.id, 2, 2);
-    say(second.g, second.a.id, "0");
-    assert.equal(second.a.at, 10);
+    act(g, a.id, { a: "roll", v: 1 }, scripted(dice(3, 3, 1)));
+    const prompt = ask(g, a.id);
+    assert.ok(prompt.kind === "go");
+    const alley = prompt.ways.filter((w) => w.via === "alley").map((w) => [w.steps, w.cell]);
+    assert.deepEqual(alley, [[4, 41], [6, 13]], "две клетки до развилки, три переулком и снова кольцо");
+    say(g, a.id, "a6.0");
+    assert.equal(a.at, 13);
   });
-  it("остановка на развилке ничего не спрашивает", () => {
+  it("с клетки у входа тоже можно свернуть, а остановка на развилке в переулок не ведёт", () => {
     const { g, a } = table();
+    a.at = 6;
+    assert.ok(waysOf(g, a, [2, 2, 1]).some((w) => w.id === "a4.0"));
     a.at = 3;
-    roll(g, a.id, 1, 2);
-    assert.equal(a.at, 6);
-    assert.notEqual(promptFor(g, a.id)?.kind, "fork");
+    assert.ok(!waysOf(g, a, [1, 2]).some((w) => w.via === "alley"));
   });
   it("свободная точка: купить", () => {
     const { g, a } = table();
@@ -251,8 +261,8 @@ describe("7. Ход", () => {
     own(g, b.id, 3);
     b.at = 20;
     roll(g, a.id, 1, 2);
-    assert.deepEqual(ids(ask(g, a.id)), ["pay", "duel"]);
-    say(g, a.id, "pay");
+    const bill = ask(g, a.id);
+    assert.ok(bill.kind === "pay" && bill.extra!.map((o) => o.id).join() === "duel");
     say(g, a.id, "clean", rnd, "pay");
     assert.equal(b.dirty, CELLS[3].rent);
     assert.equal(a.clean, 1500 - CELLS[3].rent);
@@ -271,7 +281,7 @@ describe("7. Ход", () => {
       act(g, a.id, { a: "affairs" }, rnd);
       say(g, a.id, "build");
       const before = a.clean;
-      say(g, a.id, String(x));
+      say(g, a.id, { [x]: 1 }, rnd, "build");
       assert.equal(g.assets[x].level, level);
       assert.equal(before - a.clean, buildCost(x));
       assert.ok(rentOf(g, x) > last);
@@ -279,7 +289,7 @@ describe("7. Ход", () => {
     }
     put(g, { t: "build", pid: a.id });
     const prompt = ask(g, a.id);
-    assert.ok(prompt.kind === "cells" && !prompt.cells.some((c) => c.id === x), "выше третьего не строим");
+    assert.ok(prompt.kind === "build" && !prompt.lots.some((c) => c.id === x), "выше третьего не строим");
   });
   it("дань растёт после каждой заварушки, но не больше чем втрое", () => {
     const { g } = table();
@@ -367,7 +377,17 @@ describe("8. Азарт", () => {
   const edge = (payout: number, chance: number) => 1 - payout * chance;
   it("рулетка и кости: преимущество заведения 5–10 %", () => {
     const reds = Array.from({ length: 38 }, (_, n) => colorOf(n)).filter((c) => c === "red").length;
-    for (const e of [edge(PAYS.color, reds / 38), edge(PAYS.zero, 2 / 38), edge(PAYS.dice, 15 / 36), edge(PAYS.seven, 6 / 36)]) assert.ok(e >= 0.05 && e <= 0.1, String(e));
+    for (const e of [edge(PAYS.color, reds / 38), edge(PAYS.zero, 2 / 38), edge(PAYS.dozen, 12 / 38), edge(PAYS.dice, 15 / 36), edge(PAYS.seven, 6 / 36), edge(PAYS.double, 6 / 36)]) assert.ok(e >= 0.05 && e <= 0.1, String(e));
+    // то же самое перебором всех исходов настоящими функциями
+    for (const on of ["red", "black", "zero", "d1", "d2", "d3"]) {
+      const back = Array.from({ length: 38 }, (_, n) => rouletteBack(on, n)).reduce((n, x) => n + x, 0) / 38;
+      assert.ok(back >= 0.9 && back <= 0.95, `${on}: ${back}`);
+    }
+    for (const on of ["low", "high", "seven", "double"]) {
+      let back = 0;
+      for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) back += diceBack(on, [a, b]) / 36;
+      assert.ok(back >= 0.9 && back <= 0.95, `${on}: ${back}`);
+    }
   });
   it("«очко»: преимущество заведения 5–10 % при разумной игре", () => {
     const random = seeded(5);
@@ -377,8 +397,8 @@ describe("8. Азарт", () => {
     for (let i = 0; i < 60000; i++) {
       a.dirty = 100;
       g.log = [];
-      g.stack = [{ t: "turn", pid: a.id, stage: "end", n: 1 }, { t: "casino", pid: a.id, stage: "stake", game: "ochko", stake: 0, plays: 0, hands: {}, deck: [], n: 2 }];
-      act(g, a.id, { a: "choose", v: "100" }, random);
+      g.stack = [{ t: "turn", pid: a.id, stage: "end", n: 1 }, { ...casino(a.id, { stage: "bet", game: "ochko", out: g.players.slice(1).map((x) => x.id) }), n: 2 }];
+      act(g, a.id, { a: "bet", v: { stake: 100, on: "in" } }, random);
       for (let p = promptFor(g, a.id); p?.kind === "cards"; p = promptFor(g, a.id)) act(g, a.id, { a: p.total < 16 ? "hit" : "stand" }, random);
       staked += 100;
       back += a.dirty;
@@ -397,18 +417,18 @@ describe("8. Азарт", () => {
   });
   it("казино можно купить; хозяин забирает проигрыши и платит выигрыши", () => {
     const { g, a, b } = table();
-    const door: Frame = { t: "casino", pid: a.id, stage: "door", game: null, stake: 0, plays: 0, hands: {}, deck: [] };
-    put(g, door);
+    put(g, casino(a.id));
     say(g, a.id, "own");
     assert.deepEqual([g.assets[CASINO].owner, a.clean], [a.id, 1500 - CASINO_PRICE]);
     b.dirty = 300;
     a.dirty = 500;
     const bet = (n: number) => {
-      put(g, { ...door, pid: b.id });
+      put(g, casino(b.id));
       say(g, b.id, "play");
       say(g, b.id, "roulette");
-      say(g, b.id, "100");
-      say(g, b.id, "red", () => (n + 0.5) / 38);
+      assert.equal(promptFor(g, a.id), null, "хозяин держит банк и не ставит");
+      for (const p of g.players) if (p !== a && p !== b) assert.ok(act(g, p.id, { a: "pass" }, rnd));
+      say(g, b.id, { stake: 100, on: "red" }, () => (n + 0.5) / 38, "bet");
     };
     bet(2); // чёрное
     assert.deepEqual([b.dirty, a.dirty], [200, 600]);
@@ -562,15 +582,17 @@ describe("9. Разборки", () => {
     say(g, b.id, null, rnd, "hit");
     assert.equal(a.stats.duels, 1);
   });
-  it("армрестлинг: победителя подтверждают оба", () => {
+  it("взлом сейфа: побеждает тот, кто ближе к центру; армрестлинга больше нет", () => {
     const { g, a, b } = table();
-    put(g, duel(g, a.id, b.id, "arm", rent));
-    say(g, a.id, a.id);
-    say(g, b.id, b.id);
-    assert.equal(a.stats.duels + b.stats.duels, 0, "показания расходятся: спрашивает снова");
-    say(g, a.id, b.id);
-    say(g, b.id, b.id);
-    assert.equal(b.stats.duels, 1);
+    put(g, duel(g, a.id, b.id, "stop", rent));
+    say(g, a.id, 40, rnd, "score");
+    say(g, b.id, 210, rnd, "score");
+    assert.equal(a.stats.duels, 1);
+    assert.ok(g.log.findLast((l) => l.kind === "duelwin")!.text.includes("96,0% против 79,0%"));
+    const old = JSON.parse(JSON.stringify(g)) as Game;
+    old.stack = [{ ...(duel(g, a.id, b.id, "arm", rent) as object), options: ["arm", "dice"], picks: { [a.id]: "0" }, n: 5 } as unknown as Frame];
+    const f = upgrade(old).stack[0] as Extract<Frame, { t: "duel" }>;
+    assert.deepEqual([f.game, f.options, f.picks], ["stop", ["stop", "dice"], {}]);
   });
   it("вечной ничьей не бывает", () => {
     const { g, a, b } = table();
@@ -623,7 +645,7 @@ describe("9. Разборки", () => {
     for (let guard = 0; g.stack.at(-1)!.t === "brawl" && guard < 200; guard++) {
       const id = waiting(g)[0];
       const prompt = ask(g, id);
-      act(g, id, prompt.kind === "cards" ? { a: "stand" } : prompt.kind === "tap" || prompt.kind === "quick" ? { a: "score", v: 200 + id } : { a: "choose", v: "heads" }, random);
+      act(g, id, prompt.kind === "cards" ? { a: "stand" } : prompt.kind === "tap" || prompt.kind === "quick" || prompt.kind === "stop" ? { a: "score", v: 200 + id } : { a: "choose", v: "heads" }, random);
     }
     assert.equal(g.players.reduce((n, p) => n + p.dirty, 0) - before, f.pot);
   });
@@ -657,7 +679,7 @@ describe("9. Разборки", () => {
     const { g, a, b } = table();
     a.cards = ["fbi"];
     b.dirty = 400;
-    put(g, { t: "sic", pid: a.id });
+    put(g, { t: "target", pid: a.id, what: "fbi" });
     say(g, a.id, b.id);
     assert.deepEqual([b.dirty, b.raided, a.cards.length], [0, 400, 0]);
   });
@@ -688,15 +710,18 @@ describe("11. События", () => {
       for (let guard = 0; g.stack[0].t === "turn" && (g.stack[0] as { pid: number }).pid === a.id && guard < 60; guard++) {
         const id = waiting(g)[0];
         const p = ask(g, id);
-        const move = p.kind === "choice" ? { a: "choose", v: p.options.at(-1)!.id } : p.kind === "pay" ? { a: "pay", v: p.clean ? "clean" : p.dirty ? "dirty" : "mix" } : p.kind === "fork" ? { a: "choose", v: "0" } : p.kind === "cards" ? { a: "stand" } : p.kind === "tap" || p.kind === "quick" ? { a: "score", v: 200 + id } : { a: "choose", v: p.kind === "rps" ? "rock" : p.kind === "ttt" ? p.board.indexOf(".") : 1 };
+        const move = p.kind === "choice" ? { a: "choose", v: p.options.at(-1)!.id } : p.kind === "pay" ? { a: "pay", v: p.clean ? "clean" : p.dirty ? "dirty" : "mix" } : p.kind === "go" ? { a: "choose", v: p.ways[0].id } : p.kind === "bet" ? { a: "pass" } : p.kind === "build" ? { a: "back" } : p.kind === "cards" ? { a: "stand" } : p.kind === "tap" || p.kind === "quick" || p.kind === "stop" ? { a: "score", v: 200 + id } : { a: "choose", v: p.kind === "rps" ? "rock" : p.kind === "ttt" ? p.board.indexOf(".") : 1 };
         assert.ok(act(g, id, move, rnd), `${EVENTS[i].title}: ${p.kind}`);
       }
       for (const p of g.players) assert.ok(p.clean >= 0 && p.dirty >= 0 && p.debt >= 0, EVENTS[i].title);
     }
   });
-  it("семь фигурок, пять подлянок", () => {
+  it("семь фигурок, двенадцать подлянок, двадцать дел", () => {
     assert.equal(PIECES.length, 7);
-    assert.equal(Object.keys(CARDS).length, 5);
+    assert.equal(Object.keys(CARDS).length, 12);
+    assert.equal(JOBS.length, 20);
+    assert.equal(new Set(JOBS.map((j) => j.title)).size, 20);
+    assert.equal(DISTRICT_PERKS.length, DISTRICTS.length);
   });
 });
 
@@ -856,26 +881,28 @@ describe("Новое: выбор, поручения, новости, фигур
     const { g, a } = table();
     act(g, a.id, { a: "roll", v: 1 }, scripted(dice(1, 2, 4)));
     const prompt = ask(g, a.id);
-    assert.ok(prompt.kind === "choice");
-    assert.deepEqual(ids(prompt), ["3", "5", "6"]);
-    assert.ok(prompt.options[0].label.includes(CELLS[3].name));
-    assert.ok(prompt.options[0].sub!.includes("Свободно"));
+    assert.ok(prompt.kind === "go");
+    const main = prompt.ways.filter((w) => w.via === "main");
+    assert.deepEqual(main.map((w) => w.id), ["3", "5", "6"]);
+    assert.equal(main[0].name, CELLS[3].name);
+    assert.ok(main[0].sub.includes("Свободно"));
     assert.equal(act(g, a.id, { a: "choose", v: "12" }, rnd), false, "сумму со стороны взять нельзя");
     say(g, a.id, "5");
     assert.equal(a.at, 5);
   });
-  it("три одинаковых: банк и ход без лишнего вопроса", () => {
+  it("три одинаковых: банк", () => {
     const { g, a } = table();
     act(g, a.id, { a: "roll", v: 1 }, scripted(dice(2, 2, 2)));
-    assert.equal(a.at, 4);
     assert.equal(a.dirty, JACKPOT);
+    say(g, a.id, "4");
+    assert.equal(a.at, 4);
   });
   it("в начале у каждого две точки, подлянка и поручение", () => {
     for (const n of [2, 3, 4]) {
       const g = newGame(n, seeded(n));
       for (const p of g.players) {
         assert.equal(ownedBy(g, p.id).length, 2);
-        assert.equal(p.cards.length, 1);
+        assert.equal(p.cards.length, p.piece === "dumpling" ? 2 : 1);
         assert.equal(p.clean, START_CLEAN);
       }
       assert.equal(waiting(g).length, n, "поручение или подлянку все смотрят сразу");
@@ -957,13 +984,16 @@ describe("Новое: выбор, поручения, новости, фигур
     a.dirty = 400;
     put(g, { t: "fbi", pid: a.id, bribe: 150 });
     say(g, a.id, "open");
-    assert.deepEqual([a.dirty, a.raided], [200, 200]);
+    assert.deepEqual([a.dirty, a.raided], [260, 140]);
     as("cadillac");
     a.dirty = 0;
     a.at = 39;
     put(g, { t: "move", pid: a.id, left: 1 });
     assert.equal(a.clean, 1500 + SALARY + 100);
     as("dumpling");
+    // отстающему и хозяину Свалки дали бы ещё одну
+    a.clean = 9000;
+    g.assets[x].owner = null;
     a.cards = [];
     a.at = 39;
     put(g, { t: "move", pid: a.id, left: 1 });
@@ -972,7 +1002,7 @@ describe("Новое: выбор, поручения, новости, фигур
     a.dirty = 0;
     put(g, { t: "duel", a: a.id, b: b.id, reason: { kind: "rent", cell: 3, amount: 100 }, stage: "play", options: [], game: "coin", bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a.id });
     say(g, a.id, "heads", () => 0.1);
-    assert.equal(a.dirty, 150);
+    assert.equal(a.dirty, 250);
   });
   it("разборка на скорость: у кого больше касаний и кто быстрее", () => {
     for (const [game, x, y] of [["tap", 40, 31], ["quick", 280, 410], ["quick", 9000, 9999]] as const) {
@@ -983,7 +1013,7 @@ describe("Новое: выбор, поручения, новости, фигур
       assert.equal(a.stats.duels, 1, game);
     }
   });
-  it("невозможный результат сервер режет: 5000 касаний и реакция 3 мс не проходят", () => {
+  it("касаний сколько угодно, а реакция быстрее человеческой считается фальстартом", () => {
     const { g, a, b } = table();
     const f = { t: "duel", a: a.id, b: b.id, reason: { kind: "rent", cell: 3, amount: 100 }, stage: "play", options: [], game: "quick", bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a.id } as Frame;
     put(g, f);
@@ -992,9 +1022,10 @@ describe("Новое: выбор, поручения, новости, фигур
     assert.equal(b.stats.duels, 1);
     put(g, { ...f, game: "tap", picks: {} } as Frame);
     assert.equal(act(g, a.id, { a: "score", v: "много" }, rnd), false);
-    say(g, a.id, 5000, rnd, "score");
+    a.stats.duels = 0;
+    say(g, a.id, 131, rnd, "score");
     say(g, b.id, 75, rnd, "score");
-    assert.equal(g.stack.at(-1)!.t, "duel", "ничья: у обоих потолок");
+    assert.equal(a.stats.duels, 1, "потолка нет");
   });
   it("свинья: свой проходит, чужой платит, второй раз её уже нет", () => {
     const { g, a, b } = table();
@@ -1026,6 +1057,7 @@ describe("Новое: выбор, поручения, новости, фигур
     assert.deepEqual([a.dirty, b.clean], [SHAKE, 1500 - SHAKE]);
     start();
     say(g, b.id, "duel");
+    assert.equal(b.grit, 0, "отказ потрачен");
     const f = g.stack.at(-1) as Extract<Frame, { t: "duel" }>;
     f.stage = "play";
     f.game = "coin";
@@ -1044,5 +1076,353 @@ describe("Новое: выбор, поручения, новости, фигур
     assert.equal(now.phase, "play");
     assert.ok(waiting(now).length);
     assert.equal(ask(now, a.id).title, "Поручение Дона");
+  });
+});
+
+describe("Третья версия: глубже и честнее", () => {
+  const duelOf = (g: Game) => g.stack.at(-1) as Extract<Frame, { t: "duel" }>;
+
+  it("отказаться платить можно один раз за круг, старт возвращает отказ", () => {
+    const { g, a, b } = table();
+    own(g, b.id, 3);
+    const rent: Frame = { t: "rent", pid: a.id, cell: 3, amount: 40 };
+    put(g, rent);
+    say(g, a.id, "duel");
+    assert.equal(duelOf(g).t, "duel");
+    put(g, rent);
+    const bill = ask(g, a.id);
+    assert.ok(bill.kind === "pay" && bill.extra!.length === 0 && bill.text!.includes("Отказ уже потрачен"));
+    assert.equal(act(g, a.id, { a: "choose", v: "duel" }, rnd), false);
+    a.at = 39;
+    put(g, { t: "move", pid: a.id, left: 1 });
+    put(g, rent);
+    const again = ask(g, a.id);
+    assert.ok(again.kind === "pay" && again.extra!.some((o) => o.id === "duel"));
+  });
+
+  it("улицы у переулка кормят хозяина: за проход платят сразу и без вопросов", () => {
+    const { g, a, b, c } = table();
+    const [x, y, z] = bypassed(0);
+    own(g, b.id, x, y);
+    own(g, c.id, z);
+    const share = (cell: number) => Math.max(10, Math.round((rentOf(g, cell) * TOLL) / 10) * 10);
+    assert.deepEqual(tollsOf(g, a, 0), [{ to: b.id, sum: share(x) + share(y) }, { to: c.id, sum: share(z) }]);
+    a.at = 6;
+    act(g, a.id, { a: "roll", v: 1 }, scripted(dice(2, 2, 1)));
+    say(g, a.id, "a4.0");
+    assert.equal(a.at, 13);
+    assert.equal(b.dirty, share(x) + share(y));
+    assert.equal(c.dirty, share(z));
+    assert.equal(a.clean, 1500 - b.dirty - c.dirty);
+    a.clean = 0;
+    a.at = 6;
+    assert.ok(!waysOf(g, a, [2, 2, 1]).some((w) => w.via === "alley"), "без денег в переулок не пускают");
+  });
+
+  it("проезд мимо чужих построек стоит денег, но в долги не загоняет", () => {
+    const { g, a, b } = table();
+    own(g, b.id, ...pointsOf(0));
+    assert.equal(waysOf(g, a, [5])[0].cost, 0, "без построек проезд бесплатный");
+    g.assets[1].level = 3;
+    const fee = Math.round((rentOf(g, 1) * PASS) / 10) * 10;
+    assert.ok(fee > 0);
+    assert.equal(waysOf(g, a, [5])[0].cost, fee);
+    assert.equal(waysOf(g, a, [1])[0].cost, 0, "за клетку, где встал, берут дань, а не проезд");
+    a.clean = 5;
+    assert.equal(waysOf(g, a, [5])[0].cost, 5);
+  });
+
+  it("шаг в сторону: один на круг, за деньги; Автострада даёт его даром", () => {
+    const { g, a } = table();
+    const steps = () => waysOf(g, a, [1, 2, 4]).filter((w) => w.via === "step");
+    assert.deepEqual(steps().map((w) => [w.steps, w.cost]), [[2, STEP], [4, STEP], [7, STEP]]);
+    act(g, a.id, { a: "roll", v: 1 }, scripted(dice(1, 2, 4)));
+    say(g, a.id, "s4");
+    assert.deepEqual([a.at, a.clean], [4, 1500 - STEP]);
+    assert.equal(steps().length, 0);
+    own(g, a.id, ...pointsOf(3));
+    assert.ok(steps().length && steps().every((w) => w.cost === 0));
+  });
+
+  it("можно построить сразу всё, но не больше, чем есть денег и уровней", () => {
+    const { g, a } = table();
+    const [x, y, z] = pointsOf(0);
+    own(g, a.id, x, y, z);
+    a.clean = 5000;
+    put(g, { t: "build", pid: a.id });
+    assert.equal(act(g, a.id, { a: "build", v: { [x]: 4 } }, rnd), false);
+    assert.equal(act(g, a.id, { a: "build", v: { 39: 1 } }, rnd), false);
+    assert.equal(act(g, a.id, { a: "build", v: { [x]: -1, [y]: 2 } }, rnd), false);
+    assert.equal(act(g, a.id, { a: "build", v: {} }, rnd), false);
+    assert.equal(a.clean, 5000, "отклонённое ничего не меняет");
+    say(g, a.id, { [x]: 3, [y]: 3, [z]: 3 }, rnd, "build");
+    assert.deepEqual([x, y, z].map((c) => g.assets[c].level), [3, 3, 3]);
+    assert.equal(a.clean, 5000 - 3 * [x, y, z].reduce((n, c) => n + buildCost(c), 0));
+    assert.equal(g.log.filter((l) => l.kind === "build").length, 1, "одна анимация на всё");
+  });
+
+  it("предложение, от которого не отказываются: двойная цена, и точка твоя", () => {
+    const { g, a, b } = table();
+    own(g, b.id, 3);
+    const rent: Frame = { t: "rent", pid: a.id, cell: 3, amount: 40 };
+    put(g, rent);
+    say(g, a.id, "clean", rnd, "pay");
+    assert.equal(promptFor(g, a.id), null, "без своей точки в районе не предлагают");
+    own(g, a.id, 1);
+    put(g, rent);
+    say(g, a.id, "clean", rnd, "pay");
+    const before = [a.clean, b.clean];
+    say(g, a.id, "take");
+    assert.equal(g.assets[3].owner, a.id);
+    assert.deepEqual([a.clean, b.clean], [before[0] - priceOf(3) * TAKEOVER, before[1] + priceOf(3) * TAKEOVER]);
+  });
+
+  it("казино: ставят все сразу, каждый на своё, и чужая ставка не сбрасывает мою", () => {
+    const { g, a, b, c, d } = table();
+    put(g, casino(a.id));
+    say(g, a.id, "play");
+    say(g, a.id, "roulette");
+    assert.equal(waiting(g).length, 4);
+    const key = ask(g, d.id).key;
+    say(g, a.id, { stake: 100, on: "red" }, rnd, "bet");
+    assert.equal(ask(g, d.id).key, key);
+    say(g, b.id, { stake: 300, on: "zero" }, rnd, "bet");
+    assert.equal(act(g, c.id, { a: "bet", v: { stake: 700, on: "red" } }, rnd), false, "такой фишки нет");
+    assert.equal(act(g, c.id, { a: "bet", v: { stake: 100, on: "луна" } }, rnd), false);
+    say(g, c.id, { stake: 100, on: "d1" }, rnd, "bet");
+    assert.ok(act(g, d.id, { a: "pass" }, () => 1.5 / 38)); // выпадает 1, красное
+    assert.deepEqual([a.dirty, b.dirty, c.dirty, d.dirty], [200, 0, 300, 0]);
+    assert.deepEqual([a.clean, b.clean, c.clean, d.clean], [1400, 1200, 1400, 1500]);
+    assert.equal((g.log.findLast((l) => l.kind === "roulette")!.data.results as unknown[]).length, 3);
+    assert.deepEqual(ids(ask(g, a.id)), ["more", "other", "pass"]);
+  });
+
+  it("лифт: вышел и забрал, остался и упал; преимущество заведения 3–8 %", () => {
+    for (let k = 1; k < LIFT.length; k++) {
+      const e = 1 - LIFT[k] * (1 - LIFT_CRASH) ** k;
+      assert.ok(e >= 0.03 && e <= 0.08, `этаж ${k}: ${(e * 100).toFixed(1)} %`);
+    }
+    const { g, a, b, c, d } = table();
+    put(g, casino(a.id, { stage: "bet", game: "lift", out: [c.id, d.id] }));
+    say(g, a.id, { stake: 100, on: "in" }, rnd, "bet");
+    say(g, b.id, { stake: 100, on: "in" }, () => 0.9, "bet"); // первый этаж
+    say(g, a.id, "up");
+    say(g, b.id, "up", () => 0.9); // второй
+    say(g, a.id, "exit");
+    say(g, b.id, "up", () => 0.1); // обрыв
+    assert.deepEqual([a.dirty, b.dirty], [100 * LIFT[2], 0]);
+  });
+  it("лифт: кто молчит, того высаживают", () => {
+    const { g, a, b, c, d } = table();
+    put(g, casino(a.id, { stage: "bet", game: "lift", out: [b.id, c.id, d.id] }));
+    say(g, a.id, { stake: 100, on: "in" }, () => 0.9, "bet");
+    const f = g.stack.at(-1) as Extract<Frame, { t: "casino" }>;
+    assert.ok(expire(g, f.until, () => 0.9));
+    assert.equal(a.dirty, 100 * LIFT[1]);
+  });
+
+  it("дело с напарником: шанс выше, показанный шанс честный", () => {
+    const random = seeded(12);
+    let wins = 0;
+    const job = JOBS.findIndex((j) => j.chance === 50);
+    for (let i = 0; i < 4000; i++) {
+      const { g, a, b } = table(2);
+      put(g, { t: "job", pid: a.id, job });
+      say(g, a.id, "crew");
+      say(g, a.id, b.id);
+      act(g, b.id, { a: "choose", v: "yes" }, random);
+      if (g.stack.at(-1)!.t === "crew") wins++;
+    }
+    assert.ok(Math.abs(wins / 40 - 50 - CREW_BONUS) < 3, String(wins / 40));
+  });
+  it("мешок на двоих: честно пополам, один кинул, кинули оба", () => {
+    for (const [x, y, share] of [["share", "share", [0.5, 0.5]], ["grab", "share", [1, 0]], ["share", "grab", [0, 1]], ["grab", "grab", [0, 0]]] as const) {
+      const { g, a, b } = table();
+      put(g, { t: "crew", pid: a.id, mate: b.id, job: 0, stage: "split", picks: {} });
+      assert.equal(waiting(g).length, 2, "решают одновременно");
+      const key = ask(g, b.id).key;
+      say(g, a.id, x);
+      assert.equal(ask(g, b.id).key, key);
+      assert.ok(!JSON.stringify(phoneView(g, b.id, b.tok, 0)).includes('"grab"}'), "чужой выбор не виден");
+      say(g, b.id, y);
+      assert.deepEqual([a.dirty, b.dirty], share.map((k) => k * JOBS[0].win));
+    }
+  });
+  it("напарник отказался: можно пойти одному, но звать больше некого", () => {
+    const { g, a, b } = table();
+    put(g, { t: "job", pid: a.id, job: 1 });
+    say(g, a.id, "crew");
+    say(g, a.id, b.id);
+    say(g, b.id, "no");
+    assert.deepEqual(ids(ask(g, a.id)), ["go", "pass"]);
+  });
+
+  it("в крысу: одно дельце за ход, стол видит обычный бросок", () => {
+    const { g, a, b } = table();
+    fresh(g, a.id);
+    b.dirty = 1000;
+    const before = JSON.stringify({ ...publicView(g, 0), wait: 0 });
+    assert.ok(act(g, a.id, { a: "rat" }, rnd));
+    assert.equal(publicView(g, 0).wait.text, "бросает кубики");
+    say(g, a.id, "pocket");
+    assert.equal(publicView(g, 0).wait.text, "бросает кубики");
+    say(g, a.id, b.id, () => 0.5);
+    assert.ok(a.dirty > 0 && a.dirty <= POCKET);
+    assert.equal(publicView(g, 0).wait.text, "бросает кубики");
+    assert.equal(JSON.stringify({ ...publicView(g, 0), wait: 0 }), before, "на планшете ничего не изменилось");
+    assert.equal(b.dirty, 1000, "хозяин ещё не хватился, и телефон его не выдаёт");
+    say(g, a.id, "ok");
+    const prompt = ask(g, a.id);
+    assert.ok(prompt.kind === "roll" && !prompt.rat, "второй раз за ход нельзя");
+  });
+  it("хозяин хватается в свой ход: угадал вора и получил вдвойне, ошибся и заплатил", () => {
+    const start = () => {
+      const t = table();
+      t.b.dirty = 500;
+      t.b.thefts = [{ by: t.a.id, amount: 200 }];
+      fresh(t.g, t.b.id);
+      settle(t.g, rnd);
+      return t;
+    };
+    const one = start();
+    assert.equal(one.b.dirty, 300);
+    assert.equal(one.g.stack.at(-1)!.t, "robbed");
+    assert.ok(!JSON.stringify(phoneView(one.g, one.b.id, one.b.tok, 0)).includes('"by":['), "кто вор, телефон не знает");
+    say(one.g, one.b.id, one.a.id);
+    const bill = ask(one.g, one.a.id);
+    assert.ok(bill.kind === "pay" && bill.amount === 400);
+    const two = start();
+    say(two.g, two.b.id, two.c.id);
+    const fine = ask(two.g, two.b.id);
+    assert.ok(fine.kind === "pay" && fine.amount === BET && fine.to === two.c.name);
+  });
+  it("кубики с грузиком: любая клетка в 2–12 шагах, а поймают, платишь каждому", () => {
+    const { g, a, b, c, d } = table();
+    fresh(g, a.id);
+    act(g, a.id, { a: "rat" }, rnd);
+    say(g, a.id, "dice");
+    act(g, a.id, { a: "roll", v: 1 }, scripted(dice(1, 1, 2)));
+    const prompt = ask(g, a.id);
+    assert.ok(prompt.kind === "go" && prompt.ways.filter((w) => w.via === "main").length === 11);
+    const shown = publicView(g, 0).scene;
+    assert.ok(shown.t === "choose" && shown.ways.every((w) => [2, 3].includes(w.sum)), "стол видит только честные клетки");
+    say(g, a.id, "12", () => 0.1);
+    assert.equal(a.at, 12);
+    assert.ok(g.log.some((l) => l.kind === "caught"));
+    say(g, a.id, "auction");
+    for (const p of [a, b, c, d]) if (waiting(g).includes(p.id)) say(g, p.id, "pass");
+    const fine = ask(g, a.id);
+    assert.ok(fine.kind === "pay" && fine.amount === CHEAT_FINE);
+  });
+  it("отмыть налево: 70 % чистыми", () => {
+    const { g, a } = table();
+    a.dirty = 400;
+    fresh(g, a.id);
+    act(g, a.id, { a: "rat" }, rnd);
+    say(g, a.id, "wash", () => 0.9);
+    assert.deepEqual([a.dirty, a.clean], [100, 1710]);
+  });
+
+  it("подлянки: поменяться местами, проколоть шины, закрыть точку, подпилить балку, повесить долг", () => {
+    const { g, a, b } = table();
+    a.cards = ["swap", "tires", "close", "wreck", "hang"];
+    a.at = 5;
+    b.at = 20;
+    trick(g, a.id, "swap");
+    say(g, a.id, b.id);
+    assert.deepEqual([a.at, b.at], [20, 5]);
+    trick(g, a.id, "tires");
+    say(g, a.id, b.id);
+    fresh(g, b.id);
+    act(g, b.id, { a: "roll", v: 1 }, scripted(dice(4)));
+    const prompt = ask(g, b.id);
+    assert.ok(prompt.kind === "go" && prompt.ways.filter((w) => w.via === "main").length === 1);
+    assert.equal(b.flat, false, "на один ход");
+    own(g, b.id, ...pointsOf(0));
+    trick(g, a.id, "close");
+    say(g, a.id, "1");
+    assert.ok(shut(g, 1));
+    assert.equal(rentOf(g, 1), 0);
+    g.turnNo += 5;
+    assert.ok(rentOf(g, 1) > 0, "через круг открылась");
+    g.assets[3].level = 2;
+    trick(g, a.id, "wreck");
+    say(g, a.id, "3");
+    assert.equal(g.assets[3].level, 1);
+    a.debt = 250;
+    trick(g, a.id, "hang");
+    say(g, a.id, b.id);
+    assert.deepEqual([a.debt, b.debt], [0, 250]);
+    assert.deepEqual(a.cards, []);
+  });
+  it("перевести стрелки: дань платит третий, хозяина точки назначить нельзя", () => {
+    const { g, a, b, c, d } = table();
+    own(g, b.id, 3);
+    a.cards = ["blame"];
+    put(g, { t: "rent", pid: a.id, cell: 3, amount: 40 });
+    say(g, a.id, "blame");
+    assert.deepEqual(ids(ask(g, a.id)).sort(), [String(c.id), String(d.id), "back"].sort());
+    say(g, a.id, c.id);
+    say(g, c.id, "clean", rnd, "pay");
+    assert.deepEqual([a.clean, c.clean, b.dirty], [1500, 1460, 40]);
+  });
+  it("крыша ловит первую подлянку и сгорает", () => {
+    const { g, a, b } = table();
+    a.cards = ["fbi", "tires"];
+    b.cards = ["roof"];
+    b.dirty = 700;
+    trick(g, a.id, "fbi");
+    say(g, a.id, b.id);
+    assert.equal(b.dirty, 700);
+    assert.deepEqual([a.cards, b.cards], [["tires"], []]);
+    trick(g, a.id, "tires");
+    say(g, a.id, b.id);
+    assert.ok(b.flat);
+  });
+  it("подлянку можно купить за грязные, одну за ход", () => {
+    const { g, a } = table();
+    a.dirty = 500;
+    fresh(g, a.id);
+    act(g, a.id, { a: "affairs" }, rnd);
+    say(g, a.id, "card");
+    assert.deepEqual([a.dirty, a.cards.length], [500 - CARD_PRICE, 1]);
+    say(g, a.id, "ok");
+    const prompt = ask(g, a.id);
+    if (prompt.kind === "roll" && prompt.affairs) {
+      act(g, a.id, { a: "affairs" }, rnd);
+      assert.ok(!ids(ask(g, a.id)).includes("card"));
+    }
+  });
+
+  it("собранный район даёт хозяину своё преимущество", () => {
+    const { g, a } = table();
+    const plain = { price: priceNow(g, a, 39), wash: washOf(g, a.id), build: buildNow(g, a, 1) };
+    own(g, a.id, ...pointsOf(2));
+    assert.ok(priceNow(g, a, 39) < plain.price, "Рынок");
+    own(g, a.id, ...pointsOf(5));
+    assert.ok(buildNow(g, a, 1) < plain.build, "Бетонка");
+    own(g, a.id, ...pointsOf(7));
+    a.dirty = 500;
+    put(g, { t: "fbi", pid: a.id, bribe: 150 });
+    say(g, a.id, "open");
+    assert.equal(a.dirty, 500, "Холм");
+    own(g, a.id, ...pointsOf(1));
+    a.dirty = 0;
+    a.at = 39;
+    a.clean = 9000;
+    put(g, { t: "move", pid: a.id, left: 1 });
+    assert.equal(a.dirty, 200, "Порт");
+    assert.equal(a.cards.length, 1);
+    own(g, a.id, ...pointsOf(0));
+    a.at = 39;
+    put(g, { t: "move", pid: a.id, left: 1 });
+    assert.equal(a.cards.length, 3, "Свалка");
+    const before = washOf(g, a.id);
+    own(g, a.id, ...pointsOf(4));
+    assert.equal(washOf(g, a.id), (before + 3 * 40) * 2, "Набережная");
+    own(g, a.id, ...pointsOf(6));
+    a.dirty = 0;
+    put(g, { t: "races", bets: { [a.id]: -1, [g.players[1].id]: 0, [g.players[2].id]: -1, [g.players[3].id]: -1 }, until: 1 });
+    assert.equal(a.dirty, 150, "Променад");
   });
 });

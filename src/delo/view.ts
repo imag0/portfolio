@@ -1,6 +1,6 @@
 import { CELLS } from "./board";
 import { HORSES, NEWS, PIECES, type PieceId } from "./content";
-import { DUEL_NAMES, FAST_MS, landings, missionOf, newsText, pl, promptFor, propertyOf, rentOf, waiting, washOf, worthOf } from "./engine";
+import { CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, missionOf, newsText, pl, promptFor, propertyOf, rentOf, shut, waiting, washOf, waysOf, worthOf } from "./engine";
 import { canUndo } from "./tick";
 import type { Asset, CasinoGame, DuelGame, Game, Log, Mode, Prompt, Result } from "./types";
 
@@ -29,12 +29,12 @@ export type PublicPlayer = {
 
 export type Scene =
   | { t: "none" }
-  | { t: "choose"; pid: number; ways: { sum: number; cell: number }[] }
+  | { t: "choose"; pid: number; ways: { sum: number; cell: number; alley: boolean }[] }
   | { t: "auction"; cell: number; bid: number; by: number | null; until: number; left: number[] }
   | { t: "duel"; a: number; b: number; stage: "pick" | "bet" | "play"; game: DuelGame | null; name: string; bets: number; until: number; board: string; counts: Record<number, number>; ready: number[]; stake: string }
   | { t: "brawl"; game: string; pot: number; alive: number[]; ready: number[]; counts: Record<number, number> }
   | { t: "races"; until: number; ready: number; total: number; horses: string[] }
-  | { t: "casino"; pid: number; game: CasinoGame | null; stage: string }
+  | { t: "casino"; pid: number; game: CasinoGame | null; stage: string; name: string; until: number; bets: { pid: number; stake: number; on: string }[]; ready: number[]; level: number; pays: number; inside: number[]; counts: Record<number, number> }
   | { t: "pay"; pid: number; amount: number; to: string };
 
 export type PublicView = {
@@ -50,7 +50,7 @@ export type PublicView = {
   last: boolean;
   busy: number;
   players: PublicPlayer[];
-  assets: Record<number, Asset & { rent: number }>;
+  assets: Record<number, Asset & { rent: number; shut: boolean }>;
   wait: { ids: number[]; text: string };
   scene: Scene;
   log: Log[];
@@ -63,7 +63,7 @@ export type PublicView = {
 };
 
 export type PhoneView = PublicView & {
-  me: { id: number; name: string; clean: number; dirty: number; debt: number; worth: number; wash: number; broke: boolean; cards: string[]; perk: string; mission: { text: string; pay: number; progress: string } | null; prompt: Prompt | null } | null;
+  me: { id: number; name: string; clean: number; dirty: number; debt: number; worth: number; wash: number; broke: boolean; cards: string[]; perk: string; grit: number; mission: { text: string; pay: number; progress: string } | null; prompt: Prompt | null } | null;
   /** половина сохранения: планшет хранит шифр, телефоны хранят ключ */
   key: string | null;
 };
@@ -73,7 +73,8 @@ function scene(g: Game): Scene {
   if (g.phase !== "play" || !f) return { t: "none" };
   switch (f.t) {
     case "choose":
-      return { t: "choose", pid: f.pid, ways: landings(pl(g, f.pid), f.dice).map(({ sum, cell }) => ({ sum, cell })) };
+      // про грузик в кубиках стол не знает: показываем то, что выпало
+      return { t: "choose", pid: f.pid, ways: waysOf(g, pl(g, f.pid), f.dice).filter((w) => w.via !== "step").map((w) => ({ sum: w.steps, cell: w.cell, alley: w.via === "alley" })) };
     case "auction":
       return { t: "auction", cell: f.cell, bid: f.bid, by: f.by, until: f.until, left: waiting(g) };
     case "duel": {
@@ -89,7 +90,11 @@ function scene(g: Game): Scene {
     case "races":
       return { t: "races", until: f.until, ready: Object.keys(f.bets).length, total: Object.keys(f.bets).length + waiting(g).length, horses: HORSES.map((h) => h.name) };
     case "casino":
-      return { t: "casino", pid: f.pid, game: f.game, stage: f.stage };
+      return {
+        t: "casino", pid: f.pid, game: f.game, stage: f.stage, name: f.game ? CASINO_GAMES[f.game][0] : "", until: f.stage === "bet" || f.stage === "play" ? f.until : 0,
+        bets: Object.entries(f.bets).map(([pid, b]) => ({ pid: Number(pid), stake: b.stake, on: b.on })), ready: Object.keys(f.bets).map(Number).filter((id) => f.picks[id] || f.hands[id]?.done),
+        level: f.level, pays: LIFT[f.level], inside: Object.keys(f.bets).map(Number).filter((id) => f.gone[id] === undefined), counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])),
+      };
     case "pay":
       return { t: "pay", pid: f.pid, amount: f.amount, to: f.to === null ? "" : f.to === "each" ? "всем" : pl(g, f.to).name };
     default:
@@ -116,7 +121,7 @@ export function publicView(g: Game, now: number): PublicView {
       id: p.id, name: p.name, piece: p.piece, color: p.id, bot: p.bot, clean: p.clean, worth: worthOf(g, p), property: propertyOf(g, p.id), debt: p.debt, at: p.at, broke: p.broke, cards: p.cards.length, raided: p.raided, seat,
       cells: Object.keys(g.assets).map(Number).filter((c) => g.assets[c].owner === p.id),
     })),
-    assets: Object.fromEntries(Object.entries(g.assets).map(([id, a]) => [id, { ...a, rent: rentOf(g, Number(id)) }])),
+    assets: Object.fromEntries(Object.entries(g.assets).map(([id, a]) => [id, { ...a, rent: rentOf(g, Number(id)), shut: a.owner !== null && shut(g, Number(id)) }])),
     wait: { ids, text: ids.length > 1 ? "Ждём всех на телефонах" : first ? first.wait : "" },
     scene: scene(g),
     log: g.log,
@@ -136,6 +141,6 @@ export function phoneView(g: Game, id: number, tok: string, now: number): PhoneV
   return {
     ...view,
     key: g.key,
-    me: { id, name: p.name, clean: p.clean, dirty: p.dirty, debt: p.debt, worth: worthOf(g, p), wash: washOf(g, id), broke: p.broke, cards: [...p.cards], perk: PIECES.find((x) => x.id === p.piece)?.perk ?? "", mission: mission && { text: mission.text, pay: mission.pay, progress: mission.progress }, prompt: promptFor(g, id) },
+    me: { id, name: p.name, clean: p.clean, dirty: p.dirty, debt: p.debt, worth: worthOf(g, p), wash: washOf(g, id), broke: p.broke, cards: [...p.cards], grit: p.grit, perk: PIECES.find((x) => x.id === p.piece)?.perk ?? "", mission: mission && { text: mission.text, pay: mission.pay, progress: mission.progress }, prompt: promptFor(g, id) },
   };
 }
