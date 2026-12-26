@@ -292,7 +292,7 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
 
       <footer className={`cards of${seated.players.length} ${final ? "gone" : ""} ${away ? "away" : ""}`} aria-hidden={away} ref={bottom}>
         {seated.players.map((p) => (
-          <Card key={p.id} p={p} active={shown.turn === p.id} onFind={() => { play("tap"); stage.current?.find(p.id); }} />
+          <Card key={p.id} p={p} players={seated.players} active={shown.turn === p.id} onFind={() => { play("tap"); stage.current?.find(p.id); }} />
         ))}
       </footer>
       {help && <Help view={view} move={move} onClose={() => setHelp(false)} onLeave={onLeave} />}
@@ -303,7 +303,7 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
 const AWAY = new Set(["roll", "triple", "toll", "move", "ride", "caught", "race", "roulette", "casino", "lift"]);
 
 /** Карточка игрока. Нажал, и камера показывает, где он стоит. */
-function Card({ p, active, onFind }: { p: PublicPlayer; active: boolean; onFind: () => void }) {
+function Card({ p, players, active, onFind }: { p: PublicPlayer; players: PublicPlayer[]; active: boolean; onFind: () => void }) {
   const cell = CELLS[p.at];
   const note = p.broke ? "на мели, ищет подработку" : [p.cells.includes(CASINO) && "своё казино", p.debt > 0 && `долг ${money(p.debt)}`].filter(Boolean).join(", ");
   return (
@@ -313,7 +313,7 @@ function Card({ p, active, onFind }: { p: PublicPlayer; active: boolean; onFind:
         <h2>{p.name}</h2>
         <p className="worth">{money(p.worth)}</p>
       </div>
-      <Districts cells={p.cells} />
+      <Districts pid={p.id} players={players} />
       {note && <p className="card-note">{note}</p>}
       <p className="card-place" style={{ "--c": cell.district >= 0 ? DISTRICTS[cell.district].color : "#ffd23e" } as React.CSSProperties}>
         <i aria-hidden="true" />

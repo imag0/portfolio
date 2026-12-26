@@ -309,7 +309,7 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
   return (
     <section className="property">
       {!short && <CityMap view={view} id={mine.id} />}
-      <Districts cells={mine.cells} />
+      <Districts pid={mine.id} players={view.players} />
       <p className="facts">
         {me.debt > 0 && <b className="debt">Долг {money(me.debt)}</b>}
         {!short && <span>{me.grit > 0 ? "Можешь один раз отказаться платить" : "Отказ потрачен, новый на старте"}</span>}

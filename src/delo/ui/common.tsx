@@ -3,7 +3,8 @@
 import { Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DISTRICTS, pointsOf } from "../board";
-import type { PieceId } from "../content";
+import { COLORS, type PieceId } from "../content";
+import type { PublicPlayer } from "../view";
 import { play, toggleMute, unlock, useMuted } from "./sound";
 
 export { money } from "../engine";
@@ -14,24 +15,40 @@ export function Piece({ id, color, className = "" }: { id: PieceId; color: numbe
   return <img className={`piece ${className}`} src={`/delo/${id}-${color}.webp`} alt="" width={240} height={240} draggable={false} />;
 }
 
-/** Восемь районов по три точки: занятые закрашены, собранный район обведён. */
-export function Districts({ cells }: { cells: number[] }) {
-  const own = new Set(cells);
-  const full = DISTRICTS.flatMap((d, i) => (pointsOf(i).every((c) => own.has(c)) ? [d.name] : []));
+/**
+ * Все точки по районам глазами одного игрока: своя залита цветом района, чужая перечёркнута цветом хозяина,
+ * свободная помечена долларом. Так видно, что ещё можно купить и кто забрал остальное.
+ */
+export function Districts({ pid, players }: { pid: number; players: PublicPlayer[] }) {
+  const owner = new Map(players.flatMap((p) => p.cells.map((c) => [c, p] as const)));
+  const mine = (c: number) => owner.get(c)?.id === pid;
+  const label = DISTRICTS.map((d, i) => `${d.name}: ${pointsOf(i).map((c) => (mine(c) ? "своя" : (owner.get(c)?.name ?? "свободна"))).join(", ")}`).join(". ");
   return (
-    <div className="districts" role="img" aria-label={full.length ? `Собраны районы: ${full.join(", ")}` : `Точек: ${cells.length}`}>
+    <div className="districts" role="img" aria-label={label}>
       {DISTRICTS.map((d, i) => {
         const points = pointsOf(i);
-        const whole = points.every((c) => own.has(c));
         return (
-          <span key={d.name} className={`district ${whole ? "whole" : ""}`} style={{ "--c": d.color, "--d": d.dark } as React.CSSProperties}>
+          <span key={d.name} className={`district ${points.every(mine) ? "whole" : ""}`} style={{ "--c": d.color, "--d": d.dark } as React.CSSProperties}>
             {points.map((c) => (
-              <i key={c} className={own.has(c) ? "on" : ""} />
+              <Point key={c} mine={mine(c)} owner={owner.get(c)} />
             ))}
           </span>
         );
       })}
     </div>
+  );
+}
+
+function Point({ mine, owner }: { mine: boolean; owner?: PublicPlayer }) {
+  if (mine) return <i className="on" />;
+  if (!owner) return <i className="free" />;
+  return (
+    <i className="taken" style={{ "--o": COLORS[owner.color] } as React.CSSProperties}>
+      <svg viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M2 2L8 8M8 2L2 8" />
+        <path d="M2 2L8 8M8 2L2 8" />
+      </svg>
+    </i>
   );
 }
 
