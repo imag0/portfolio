@@ -573,6 +573,39 @@ export function caughtShow(cast: Cast, pid: number): Show {
   );
 }
 
+/** Засада: гость пришёл, а с двух сторон уже выходят ребята хозяина. */
+export function ambushShow(cast: Cast, pid: number, owner: number): Show {
+  const group = new THREE.Group();
+  const who = actor(cast.get(pid), 1.45);
+  const host = actor(cast.get(owner), 1.15);
+  const goons = [-1, 1].map((side) => {
+    const man = makePerson({ suit: "#23262b", tie: colorOf(cast, owner), hat: colorOf(cast, owner), moustache: side > 0 });
+    man.scale.setScalar(1.5);
+    group.add(man);
+    return { man, side };
+  });
+  const board = signboard("ЗАСАДА!", 4, 1.2, "#c01f33", "#ffffff", "#ffd23e");
+  group.add(who.group, host.group, board);
+  return show(
+    group,
+    (t) => {
+      const walk = out(part(t, 0, 0.55));
+      const scare = part(t, 0.75, 1.15);
+      who.group.position.set(0, Math.sin(scare * Math.PI) * 1.3, mix(5, 0.9, walk));
+      who.group.rotation.z = t > 1.15 ? Math.sin(t * 32) * 0.045 : 0;
+      goons.forEach(({ man, side }) => {
+        const k = out(part(t, 0.55, 0.95));
+        man.position.set(side * mix(9, 2.7, k), Math.abs(Math.sin(k * Math.PI * 3)) * 0.25, 0.3);
+        man.rotation.y = -side * 0.75;
+      });
+      host.group.position.set(0, Math.abs(Math.sin(t * 5)) * 0.3, -2.6);
+      board.scale.setScalar(Math.max(0.001, pop(part(t, 0.8, 1.2))));
+      board.position.set(0, 5.1, -1.6);
+    },
+    { eye: [4.4, 12, 2.3, 6.6], veil: 0.84, table: true },
+  );
+}
+
 /** Подлянка: слева кто, справа кому, между ними чем. */
 export function trickShow(cast: Cast, pid: number, victim: number, card: string): Show {
   const group = new THREE.Group();
@@ -685,6 +718,8 @@ export function showFor(log: Log, cast: Cast): Show | null {
       return liftShow(cast, d.inside as number[], Number(d.level), d);
     case "split":
       return splitShow(cast, d);
+    case "ambush":
+      return ambushShow(cast, pid, Number(d.owner));
     case "caught":
       return caughtShow(cast, pid);
     case "toll":

@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { CASINO, CELLS, DISTRICTS, pointsOf } from "../board";
 import { CARDS, COLORS, DISTRICT_PERKS, PIECES, type CardKind, type PieceId } from "../content";
+import type { Errands as List } from "../types";
 import type { PhoneView, PublicPlayer } from "../view";
 import { Decision } from "./Decision";
+import { Errands } from "./Errands";
 import { CityMap, Here } from "./Map";
 import { Districts, Piece, money, useWakeLock } from "./common";
 import { call, lastGame, messageFor, newToken, phoneToken, rememberGame, store, useAfterShow, useMounted, usePlayer } from "./net";
@@ -224,7 +226,9 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
   const { view: fresh, error, asleep, offset, poke, act } = usePlayer(code, token, id);
   const { view, watching } = useAfterShow(fresh, offset);
   const me = view?.me ?? null;
-  const prompt = watching ? null : (me?.prompt ?? null);
+  // посреди короткой игры вопрос ждёт пару секунд: иначе кнопка выскочит под палец
+  const [held, setHeld] = useState<List | null>(null);
+  const prompt = watching || held ? null : (me?.prompt ?? null);
   const key = prompt?.key;
 
   // нас сменил другой телефон или убрали с планшета
@@ -240,7 +244,7 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
   // iOS не всегда слушается touch-action: запрещаем прокрутку там, где палец играет, ещё и напрямую
   useEffect(() => {
     const hold = (e: TouchEvent) => {
-      if ((e.target as Element | null)?.closest?.(".pile, .throw, .speed") && e.cancelable) e.preventDefault();
+      if ((e.target as Element | null)?.closest?.(".pile, .throw, .speed, .cups") && e.cancelable) e.preventDefault();
     };
     document.addEventListener("touchmove", hold, { passive: false });
     return () => document.removeEventListener("touchmove", hold);
@@ -291,7 +295,7 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
       <Property view={view} mine={mine} me={me} short={!!prompt} />
       {error && error !== "stale" && <p className="offline" role="status">{messageFor(error === "room" ? "net" : error)}</p>}
       <section className="decision" aria-live="polite">
-        {prompt ? <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} view={view} id={id} /> : <Idle view={view} watching={watching} id={id} />}
+        {prompt ? <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} view={view} id={id} /> : <Errands view={view} id={id} watching={watching} list={held ?? me.errands} send={act} onHold={setHeld} />}
       </section>
     </main>
   );
@@ -352,23 +356,6 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
         </>
       )}
     </section>
-  );
-}
-
-function Idle({ view, watching, id }: { view: PhoneView; watching: boolean; id: number }) {
-  const who = view.wait.ids.filter((x) => x !== id).map((x) => view.players.find((p) => p.id === x)!).filter(Boolean);
-  if (watching || !who.length) return <p className="idle">Смотри на планшет</p>;
-  return (
-    <p className="idle">
-      <Piece id={who[0].piece} color={who[0].color} />
-      {who.length > 1 ? (
-        <span>Ждём остальных</span>
-      ) : (
-        <span>
-          <b>{who[0].name}</b> {view.wait.text}
-        </span>
-      )}
-    </p>
   );
 }
 

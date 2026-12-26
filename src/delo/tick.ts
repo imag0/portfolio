@@ -1,5 +1,5 @@
 import { botAction } from "./bot";
-import { act, addBot, addPlayer, createGame, upgrade, expire, finishGame, fits, log, pace, pl, promptFor, settle, startGame, waiting } from "./engine";
+import { act, addBot, addPlayer, createGame, errand, errandsFor, isErrand, upgrade, expire, finishGame, fits, log, pace, pl, promptFor, settle, startGame, waiting } from "./engine";
 import type { Action, Claim, Game, Mode, Rng } from "./types";
 import type { PieceId } from "./content";
 
@@ -17,8 +17,13 @@ export type HostAction =
   | { do: "claim"; c: string; ok: boolean }
   | { do: "again" };
 
+/** Может ли игрок сейчас прислать дело на стороне. */
+const busyable = (g: Game, id: number) => {
+  const list = errandsFor(g, id);
+  return !!list && (list.free || list.lots.length > 0);
+};
 /** Чьи ящики сейчас стоит читать. */
-export const listening = (g: Game): number[] => (g.phase === "lobby" ? [0, 1, 2, 3] : waiting(g).filter((id) => !pl(g, id).bot));
+export const listening = (g: Game): number[] => (g.phase === "lobby" ? [0, 1, 2, 3] : g.players.filter((p) => !p.bot && (promptFor(g, p.id) || busyable(g, p.id))).map((p) => p.id));
 
 export function tick(g: Game, boxes: Map<number, Inbox>, now: number, action: HostAction | null, rnd: Rng, claim: Claim | null = null): boolean {
   const before = JSON.stringify({ ...g, lastTick: 0, elapsed: 0 });
@@ -48,6 +53,8 @@ export function tick(g: Game, boxes: Map<number, Inbox>, now: number, action: Ho
       // ключ вопроса меняется после каждого ответа, поэтому второе нажатие ни к чему не подходит
       if (box?.move && box.tok === p.tok && fits(g, id, box.move)) act(g, id, { a: box.move.a, v: box.move.v }, rnd);
     }
+    // дела на стороне после ходов: на того, кто уже решил, куда идёт, засада не действует
+    for (const [id, box] of boxes) if (box.move && isErrand(box.move.a) && g.players.some((p) => p.id === id && !p.bot && p.tok === box.tok)) errand(g, id, box.move);
     expire(g, now, rnd);
     // партию из старой версии могли открыть на вопросе, которого больше нет
     if (!waiting(g).length) settle(g, rnd);

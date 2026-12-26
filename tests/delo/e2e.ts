@@ -113,6 +113,49 @@ async function shot(page: Page, name: string, limit = 1) {
   await page.screenshot({ path: `${SHOTS}/${name}${n ? `-${n + 1}` : ""}.png` }).catch(() => {});
 }
 
+/** Что телефон сделал, пока ходили другие. */
+const gigs = new Map<string, number>();
+async function errands(page: Page) {
+  const buttons = page.locator(".errands .btn:enabled");
+  const n = await buttons.count();
+  if (!n) {
+    // вопрос перебил дело на полпути, а потом ушёл: закрываем панель
+    if (!(await page.locator(".errand .btn.quiet:enabled").count())) return false;
+    await page.locator(".errand .btn.quiet:enabled").first().click({ timeout: 500 });
+    return true;
+  }
+  await shot(page, "phone-idle");
+  if (Math.random() < 0.5) return false;
+  const button = buttons.nth(Math.floor(Math.random() * n));
+  const what = (await button.innerText()).split("\n")[0];
+  await button.click({ timeout: 600 });
+  const panel = page.locator(".errand");
+  await panel.waitFor({ timeout: 800 });
+  const name = `${what} ${(await panel.locator("h1").innerText()).trim()}`;
+  await shot(page, `errand-${name}`);
+  if (what === "Засада") await panel.locator(".cells button").first().click({ timeout: 600 });
+  else if (what === "Строить") {
+    await panel.locator("button[aria-label^='Добавить этаж']:enabled").first().click({ timeout: 600 });
+    await panel.locator(".stack.two .btn.main").click({ timeout: 600 });
+  } else if (await panel.locator(".cups").count()) {
+    await panel.locator(".cups").dispatchEvent("pointerdown");
+    await panel.locator("strong", { hasText: "Где шарик" }).waitFor({ timeout: 9000 });
+    await shot(page, "errand-cups-pick");
+    await panel.locator(".cups-row button").first().dispatchEvent("pointerdown");
+    await pause(500);
+    await shot(page, "errand-cups-done");
+  } else {
+    const field = panel.locator(".speed");
+    await field.dispatchEvent("pointerdown");
+    if (await panel.locator(".speed.tap").count()) for (let i = 0; i < 12; i++) await field.dispatchEvent("pointerdown").catch(() => {});
+    else await pause(700);
+    await field.dispatchEvent("pointerdown").catch(() => {});
+    await pause(300);
+    await shot(page, `errand-done-${name}`);
+  }
+  gigs.set(name, (gigs.get(name) ?? 0) + 1);
+  return true;
+}
 /** Что успело случиться в партии: по записям журнала. */
 const seen = new Map<string, number>();
 let lastLog = 0;
@@ -120,8 +163,8 @@ let lastLog = 0;
 /** Отвечает на вопрос так, как это сделал бы человек: зажимает, смахивает, жмёт. */
 async function answer(phone: Phone): Promise<boolean> {
   const { page } = phone;
-  const ask = page.locator(".ask:not(.sent)");
-  if (!(await ask.count())) return false;
+  const ask = page.locator(".ask:not(.sent):not(.errand)");
+  if (!(await ask.count())) return errands(page).catch(() => false);
   try {
     const kind = ((await ask.getAttribute("class", { timeout: 500 })) ?? "").match(/kind-(\w+)/)?.[1] ?? "";
     const title = (await ask.locator("h1").innerText({ timeout: 500 })).slice(0, 26);
@@ -452,6 +495,7 @@ async function fullGame(browser: Browser) {
   await shot(phones.find((p) => p !== winner)!.page, "phone-final");
   assert.ok((await tablet.locator(".final h1").innerText()).includes(winner.name));
   say(`победа: ${winner.name}. Кругов: ${end.round}, решений с телефонов: ${total()}, виды вопросов: ${[...new Set(phones.flatMap((p) => [...p.kinds]))].join(", ")}`);
+  say(`в чужой ход: ${[...gigs].map(([k, n]) => `${k} ${n}`).join(", ")}`);
   say(`показано: ${[...seen].map(([k, n]) => `${k} ${n}`).join(", ")}`);
 
   // ещё партию тем же составом, без нового входа

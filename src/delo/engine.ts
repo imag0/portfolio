@@ -1,6 +1,6 @@
 import { ALLEYS, CASINO, CELLS, DISTRICTS, MAX_LEVEL, RING_SIZE, alleyAt, buildCost, bypassed, isAsset, pointsOf, priceOf } from "./board";
-import { ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, EVENTS, FRIENDS, HORSES, JOBS, LAWS, MISSIONS, NEWS, ODD_JOBS, PIECES, type CardKind, type GameEvent, type LawId, type Mission, type MissionId, type NewsId, type PieceId } from "./content";
-import type { Action, Award, BetResult, Bets, CasinoGame, CellChoice, Claim, DuelGame, Frame, Game, Hands, Law, Log, Option, Player, PlayingCard, Prompt, RaceMove, Reason, Rng, Side, Source, TargetFor, Way, WayChoice } from "./types";
+import { ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, EVENTS, FRIENDS, ERRANDS, HORSES, JOBS, LAWS, MISSIONS, NEWS, ODD_JOBS, PIECES, type CardKind, type GameEvent, type LawId, type Mission, type MissionId, type NewsId, type PieceId } from "./content";
+import type { Action, Award, BetResult, Bets, CasinoGame, CellChoice, Claim, DuelGame, ErrandGame, Errands, Frame, Game, Hands, Law, Log, Lot, Option, Player, PlayingCard, Prompt, RaceMove, Reason, Rng, Side, Source, TargetFor, Way, WayChoice } from "./types";
 
 /**
  * Правила «Семейного дела»: чистые функции, без сети и часов.
@@ -44,6 +44,10 @@ export const TAKEOVER = 2;
 export const POCKET = 300;
 export const STEP = 100;
 export const CHEAT_FINE = 200;
+/** Халтура: сколько платят за чистую работу. */
+export const ERRAND = 50;
+/** Засада: во столько раз больше платит гость. */
+export const AMBUSH = 2;
 /** Фургон: с чего начинает, сколько добавляет за ход и сколько в него влезает. */
 export const VAN = { from: 200, add: 40, max: 1000 };
 /** Даже при самом кривом взломе из фургона выпадает эта доля. */
@@ -61,7 +65,7 @@ const RENT_LEVEL = [2, 4, 7, 10];
 const MS: Record<string, number> = {
   turn: 800, roll: 2300, gift: 2600, news: 5200, mission: 3400, pig: 2300, triple: 2200, lap: 1700, buy: 2300, pay: 1700, event: 2600, raid: 4200, casino: 2600, roulette: 6200, race: 9000,
   duel: 2000, step: 1500, duelwin: 2600, brawl: 2600, build: 2200, steal: 2400, broke: 4600, back: 2600, loan: 1700, job: 3200, deal: 2000,
-  auction: 1200, sold: 2200, card: 2400, toll: 2000, caught: 2800, split: 4200, crew: 1600, lift: 2200, swap: 2400, ride: 1700, van: 3600, council: 3000, law: 6200, note: 600, sell: 1500, final: 3000,
+  auction: 1200, sold: 2200, card: 2400, toll: 2000, caught: 2800, split: 4200, crew: 1600, lift: 2200, swap: 2400, ride: 1700, van: 3600, ambush: 3000, council: 3000, law: 6200, note: 600, sell: 1500, final: 3000,
 };
 
 /** Ускорение партии для автотеста: анимации короче, часы быстрее. В обычной игре всегда 1. */
@@ -155,6 +159,9 @@ export function createGame(code: string, host: string, session: string, key: str
 
 export const cleanName = (name: unknown) => String(name ?? "").replace(/[\p{C}|{}<>]/gu, "").replace(/\s+/g, " ").trim().slice(0, 12);
 
+/** Новое дело на время ожидания. */
+const restOf = (n: number, job: number): Player["idle"] => ({ n, free: true, job: job % ERRANDS.length, trap: null, note: "" });
+
 export function addPlayer(g: Game, seat: { id: number; tok: string; j?: string; name: string; piece?: PieceId; bot?: boolean }) {
   if (g.phase !== "lobby" || g.players.length >= MAX_PLAYERS || g.players.some((p) => p.id === seat.id)) return;
   const taken = g.players.map((p) => p.piece);
@@ -163,7 +170,7 @@ export function addPlayer(g: Game, seat: { id: number; tok: string; j?: string; 
   let name = base;
   for (let n = 2; g.players.some((p) => p.name.toLowerCase() === name.toLowerCase()); n++) name = `${base} ${n}`;
   g.players.push({
-    id: seat.id, tok: seat.tok, j: seat.j, name, piece, bot: !!seat.bot, clean: START_CLEAN, dirty: 0, debt: 0, at: 0, laps: 0, broke: false, cards: [], fresh: [], mission: null, grit: 1, step: true, flat: false, thefts: [], done: {}, raided: null,
+    id: seat.id, tok: seat.tok, j: seat.j, name, piece, bot: !!seat.bot, clean: START_CLEAN, dirty: 0, debt: 0, at: 0, laps: 0, broke: false, cards: [], fresh: [], mission: null, grit: 1, step: true, flat: false, thefts: [], idle: restOf(0, seat.id), done: {}, raided: null,
     stats: { borrowed: 0, rat: 0, duels: 0, broke: 0, washed: 0 },
   });
   g.players.sort((a, b) => a.id - b.id);
@@ -244,6 +251,7 @@ export function upgrade(g: Game): Game {
     p.step ??= true;
     p.flat ??= false;
     p.thefts ??= [];
+    p.idle ??= restOf(0, p.id);
   }
   g.stack = g.stack.flatMap((frame): Frame[] => {
     const f = frame as unknown as { t: string; pid: number; stage?: string; stake?: number; bets?: unknown; options?: string[]; game?: string; picks?: object };
@@ -323,6 +331,8 @@ function beginTurn(g: Game, index: number, rnd: Rng) {
   driveVan(g, rnd);
   log(g, "turn", p.id, `Ходит ${p.name}`);
   push(g, { t: "turn", pid: p.id, stage: "start" });
+  // подсадные тоже не скучают
+  for (const x of others(g, p.id)) if (x.bot && x.idle.free && rnd() < 0.4) botErrand(g, x, rnd);
 }
 
 /** Фургон едет навстречу фигуркам, на клетку-другую за ход, и по дороге собирает выручку. */
@@ -339,6 +349,9 @@ function driveVan(g: Game, rnd: Rng) {
 }
 
 function nextTurn(g: Game, pid: number, rnd: Rng) {
+  // отходил: ребята с засады свободны, можно снова чем-нибудь заняться
+  const done = pl(g, pid);
+  done.idle = restOf(done.idle.n + 1, done.idle.job + 1 + Math.floor(rnd() * (ERRANDS.length - 1)));
   const index = g.players.findIndex((p) => p.id === pid) + 1;
   if (index < g.players.length) return beginTurn(g, index, rnd);
   g.round++;
@@ -529,6 +542,26 @@ function build(g: Game, p: Player, plan: Record<number, number>, cost: number) {
   log(g, "build", p.id, cells.length > 1 ? `${p.name} строит сразу в ${cells.length} местах` : `${p.name} строит: ${CELLS[cells[0]].name}`, { cell: cells[0], cells, levels, level: g.assets[cells[0]].level, amount: cost }, 1500 + cells.length * 700);
 }
 const buildable = (g: Game, p: Player) => ownedBy(g, p.id).filter((c) => c !== CASINO && g.assets[c].level < MAX_LEVEL && hasDistrict(g, p.id, CELLS[c].district));
+const lotsOf = (g: Game, p: Player): Lot[] =>
+  buildable(g, p).map((c) => {
+    const level = g.assets[c].level;
+    return { id: c, name: CELLS[c].name, district: CELLS[c].district, level, max: MAX_LEVEL, cost: buildNow(g, p, c), rents: RENT_LEVEL.slice(level).map((k) => tens(CELLS[c].rent * k * heat(g))) };
+  });
+/** План стройки с телефона: что и сколько. null, если так построить нельзя. */
+function planOf(g: Game, p: Player, value: unknown): { plan: Record<number, number>; cost: number } | null {
+  if (!value || typeof value !== "object") return null;
+  const plan: Record<number, number> = {};
+  let cost = 0;
+  for (const [key, count] of Object.entries(value as Record<string, unknown>)) {
+    const c = Number(key);
+    const n = Number(count);
+    if (!n) continue;
+    if (!buildable(g, p).includes(c) || !Number.isInteger(n) || n < 0 || g.assets[c].level + n > MAX_LEVEL) return null;
+    plan[c] = n;
+    cost += buildNow(g, p, c) * n;
+  }
+  return cost && cost <= p.clean ? { plan, cost } : null;
+}
 const canBuild = (g: Game, p: Player) => buildable(g, p).some((c) => p.clean >= buildNow(g, p, c));
 
 // ---------- выбор хода ----------
@@ -624,7 +657,7 @@ function wayText(g: Game, p: Player, l: Way): WayChoice {
     } else if (owner === p.id) sub = "Твоя точка, отдыхай";
     else if (shut(g, l.cell)) sub = "Закрыто санэпидстанцией, дани нет";
     else {
-      sub = `Дань ${money(rentOf(g, l.cell))}: ${pl(g, owner).name}${canTake(g, p, l.cell) ? `. Можно предложить ${money(priceOf(l.cell) * TAKEOVER)} за неё` : ""}`;
+      sub = `Дань ${money(rentOf(g, l.cell))}: ${pl(g, owner).name}${canTake(g, p, l.cell) ? `. Можно предложить ${money(priceOf(l.cell) * TAKEOVER)} за неё` : ""}${pl(g, owner).idle.trap !== null ? ". У хозяина где-то засада: может быть вдвое" : ""}`;
       tone = "danger";
     }
   }
@@ -744,7 +777,15 @@ function arrive(g: Game, p: Player, rnd: Rng) {
         if (canTake(g, p, cell.id)) push(g, { t: "takeover", pid: p.id, cell: cell.id });
         return;
       }
-      push(g, { t: "rent", pid: p.id, cell: cell.id, amount: rentOf(g, cell.id) });
+      const host = pl(g, owner);
+      const trap = host.idle.trap === cell.id && !host.broke;
+      const rent = rentOf(g, cell.id) * (trap ? AMBUSH : 1);
+      if (trap) {
+        host.idle.trap = null;
+        host.idle.note = `Засада сработала: ${cell.name}`;
+        log(g, "ambush", p.id, `Засада! ${host.name} уже ждёт`, { cell: cell.id, owner, amount: rent });
+      }
+      push(g, { t: "rent", pid: p.id, cell: cell.id, amount: rent });
       return;
     case "event":
       return runEvent(g, p, EVENTS[draw(g, "events", EVENTS.length, rnd)], rnd);
@@ -1435,10 +1476,7 @@ export function promptFor(g: Game, pid: number): Prompt | null {
       if (f.pid !== pid) return null;
       return {
         kind: "build", key, title: "Что строим?", text: "Сколько угодно за один раз", wait: "выбирает стройку", clean: p.clean,
-        lots: buildable(g, p).map((c) => {
-          const level = g.assets[c].level;
-          return { id: c, name: CELLS[c].name, district: CELLS[c].district, level, max: MAX_LEVEL, cost: buildNow(g, p, c), rents: RENT_LEVEL.slice(level).map((k) => tens(CELLS[c].rent * k * heat(g))) };
-        }),
+        lots: lotsOf(g, p),
       };
     case "buy": {
       if (f.pid !== pid) return null;
@@ -1696,6 +1734,86 @@ function casinoPrompt(g: Game, f: Casino, p: Player, key: string, choice: Choice
   ], wait);
 }
 
+// ---------- пока ходят другие ----------
+
+/** Строить чужим ходом можно, только пока ничьи ставки, торги и платежи не считаются: чтобы деньги не ушли из-под них. */
+const QUIET = new Set(["turn", "choose", "affairs", "build", "rat", "trick", "shark", "job", "buy", "note"]);
+const calm = (g: Game) => g.stack.every((f) => QUIET.has(f.t));
+/** Где есть смысл ждать гостей. */
+const trapSpots = (g: Game, id: number) => ownedBy(g, id).filter((c) => rentOf(g, c) > 0);
+
+/** Чем заняться, пока ходят другие. Никого не задерживает: не выбрал, и ладно. */
+export function errandsFor(g: Game, pid: number): Errands | null {
+  const p = g.players.find((x) => x.id === pid);
+  const turn = turnOf(g);
+  if (g.phase !== "play" || !p || p.broke || !turn || turn.pid === pid) return null;
+  const { game, title, text } = ERRANDS[p.idle.job];
+  return {
+    key: `i${pid}.${p.idle.n}`,
+    free: p.idle.free,
+    job: { game, title, text, pay: ERRAND },
+    spots: p.idle.free ? trapSpots(g, pid).map((c) => cellChoice(g, c, `Дань ${money(rentOf(g, c))}, с засадой ${money(rentOf(g, c) * AMBUSH)}`)) : [],
+    trap: p.idle.trap === null ? null : CELLS[p.idle.trap].name,
+    lots: canBuild(g, p) && calm(g) && !promptFor(g, pid) ? lotsOf(g, p) : [],
+    clean: p.clean,
+    note: p.idle.note,
+  };
+}
+
+/** Сколько платят за халтуру: null, если такого результата не бывает. */
+export function wage(game: ErrandGame, value: unknown): number | null {
+  if (game === "cups") return value === 1 ? ERRAND : value === 0 ? 10 : null;
+  const read = readScore(game, value);
+  if (read === null) return null;
+  const n = Number(read);
+  if (game === "stop") return Math.max(10, tens(ERRAND * (1 - n / 700)));
+  if (game === "tap") return Math.min(ERRAND, Math.max(10, tens((n / 30) * ERRAND)));
+  return n >= FALSE_START ? 0 : n <= 320 ? ERRAND : n <= 420 ? 40 : n <= 550 ? 30 : 20;
+}
+
+const ERRAND_MOVES = ["errand", "ambush", "raise"];
+export const isErrand = (a: string) => ERRAND_MOVES.includes(a);
+
+/** Дело на стороне. Номер вопроса не растёт: у того, кто ходит, ничего не сбивается. */
+export function errand(g: Game, pid: number, move: { key: string } & Action): boolean {
+  const p = g.players.find((x) => x.id === pid);
+  // халтуру засчитываем, даже если пока играл, дошла очередь отвечать
+  if (g.phase !== "play" || !p || p.broke || move.key !== `i${pid}.${p.idle.n}`) return false;
+  if (move.a === "raise") {
+    const order = errandsFor(g, pid)?.lots.length ? planOf(g, p, move.v) : null;
+    if (!order) return false;
+    build(g, p, order.plan, order.cost);
+    p.idle.n++;
+    return true;
+  }
+  if (!p.idle.free) return false;
+  if (move.a === "errand") {
+    const pay = wage(ERRANDS[p.idle.job].game, move.v);
+    if (pay === null) return false;
+    p.dirty += pay;
+    count(p, "errand");
+    p.idle.note = pay ? `Подработка: +${money(pay)} грязными` : "Фальстарт. Сегодня без денег";
+  } else if (move.a === "ambush") {
+    const cell = Number(move.v);
+    if (!trapSpots(g, pid).includes(cell) || turnOf(g)?.pid === pid) return false;
+    p.idle.trap = cell;
+    p.idle.note = "";
+  } else return false;
+  p.idle.free = false;
+  p.idle.n++;
+  return true;
+}
+
+function botErrand(g: Game, p: Player, rnd: Rng) {
+  const key = `i${p.id}.${p.idle.n}`;
+  const spots = trapSpots(g, p.id);
+  if (spots.length && rnd() < 0.5) errand(g, p.id, { key, a: "ambush", v: any(spots, rnd) });
+  else {
+    p.idle.job = 0;
+    errand(g, p.id, { key, a: "errand", v: Math.floor(rnd() * 500) });
+  }
+}
+
 /** Кого сейчас ждут. */
 export const waiting = (g: Game) => (g.phase === "play" ? g.players.filter((p) => promptFor(g, p.id)).map((p) => p.id) : []);
 
@@ -1913,19 +2031,10 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
     case "build": {
       if (action.a === "back") return !!pop(g);
       if (action.a !== "build" || !action.v || typeof action.v !== "object") return false;
-      const plan: Record<number, number> = {};
-      let cost = 0;
-      for (const [key, value] of Object.entries(action.v as Record<string, unknown>)) {
-        const c = Number(key);
-        const n = Number(value);
-        if (!n) continue;
-        if (!buildable(g, p).includes(c) || !Number.isInteger(n) || n < 0 || g.assets[c].level + n > MAX_LEVEL) return false;
-        plan[c] = n;
-        cost += buildNow(g, p, c) * n;
-      }
-      if (!cost || cost > p.clean) return false;
+      const order = planOf(g, p, action.v);
+      if (!order) return false;
       pop(g);
-      build(g, p, plan, cost);
+      build(g, p, order.plan, order.cost);
       return true;
     }
     case "buy":

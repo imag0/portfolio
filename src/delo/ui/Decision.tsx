@@ -233,7 +233,7 @@ function Go({ prompt, answer, sent, view, id }: { prompt: Extract<Prompt, { kind
 }
 
 /** Стройка: набрать сколько угодно уровней в разных местах и заплатить один раз. */
-function Building({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "build" }>; answer: Answer; sent: boolean }) {
+export function Building({ prompt, answer, sent }: { prompt: Pick<Extract<Prompt, { kind: "build" }>, "lots" | "clean">; answer: Answer; sent: boolean }) {
   const [plan, setPlan] = useState<Record<number, number>>({});
   const of = (id: number) => plan[id] ?? 0;
   const cost = prompt.lots.reduce((n, l) => n + l.cost * of(l.id), 0);
@@ -320,7 +320,7 @@ function Bet({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "bet" }
 }
 
 /** Взлом сейфа: стрелка бегает по шкале, остановить её надо в центре. */
-function Stopper({ sent, onDone }: { sent: boolean; onDone: (miss: number) => void }) {
+export function Stopper({ sent, label = "Точность взлома", onDone }: { sent: boolean; label?: string; onDone: (miss: number) => void }) {
   const [stage, setStage] = useState<"ready" | "run" | "done">("ready");
   const [at, setAt] = useState(-1);
   const start = useRef(0);
@@ -353,13 +353,13 @@ function Stopper({ sent, onDone }: { sent: boolean; onDone: (miss: number) => vo
       <i className="dial" aria-hidden="true">
         <b style={{ left: `${50 + at * 48}%` }} />
       </i>
-      <span>{stage === "ready" ? "Нажми, и стрелка побежит" : stage === "run" ? "Жми, когда стрелка в зелёном" : "Точность взлома"}</span>
+      <span>{stage === "ready" ? "Нажми, и стрелка побежит" : stage === "run" ? "Жми, когда стрелка в зелёном" : label}</span>
     </button>
   );
 }
 
 /** Натапать как можно больше. Часы идут с первого касания. */
-function Tapper({ seconds, sent, onDone }: { seconds: number; sent: boolean; onDone: (count: number) => void }) {
+export function Tapper({ seconds, sent, onDone }: { seconds: number; sent: boolean; onDone: (count: number) => void }) {
   const [count, setCount] = useState(0);
   const [left, setLeft] = useState<number | null>(null);
   const total = useRef(0);
@@ -396,7 +396,7 @@ function Tapper({ seconds, sent, onDone }: { seconds: number; sent: boolean; onD
 }
 
 /** Нажать, как только позеленеет. Раньше времени — фальстарт. */
-function Signal({ sent, onDone }: { sent: boolean; onDone: (ms: number) => void }) {
+export function Signal({ sent, onDone }: { sent: boolean; onDone: (ms: number) => void }) {
   const [stage, setStage] = useState<"ready" | "wait" | "go" | "early">("ready");
   const shown = useRef(0);
   useEffect(() => {
@@ -558,7 +558,7 @@ function Pile({ label, source, sent, tried, onTry, onPay }: { label: string; sou
   );
 }
 
-function Cells({ cells, picked, disabled, onPick }: { cells: CellChoice[]; picked?: number[]; disabled?: boolean; onPick: (id: number) => void }) {
+export function Cells({ cells, picked, disabled, onPick }: { cells: CellChoice[]; picked?: number[]; disabled?: boolean; onPick: (id: number) => void }) {
   return (
     <div className="cells">
       {cells.map((c) => (

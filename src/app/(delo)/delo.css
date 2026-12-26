@@ -241,6 +241,20 @@ html:has(.phone) { font-size: 13px; }
   .asked .decision { flex: 1 1 0; min-height: 0; border-top: 0; display: flex; }
   .idle { display: flex; align-items: center; justify-content: center; gap: .8rem; min-height: 5rem; font-size: 1.3rem; font-weight: 500; line-height: 1.2; }
   .idle .piece { width: 4.2rem; height: 4.2rem; }
+  /* дела, пока ходят другие */
+  .errands { display: grid; gap: .6rem; }
+  .errands .idle { min-height: 3.6rem; }
+  .errands .idle .piece { width: 3.4rem; height: 3.4rem; }
+  .errand-note { text-align: center; font-size: 1.15rem; font-weight: 700; background: #fff3c4; border-radius: .8rem; padding: .55rem .8rem; }
+  .phone:has(.errand) .property { display: none; }
+  .phone:has(.errand) .decision { flex: 1 1 0; min-height: 0; border-top: 0; display: flex; padding-top: .8rem; }
+  .cups { flex: 1 1 0; min-height: 16rem; display: grid; align-content: center; gap: 2.4rem; justify-items: center; background: #0f6b3f; color: #ffffff; border-radius: 1.6rem; touch-action: none; overflow: hidden; }
+  .cups strong { font: 900 2.8rem/1 var(--font-display); }
+  .cups-row { position: relative; width: min(26rem, 88%); aspect-ratio: 3 / 1.3; }
+  .cups-row button { position: absolute; left: 0; top: 0; width: 33.33%; background: none; border: 0; padding: 0 3%; translate: calc(var(--x) * 100%) 0; transition: translate .3s ease-in-out; }
+  .cups-row svg { display: block; width: 100%; overflow: visible; }
+  .cups-row .cup { transition: translate .22s ease-out; }
+  .cups-row .up .cup { translate: 0 -46px; }
   .ask { width: 100%; display: flex; flex-direction: column; gap: .8rem; min-height: 0; overflow-y: auto; }
   .question { position: relative; margin-block: auto; text-align: center; padding: 0 .2rem; }
   .question h1 { font-size: clamp(2.3rem, 11vw, 3.3rem); }

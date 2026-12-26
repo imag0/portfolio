@@ -1,5 +1,5 @@
 import { botAction } from "../../src/delo/bot";
-import { act, addPlayer, createGame, expire, pl, promptFor, shuffle, startGame, waiting } from "../../src/delo/engine";
+import { act, addPlayer, createGame, errand, errandsFor, expire, pl, promptFor, shuffle, startGame, waiting } from "../../src/delo/engine";
 import { PIECES } from "../../src/delo/content";
 import type { Game, Rng } from "../../src/delo/types";
 
@@ -43,6 +43,15 @@ export function simulate(seed: number, players: number, check?: (g: Game) => voi
     g.lastTick = now;
     const before = g.players.reduce((n, p) => n + p.stats.broke, 0);
     const id = ids[Math.floor(rnd() * ids.length)];
+    // пока один думает, остальные заняты: кто подрабатывает, кто ставит засаду, кто строит
+    for (const p of g.players) {
+      const list = errandsFor(g, p.id);
+      if (!list || rnd() > 0.12) continue;
+      const lot = list.lots.find((l) => l.level < l.max && l.cost <= list.clean);
+      if (lot && rnd() < 0.5) errand(g, p.id, { key: list.key, a: "raise", v: { [lot.id]: 1 } });
+      else if (list.free && list.spots.length && rnd() < 0.5) errand(g, p.id, { key: list.key, a: "ambush", v: list.spots[Math.floor(rnd() * list.spots.length)].id });
+      else if (list.free) errand(g, p.id, { key: list.key, a: "errand", v: list.job.game === "cups" ? Number(rnd() < 0.6) : list.job.game === "tap" ? 25 : Math.floor(200 + rnd() * 300) });
+    }
     const prompt = promptFor(g, id)!;
     if (!act(g, id, botAction(g, id, prompt, rnd), rnd) && !expire(g, now, rnd)) throw new Error(`ответ не подошёл: ${prompt.kind} «${prompt.title}» ${JSON.stringify(g.stack.at(-1))}`);
     if (g.players.reduce((n, p) => n + p.stats.broke, 0) > before) brokeAt.push(g.elapsed / 60000);

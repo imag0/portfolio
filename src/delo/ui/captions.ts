@@ -39,6 +39,8 @@ export function captionFor(log: Log, view: PublicView): Caption | null {
       return { title: log.text, sub: Number(d.levels) > 1 ? `Этажей: ${d.levels}` : `Уровень ${d.level}`, amount: d.amount ? money(Number(d.amount)) : undefined, tone: "good" };
     case "toll":
       return { title: log.text, sub: `Платит за проезд: ${(d.tolls as { to: number; sum: number }[]).map((t) => `${name(t.to)} ${money(t.sum)}`).join(", ")}`, amount: money(Number(d.amount)) };
+    case "ambush":
+      return { title: log.text, sub: "Двойная дань. Ребята стояли тут не просто так", amount: money(Number(d.amount)), tone: "bad", after: 0.2 };
     case "caught":
       return { title: log.text, tone: "bad" };
     case "swap":
@@ -141,6 +143,8 @@ export function soundFor(log: Log): Sound | null {
       return "siren";
     case "toll":
       return "coins";
+    case "ambush":
+      return "ambush";
     case "caught":
       return "caught";
     case "swap":

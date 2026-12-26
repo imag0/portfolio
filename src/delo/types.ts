@@ -39,6 +39,8 @@ export type Player = {
   flat: boolean;
   /** что вытащили из заначки, пока хозяин не знает */
   thefts: { by: number; amount: number }[];
+  /** чем занят, пока ходят другие: одно дело между своими ходами. n растёт с каждым делом: второе нажатие не засчитается */
+  idle: { n: number; free: boolean; job: number; /** своя точка, где ждут ребята */ trap: number | null; note: string };
   /** счётчики для поручений */
   done: Record<string, number>;
   /** сколько нашли при последней облаве: единственный раз, когда грязные видны всем */
@@ -218,3 +220,7 @@ export type Prompt = Base &
     | { kind: "stop" }
     | { kind: "ttt"; board: string; mark: string }
   );
+
+export type ErrandGame = "stop" | "quick" | "tap" | "cups";
+/** Дела, пока ходят другие: их можно не замечать, партия никого не ждёт. Видит только сам игрок. */
+export type Errands = { key: string; free: boolean; job: { game: ErrandGame; title: string; text: string; pay: number }; spots: CellChoice[]; trap: string | null; lots: Lot[]; clean: number; note: string };

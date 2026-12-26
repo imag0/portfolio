@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { PIECES, type PieceId } from "@/delo/content";
-import { MAX_PLAYERS, cleanName, createGame, fits, pace, promptFor } from "@/delo/engine";
+import { MAX_PLAYERS, cleanName, createGame, errandsFor, fits, isErrand, pace, promptFor } from "@/delo/engine";
 import { hash, newKey, seal, unseal } from "@/delo/seal";
 import { loadBox, loadBoxes, loadClaim, loadGame, loadKeys, saveBox, saveClaim, saveGame, saveKeyFor } from "@/delo/store";
 import { listening, tick, type HostAction, type Inbox } from "@/delo/tick";
@@ -144,7 +144,11 @@ async function act(body: Body, g: Game) {
     return reply({ ok: true });
   }
   const move = { key: text(body.key), a: text(body.a, 12), v: body.v };
-  if (!promptFor(g, id) || !fits(g, id, move)) return fail("late", 409);
+  if (isErrand(move.a)) {
+    const errands = errandsFor(g, id);
+    // дошла очередь, пока играл: пусть решит планшет
+    if (errands && errands.key !== move.key) return fail("late", 409);
+  } else if (!promptFor(g, id) || !fits(g, id, move)) return fail("late", 409);
   await saveBox(g.code, id, { ...box, move });
   return reply({ ok: true });
 }

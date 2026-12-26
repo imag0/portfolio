@@ -3,11 +3,11 @@ import { describe, it } from "node:test";
 import { ALLEYS, CASINO, CASINO_PRICE, CELLS, DISTRICTS, RING_PATH, RING_SIZE, buildCost, bypassed, pointsOf, priceOf } from "../../src/delo/board";
 import { ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, DISTRICT_PERKS, EVENTS, HORSES, JOBS, LAWS, MISSIONS, PIECES, type LawId, type PieceId } from "../../src/delo/content";
 import {
-  BANANA, BET, CHEAT_FINE, COLLECT, COUNCIL_EVERY, JACK, JACKPOT, TICKET, VAN, VAN_MIN, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, PASS, POCKET, STEP, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, waysOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentOf, sellPrice, settle, startGame, total, tttWinner,
+  AMBUSH, BANANA, BET, CHEAT_FINE, ERRAND, errand, errandsFor, wage, COLLECT, COUNCIL_EVERY, JACK, JACKPOT, TICKET, VAN, VAN_MIN, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, PASS, POCKET, STEP, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, waysOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentOf, sellPrice, settle, startGame, total, tttWinner,
   waiting, washOf, worthOf,
 } from "../../src/delo/engine";
 import { hash, newKey, seal, unseal } from "../../src/delo/seal";
-import { canUndo, tick, type Inbox } from "../../src/delo/tick";
+import { canUndo, listening, tick, type Inbox } from "../../src/delo/tick";
 import type { Frame, Game, PlayingCard, Prompt, Rng } from "../../src/delo/types";
 import { phoneView, publicView } from "../../src/delo/view";
 import { newGame, seeded } from "./sim";
@@ -1669,5 +1669,112 @@ describe("Четвёртая версия: фургон, совет, джекп�
     g.stack = [{ t: "mission", open: { [c.id]: ["guess", "lap"] }, n: 9 } as unknown as Frame];
     upgrade(g);
     assert.deepEqual((g.stack[0] as Extract<Frame, { t: "mission" }>).open[c.id], ["lap"]);
+  });
+});
+
+describe("Пока ходят другие", () => {
+  const errandKey = (g: Game, id: number) => errandsFor(g, id)!.key;
+  it("халтура: платят по ловкости, один раз между ходами, вопрос ходящего не сбивается", () => {
+    const { g, a, b } = table();
+    const asked = ask(g, a.id).key;
+    assert.equal(errandsFor(g, a.id), null, "в свой ход халтуры нет");
+    b.idle.job = 0;
+    const key = errandKey(g, b.id);
+    assert.equal(errand(g, b.id, { key, a: "errand", v: "много" }), false);
+    assert.ok(errand(g, b.id, { key, a: "errand", v: 0 }));
+    assert.equal(b.dirty, ERRAND);
+    assert.equal(errand(g, b.id, { key, a: "errand", v: 0 }), false, "двойное нажатие не платит дважды");
+    assert.equal(errand(g, b.id, { key: errandKey(g, b.id), a: "errand", v: 0 }), false, "и второй раз до своего хода нельзя");
+    assert.equal(ask(g, a.id).key, asked);
+    assert.deepEqual(waiting(g), [a.id], "партия никого не ждёт");
+    assert.equal(b.done.errand, 1);
+  });
+  it("халтура: расценки не выходят за рамки", () => {
+    for (const [game, good, bad] of [["stop", 0, 1000], ["tap", 40, 0], ["quick", 200, 99999], ["cups", 1, 0]] as const) {
+      assert.equal(wage(game, good), ERRAND, game);
+      const low = wage(game, bad)!;
+      assert.ok(low >= 0 && low <= 10, `${game}: ${low}`);
+      for (const junk of ["x", -5, null, {}, 1e99]) assert.ok((wage(game, junk) ?? 0) <= ERRAND);
+    }
+    assert.equal(wage("cups", 7), null);
+  });
+  it("дело обновляется, когда игрок отходил", () => {
+    const { g, a, b } = table();
+    b.idle = { ...b.idle, free: false, trap: 1 };
+    g.stack = [{ t: "turn", pid: a.id, stage: "end", n: 1 }];
+    settle(g, rnd);
+    assert.equal(b.idle.trap, 1, "засада стоит до конца своего хода");
+    g.stack = [{ t: "turn", pid: b.id, stage: "end", n: 5 }];
+    settle(g, rnd);
+    assert.deepEqual([b.idle.free, b.idle.trap], [true, null]);
+  });
+  it("засада: гость платит вдвойне, один раз, а где она, не знает никто", () => {
+    const { g, a, b } = table();
+    own(g, b.id, 7);
+    a.at = 0;
+    assert.equal(errand(g, b.id, { key: errandKey(g, b.id), a: "ambush", v: 39 }), false, "только на своей точке");
+    assert.ok(errand(g, b.id, { key: errandKey(g, b.id), a: "ambush", v: 7 }));
+    assert.equal(errandsFor(g, b.id)!.trap, CELLS[7].name);
+    const seen = JSON.stringify(publicView(g, 0)) + JSON.stringify(phoneView(g, a.id, a.tok, 0));
+    assert.ok(!/trap|idle/.test(seen.replace(/"trap":null/g, "")), "место засады утекло");
+    const rent = rentOf(g, 7);
+    assert.ok(act(g, a.id, { a: "roll", v: 0.5 }, scripted(dice(3, 4, 6))));
+    const go = ask(g, a.id);
+    assert.ok(go.kind === "go" && go.ways.find((w) => w.cell === 7)!.sub.includes("засада"), "гостя честно предупреждают");
+    say(g, a.id, "7");
+    const pay = ask(g, a.id);
+    assert.ok(pay.kind === "pay" && pay.amount === rent * AMBUSH);
+    assert.equal(b.idle.trap, null);
+    assert.ok(g.log.some((l) => l.kind === "ambush"));
+  });
+  it("засада на проданной точке не срабатывает", () => {
+    const { g, a, b, c } = table();
+    own(g, b.id, 7);
+    assert.ok(errand(g, b.id, { key: errandKey(g, b.id), a: "ambush", v: 7 }));
+    own(g, c.id, 7);
+    a.at = 0;
+    roll(g, a.id, 3, 4);
+    const pay = ask(g, a.id);
+    assert.ok(pay.kind === "pay" && pay.amount === rentOf(g, 7));
+  });
+  it("стройка чужим ходом: можно в спокойный момент, нельзя посреди торгов и дважды", () => {
+    const { g, a, b, c } = table();
+    own(g, b.id, ...pointsOf(0));
+    const cell = pointsOf(0)[0];
+    const asked = ask(g, a.id).key;
+    const list = errandsFor(g, b.id)!;
+    assert.equal(list.lots.length, 3);
+    const move = { key: list.key, a: "raise", v: { [cell]: 1 } };
+    assert.ok(errand(g, b.id, move));
+    assert.equal(errand(g, b.id, move), false);
+    assert.equal(g.assets[cell].level, 1);
+    assert.equal(b.clean, 1500 - list.lots[0].cost);
+    assert.equal(ask(g, a.id).key, asked);
+    assert.ok(errandsFor(g, b.id)!.free, "стройка не тратит дело");
+    put(g, { t: "auction", cell: 39, bid: 200, by: b.id, out: [], until: 1e12 });
+    assert.equal(errandsFor(g, b.id)!.lots.length, 0, "ставка уже обещана");
+    assert.equal(errand(g, b.id, { key: errandKey(g, b.id), a: "raise", v: { [cell]: 1 } }), false);
+    assert.equal(errandsFor(g, c.id)!.lots.length, 0);
+  });
+  it("дела доходят через ящик; халтура засчитывается, даже если пока играл, дошла очередь", () => {
+    const { g, a, b } = table();
+    own(g, b.id, 7);
+    assert.ok(listening(g).includes(b.id));
+    b.idle.job = 3;
+    const key = errandKey(g, b.id);
+    g.stack = [{ t: "turn", pid: b.id, stage: "start", n: 3 }];
+    const box = new Map<number, Inbox>([[b.id, { tok: b.tok, name: b.name, move: { key, a: "errand", v: 1 } }]]);
+    tick(g, box, 1000, null, rnd);
+    tick(g, box, 2000, null, rnd);
+    assert.equal(b.dirty, ERRAND);
+    const alien = new Map<number, Inbox>([[a.id, { tok: "чужой", name: a.name, move: { key: errandKey(g, a.id), a: "errand", v: 1 } }]]);
+    tick(g, alien, 3000, null, rnd);
+    assert.equal(a.dirty, 0);
+  });
+  it("старая партия без дел продолжается", () => {
+    const { g, b } = table();
+    for (const p of g.players) delete (p as Partial<typeof p>).idle;
+    upgrade(g);
+    assert.ok(errandsFor(g, b.id)!.free);
   });
 });

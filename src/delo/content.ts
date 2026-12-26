@@ -228,6 +228,7 @@ export const MISSIONS = {
   sneak: { text: "Сделай два дела в крысу", goal: 2, pay: 250 },
   crew: { text: "Сходи на дело с напарником", goal: 1, pay: 350 },
   toll: { text: "Собери за проход переулком $60", goal: 60, pay: 300, cash: true },
+  errand: { text: "Подработай четыре раза, пока ходят другие", goal: 4, pay: 200 },
 } satisfies Record<string, { text: string; goal: number; pay: number; own?: boolean; cash?: boolean }>;
 export type MissionId = keyof typeof MISSIONS;
 export type Mission = { text: string; goal: number; pay: number; own?: boolean; cash?: boolean };
@@ -269,6 +270,14 @@ export const LAWS = {
   luck: { title: "Сторожей на рыбалку", text: "Шанс в крупных делах выше на 15%, два круга", sharp: false },
 } satisfies Record<string, { title: string; text: string; sharp: boolean }>;
 export type LawId = keyof typeof LAWS;
+
+/** Халтура, пока ходят другие: пять секунд ловкости. */
+export const ERRANDS = [
+  { game: "stop", title: "Вскрой кассу", text: "Чем точнее стрелка, тем больше мелочи" },
+  { game: "quick", title: "Постой на стрёме", text: "Свистни, как только позеленеет" },
+  { game: "tap", title: "Разгрузи фуру", text: "Пять секунд. Чаще тапаешь, больше ящиков" },
+  { game: "cups", title: "Напёрстки", text: "Следи, под каким стаканом шарик" },
+] as const;
 
 /** Работа для банкрота. {boss} — имя того, у кого подрабатывает. */
 export const ODD_JOBS = [

@@ -1,0 +1,208 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { wage } from "../engine";
+import type { Errands as List } from "../types";
+import type { PhoneView } from "../view";
+import { Piece, money } from "./common";
+import { Building, Cells, Signal, Stopper, Tapper } from "./Decision";
+
+type Send = (move: { key?: string; a: string; v?: unknown }) => Promise<{ data: { ok: true } } | { error: string }>;
+
+/** Экран ожидания: кого ждём и чем заняться самому. onHold не даёт вопросу выскочить под палец посреди короткой игры. */
+export function Errands({ view, id, watching, list, send, onHold }: { view: PhoneView; id: number; watching: boolean; list: List | null; send: Send; onHold: (list: List | null) => void }) {
+  const [open, setOpen] = useState<"job" | "trap" | "build" | null>(null);
+  /** ключ дела, которое уже отправили: второй раз его не предлагаем */
+  const [used, setUsed] = useState("");
+  const [result, setResult] = useState<string | null>(null);
+  /** начал, значит доиграй: назад уже нельзя */
+  const [started, setStarted] = useState(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => {
+    const all = timers.current;
+    return () => {
+      all.forEach(clearTimeout);
+      onHold(null);
+    };
+  }, [onHold]);
+  const later = (ms: number, run: () => void) => void timers.current.push(setTimeout(run, ms));
+
+  const act = (a: string, v: unknown) => {
+    if (!list || used === list.key) return;
+    setUsed(list.key);
+    navigator.vibrate?.(30);
+    void send({ key: list.key, a, v }).then((answer) => {
+      if ("error" in answer && answer.error !== "late") setUsed("");
+    });
+  };
+  const start = () => {
+    if (!list || started) return;
+    setStarted(true);
+    onHold(list);
+    // дольше десяти секунд чужой вопрос не держим
+    later(10_000, () => onHold(null));
+  };
+  const finish = (v: number) => {
+    const pay = wage(list!.job.game, v) ?? 0;
+    act("errand", v);
+    setResult(pay ? `+${money(pay)}` : "Мимо кассы");
+    later(1500, () => {
+      setResult(null);
+      setStarted(false);
+      setOpen(null);
+      onHold(null);
+    });
+  };
+
+  if (list && open === "job" && (result !== null || used !== list.key)) {
+    const { game, title, text } = list.job;
+    const sent = result !== null;
+    return (
+      <div className={`ask errand kind-${game}`} onPointerDownCapture={(e) => (e.target as Element).closest(".speed, .cups") && start()}>
+        <div className="question">
+          <h1>{result ?? title}</h1>
+          <p>{!sent ? text : result.startsWith("+") ? "Грязными, в заначку" : "Повезёт в следующий раз"}</p>
+        </div>
+        {game === "stop" && <Stopper sent={sent} label="Точность" onDone={finish} />}
+        {game === "quick" && <Signal sent={sent} onDone={finish} />}
+        {game === "tap" && <Tapper seconds={5} sent={sent} onDone={finish} />}
+        {game === "cups" && <Cups sent={sent} onDone={finish} />}
+        <button type="button" className="btn quiet" disabled={started} onClick={() => setOpen(null)}>
+          Назад
+        </button>
+      </div>
+    );
+  }
+  if (list && open === "trap" && list.free && used !== list.key)
+    return (
+      <div className="ask errand">
+        <div className="question">
+          <h1>Где ждём гостей?</h1>
+          <p>Следующий гость заплатит вдвойне. Точку не увидит никто</p>
+        </div>
+        <Cells
+          cells={list.spots}
+          onPick={(cell) => {
+            act("ambush", cell);
+            setOpen(null);
+          }}
+        />
+        <button type="button" className="btn quiet" onClick={() => setOpen(null)}>
+          Назад
+        </button>
+      </div>
+    );
+  if (list && open === "build" && list.lots.length && used !== list.key)
+    return (
+      <div className="ask errand kind-build">
+        <div className="question">
+          <h1>Что строим?</h1>
+          <p>Хода ждать не надо</p>
+        </div>
+        <Building
+          prompt={list}
+          sent={false}
+          answer={(a, plan) => {
+            if (a === "build") act("raise", plan);
+            setOpen(null);
+          }}
+        />
+      </div>
+    );
+
+  const fresh = !!list && used !== list.key;
+  const who = view.wait.ids.filter((x) => x !== id).map((x) => view.players.find((p) => p.id === x)!).filter(Boolean);
+  const note = list && !list.free ? (list.trap ? `Засада стоит: ${list.trap}` : list.note) : "";
+  return (
+    <div className="errands">
+      <p className="idle">
+        {watching || !who.length ? (
+          "Смотри на планшет"
+        ) : (
+          <>
+            <Piece id={who[0].piece} color={who[0].color} />
+            {who.length > 1 ? (
+              <span>Ждём остальных</span>
+            ) : (
+              <span>
+                <b>{who[0].name}</b> {view.wait.text}
+              </span>
+            )}
+          </>
+        )}
+      </p>
+      {note && <p className="errand-note">{note}</p>}
+      {fresh && list.free && (
+        <div className={`stack ${list.spots.length ? "two" : ""}`}>
+          <button type="button" className="btn dirty" onClick={() => setOpen("job")}>
+            Подработать<small>до {money(list.job.pay)} грязными</small>
+          </button>
+          {list.spots.length > 0 && (
+            <button type="button" className="btn black" onClick={() => setOpen("trap")}>
+              Засада<small>гость заплатит вдвойне</small>
+            </button>
+          )}
+        </div>
+      )}
+      {fresh && list.lots.length > 0 && (
+        <button type="button" className="btn main" onClick={() => setOpen("build")}>
+          Строить<small>не дожидаясь хода</small>
+        </button>
+      )}
+    </div>
+  );
+}
+
+const SWAPS = 7;
+const BEAT = 340;
+
+/** Напёрстки: шарик показали, стаканы перемешали, угадай. */
+function Cups({ sent, onDone }: { sent: boolean; onDone: (right: number) => void }) {
+  // slots[стакан] — место, на котором он стоит; шарик всегда под нулевым
+  const [slots, setSlots] = useState(() => [0, 1, 2].sort(() => Math.random() - 0.5));
+  const [stage, setStage] = useState<"ready" | "look" | "mix" | "pick" | "done">("ready");
+  const [picked, setPicked] = useState(-1);
+  useEffect(() => {
+    if (stage === "look") {
+      const timer = setTimeout(() => setStage("mix"), 900);
+      return () => clearTimeout(timer);
+    }
+    if (stage !== "mix") return;
+    let n = 0;
+    const timer = setInterval(() => {
+      if (n++ === SWAPS) {
+        clearInterval(timer);
+        return setStage("pick");
+      }
+      const still = Math.floor(Math.random() * 3);
+      const [a, b] = [0, 1, 2].filter((i) => i !== still);
+      setSlots((old) => old.map((s, i) => (i === a ? old[b] : i === b ? old[a] : s)));
+    }, BEAT);
+    return () => clearInterval(timer);
+  }, [stage]);
+  const pick = (cup: number) => {
+    if (sent || stage !== "pick") return;
+    setPicked(cup);
+    setStage("done");
+    onDone(cup === 0 ? 1 : 0);
+  };
+  const words = { ready: "Нажми и следи", look: "Вот он, шарик", mix: "Следи…", pick: "Где шарик?", done: picked === 0 ? "Угадал!" : "Ловкость рук" }[stage];
+  return (
+    <div className="cups" role="group" aria-label="Напёрстки" onPointerDown={() => stage === "ready" && setStage("look")}>
+      <strong>{words}</strong>
+      <div className="cups-row">
+        {slots.map((slot, cup) => (
+          <button key={cup} type="button" aria-label={`Стакан ${slot + 1}`} aria-disabled={stage !== "pick"} className={(stage === "look" && cup === 0) || (stage === "done" && (cup === picked || cup === 0)) ? "up" : ""} style={{ "--x": slot } as React.CSSProperties} onPointerDown={() => pick(cup)} onKeyDown={(e) => (e.key === " " || e.key === "Enter") && !e.repeat && (stage === "ready" ? setStage("look") : pick(cup))}>
+            <svg viewBox="0 0 100 130" aria-hidden="true">
+              {cup === 0 && (stage === "look" || stage === "done") && <circle cx="50" cy="112" r="15" fill="#d7263d" />}
+              <g className="cup">
+                <path d="M24 22 Q50 8 76 22 L92 122 Q50 134 8 122 Z" fill="#ffd23e" stroke="#14161a" strokeWidth="5" strokeLinejoin="round" />
+                <path d="M20 50 Q50 60 80 50 M14 88 Q50 100 86 88" fill="none" stroke="#a86a00" strokeWidth="6" />
+              </g>
+            </svg>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
