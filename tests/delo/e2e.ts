@@ -129,6 +129,7 @@ async function errands(page: Page) {
   const button = buttons.nth(Math.floor(Math.random() * n));
   const what = (await button.innerText()).split("\n")[0];
   await button.click({ timeout: 600 });
+  if (what === "В крысу") return true;
   const panel = page.locator(".errand");
   await panel.waitFor({ timeout: 800 });
   const name = `${what} ${(await panel.locator("h1").innerText()).trim()}`;
@@ -156,6 +157,25 @@ async function errands(page: Page) {
   gigs.set(name, (gigs.get(name) ?? 0) + 1);
   return true;
 }
+/** Тайные дела: выбрать что-нибудь, на кого или где, или передумать. */
+async function sneak(page: Page) {
+  const panel = page.locator(".ask.sly");
+  const acts = panel.locator(".sly-list .stack .btn");
+  const targets = panel.locator(".sly > .stack .btn, .sly > .cells button, :scope > .stack .btn, :scope > .cells button");
+  await shot(page, "sly-menu", 2);
+  if (await targets.count()) {
+    await shot(page, "sly-pick", 2);
+    await targets.first().click({ timeout: 600 });
+  } else if ((await acts.count()) && Math.random() < 0.8) {
+    const button = acts.nth(Math.floor(Math.random() * (await acts.count())));
+    const what = (await button.innerText()).split("\n")[0];
+    await button.click({ timeout: 600 });
+    gigs.set(`тайком: ${what}`, (gigs.get(`тайком: ${what}`) ?? 0) + 1);
+    await shot(page, "sly-done", 2);
+  } else await panel.locator(":scope > .btn.quiet").click({ timeout: 600 });
+  return true;
+}
+
 /** Что успело случиться в партии: по записям журнала. */
 const seen = new Map<string, number>();
 let lastLog = 0;
@@ -163,6 +183,7 @@ let lastLog = 0;
 /** Отвечает на вопрос так, как это сделал бы человек: зажимает, смахивает, жмёт. */
 async function answer(phone: Phone): Promise<boolean> {
   const { page } = phone;
+  if (await page.locator(".ask.sly").count()) return sneak(page).catch(() => false);
   const ask = page.locator(".ask:not(.sent):not(.errand)");
   if (!(await ask.count())) return errands(page).catch(() => false);
   try {

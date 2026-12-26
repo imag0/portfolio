@@ -7,6 +7,7 @@ import type { Errands as List } from "../types";
 import type { PhoneView, PublicPlayer } from "../view";
 import { Decision } from "./Decision";
 import { Errands } from "./Errands";
+import { Sly } from "./Sly";
 import { CityMap, Here } from "./Map";
 import { Districts, Piece, money, useWakeLock } from "./common";
 import { call, lastGame, messageFor, newToken, phoneToken, rememberGame, store, useAfterShow, useMounted, usePlayer } from "./net";
@@ -233,6 +234,11 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
   const [held, setHeld] = useState<List | null>(null);
   const prompt = watching || held ? null : (me?.prompt ?? null);
   const key = prompt?.key;
+  /** открыты тайные дела; любой другой вопрос их закрывает */
+  const [plotting, setPlotting] = useState(false);
+  if (plotting && prompt && prompt.kind !== "roll") setPlotting(false);
+  const menu = plotting ? (me?.sly ?? null) : null;
+  const openSly = me?.sly ? () => setPlotting(true) : undefined;
 
   // нас сменил другой телефон или убрали с планшета
   const gone = !!fresh && !fresh.me && (fresh.phase !== "lobby" || !fresh.players.some((p) => p.id === id));
@@ -283,7 +289,7 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
 
   const mine = view.players.find((p) => p.id === id)!;
   return (
-    <main className={`phone play ${prompt ? "asked" : ""}`} onContextMenu={(e) => e.preventDefault()}>
+    <main className={`phone play ${prompt || menu ? "asked" : ""}`} onContextMenu={(e) => e.preventDefault()}>
       <header className="balances" style={{ "--p": COLORS[mine.color] } as React.CSSProperties}>
         <div className="clean">
           <span>Чистые</span>
@@ -295,10 +301,16 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
         </div>
       </header>
       <Here view={view} id={id} />
-      <Property view={view} mine={mine} me={me} short={!!prompt} />
+      <Property view={view} mine={mine} me={me} short={!!prompt || !!menu} />
       {error && error !== "stale" && <p className="offline" role="status">{messageFor(error === "room" ? "net" : error)}</p>}
       <section className="decision" aria-live="polite">
-        {prompt ? <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} view={view} id={id} /> : <Errands view={view} id={id} watching={watching} list={held ?? me.errands} send={act} onHold={setHeld} />}
+        {menu ? (
+          <Sly menu={menu} send={act} onClose={() => setPlotting(false)} />
+        ) : prompt ? (
+          <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} view={view} id={id} onSly={openSly} />
+        ) : (
+          <Errands view={view} id={id} watching={watching} list={held ?? me.errands} send={act} onHold={setHeld} onSly={openSly} />
+        )}
       </section>
     </main>
   );

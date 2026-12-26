@@ -11,7 +11,7 @@ type Send = (move: { key?: string; a: string; v?: unknown }) => Promise<{ data: 
 type Answer = (a: string, v?: unknown) => void;
 
 /** Один вопрос на экране. После ответа кнопки гаснут, чтобы второе нажатие ничего не значило; если ответ потерялся, оживают. */
-export function Decision({ prompt, offset, send, view, id }: { prompt: Prompt; offset: number; send: Send; view: PublicView; id: number }) {
+export function Decision({ prompt, offset, send, view, id, onSly }: { prompt: Prompt; offset: number; send: Send; view: PublicView; id: number; onSly?: () => void }) {
   const [sent, setSent] = useState(false);
   const locked = useRef(false);
   const seconds = useSeconds(prompt.until, offset);
@@ -41,27 +41,27 @@ export function Decision({ prompt, offset, send, view, id }: { prompt: Prompt; o
         {prompt.text && <p>{prompt.text}</p>}
         {seconds !== null && <em>{seconds}</em>}
       </div>
-      <Body prompt={prompt} answer={answer} sent={sent} view={view} id={id} />
+      <Body prompt={prompt} answer={answer} sent={sent} view={view} id={id} onSly={onSly} />
     </div>
   );
 }
 
-function Body({ prompt, answer, sent, view, id }: { prompt: Prompt; answer: Answer; sent: boolean; view: PublicView; id: number }) {
+function Body({ prompt, answer, sent, view, id, onSly }: { prompt: Prompt; answer: Answer; sent: boolean; view: PublicView; id: number; onSly?: () => void }) {
   switch (prompt.kind) {
     case "roll":
       return (
         <>
           <Throw label="Зажми и отпусти" sent={sent} onThrow={(power) => answer("roll", power)} />
-          {(prompt.affairs || prompt.rat) && (
-            <div className={`stack ${prompt.affairs && prompt.rat ? "two" : ""}`}>
+          {(prompt.affairs || onSly) && (
+            <div className={`stack ${prompt.affairs && onSly ? "two" : ""}`}>
               {prompt.affairs && (
                 <button type="button" className="btn" disabled={sent} onClick={() => answer("affairs")}>
-                  Дела<small>стройка, сделки, подлянки</small>
+                  Дела<small>стройка, сделки, долг</small>
                 </button>
               )}
-              {prompt.rat && (
-                <button type="button" className="btn dirty" disabled={sent} onClick={() => answer("rat")}>
-                  В крысу<small>пока никто не смотрит</small>
+              {onSly && (
+                <button type="button" className="btn dirty" disabled={sent} onClick={onSly}>
+                  В крысу<small>подлянки тайком</small>
                 </button>
               )}
             </div>

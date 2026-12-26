@@ -1,8 +1,8 @@
 import { CELLS } from "./board";
 import { LAWS, NEWS, PIECES, type PieceId } from "./content";
-import { errandsFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, shut, waiting, washOf, waysOf, worthOf, chooserOf } from "./engine";
+import { errandsFor, slyFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, shut, waiting, washOf, waysOf, worthOf, chooserOf } from "./engine";
 import { canUndo } from "./tick";
-import type { Asset, CasinoGame, DuelGame, Entry, Errands, Game, Log, Mode, Prompt, Result } from "./types";
+import type { Asset, CasinoGame, DuelGame, Entry, Errands, Game, Log, Mode, Prompt, Result, Sly } from "./types";
 
 /**
  * Кто что видит. Грязные деньги есть только в `me` у владельца; остальным их негде прочитать даже в сетевых ответах.
@@ -21,7 +21,6 @@ export type PublicPlayer = {
   debt: number;
   at: number;
   broke: boolean;
-  cards: number;
   raided: number | null;
   cells: number[];
   seat: number;
@@ -67,7 +66,7 @@ export type PublicView = {
 };
 
 export type PhoneView = PublicView & {
-  me: { id: number; name: string; clean: number; dirty: number; debt: number; worth: number; wash: number; broke: boolean; cards: string[]; perk: string; grit: number; mission: { text: string; pay: number; progress: string } | null; prompt: Prompt | null; book: Entry[]; errands: Errands | null } | null;
+  me: { id: number; name: string; clean: number; dirty: number; debt: number; worth: number; wash: number; broke: boolean; cards: string[]; perk: string; grit: number; mission: { text: string; pay: number; progress: string } | null; prompt: Prompt | null; book: Entry[]; errands: Errands | null; sly: Sly | null } | null;
   /** половина сохранения: планшет хранит шифр, телефоны хранят ключ */
   key: string | null;
 };
@@ -129,7 +128,7 @@ export function publicView(g: Game, now: number): PublicView {
     last: g.lastRound || (g.mode === "fast" && g.elapsed >= FAST_MS),
     busy: g.busy,
     players: g.players.map((p, seat) => ({
-      id: p.id, name: p.name, piece: p.piece, color: p.id, bot: p.bot, clean: p.clean, worth: worthOf(g, p), property: propertyOf(g, p.id), debt: p.debt, at: p.at, broke: p.broke, cards: p.cards.length, raided: p.raided, seat,
+      id: p.id, name: p.name, piece: p.piece, color: p.id, bot: p.bot, clean: p.clean, worth: worthOf(g, p), property: propertyOf(g, p.id), debt: p.debt, at: p.at, broke: p.broke, raided: p.raided, seat,
       cells: Object.keys(g.assets).map(Number).filter((c) => g.assets[c].owner === p.id),
     })),
     assets: Object.fromEntries(Object.entries(g.assets).map(([id, a]) => [id, { ...a, rent: rentOf(g, Number(id)), shut: a.owner !== null && shut(g, Number(id)) }])),
@@ -154,6 +153,6 @@ export function phoneView(g: Game, id: number, tok: string, now: number): PhoneV
   return {
     ...view,
     key: g.key,
-    me: { id, name: p.name, clean: p.clean, dirty: p.dirty, debt: p.debt, worth: worthOf(g, p), wash: washOf(g, id), broke: p.broke, cards: [...p.cards], grit: p.grit, perk: PIECES.find((x) => x.id === p.piece)?.perk ?? "", mission: mission && { text: mission.text, pay: mission.pay, progress: mission.progress }, prompt: promptFor(g, id), book: [...p.book].reverse(), errands: errandsFor(g, id) },
+    me: { id, name: p.name, clean: p.clean, dirty: p.dirty, debt: p.debt, worth: worthOf(g, p), wash: washOf(g, id), broke: p.broke, cards: [...p.cards], grit: p.grit, perk: PIECES.find((x) => x.id === p.piece)?.perk ?? "", mission: mission && { text: mission.text, pay: mission.pay, progress: mission.progress }, prompt: promptFor(g, id), book: [...p.book].reverse(), errands: errandsFor(g, id), sly: slyFor(g, id) },
   };
 }

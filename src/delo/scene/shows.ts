@@ -40,8 +40,18 @@ export function rollShow(dice: number[], power: number): Show {
 // ---------- разборки ----------
 
 type Players = { a: number; b: number };
-const pair = (cast: Cast, group: THREE.Group, { a, b }: Players, x = 4.4) => {
-  const left = actor(cast.get(a), 1.35);
+/** Неизвестный в чёрном: когда имя не называют. */
+const stranger = () => {
+  const group = new THREE.Group();
+  const man = makePerson({ suit: "#23262b", tie: "#23262b", hat: "#14161a" });
+  man.scale.setScalar(1.35);
+  group.add(man);
+  // стоит тихо: прыжки и гримасы выдали бы, чья это фигурка
+  return { group, body: group, play: () => {} };
+};
+
+const pair = (cast: Cast, group: THREE.Group, { a, b }: { a: number | null; b: number }, x = 4.4) => {
+  const left = a === null ? stranger() : actor(cast.get(a), 1.35);
   const right = actor(cast.get(b), 1.35);
   left.group.position.set(-x, 0, 0);
   right.group.position.set(x, 0, 0);
@@ -609,7 +619,7 @@ export function ambushShow(cast: Cast, pid: number, owner: number): Show {
 }
 
 /** Подлянка: слева кто, справа кому, между ними чем. */
-export function trickShow(cast: Cast, pid: number, victim: number, card: string): Show {
+export function trickShow(cast: Cast, pid: number | null, victim: number, card: string): Show {
   const group = new THREE.Group();
   if (card === "roof") {
     const who = actor(cast.get(victim), 1.5);
@@ -676,7 +686,7 @@ export function trickShow(cast: Cast, pid: number, victim: number, card: string)
     });
   } else {
     // стрелки, долг и всё остальное: указующий перст
-    const hand = makeHand("rock", colorOf(cast, pid));
+    const hand = makeHand("rock", colorOf(cast, pid ?? victim));
     hand.add(new Build().pill(0.17, 1, 0.75, 0.2, 0, "#eab98f", { rz: Math.PI / 2 }).mesh());
     group.add(hand);
     more.push((t) => {
@@ -728,7 +738,7 @@ export function showFor(log: Log, cast: Cast): Show | null {
       return payShow(cast, pid, (d.tolls as { to: number }[]).map((t) => t.to), Number(d.amount));
     case "card":
       // эти видно на самой карте
-      return d.card === "close" || d.card === "wreck" ? null : trickShow(cast, pid, Number(d.victim), String(d.card ?? ""));
+      return d.card === "close" || d.card === "wreck" ? null : trickShow(cast, log.pid, Number(d.victim), String(d.card ?? ""));
     case "race":
       return raceShow(cast, d);
     case "van":

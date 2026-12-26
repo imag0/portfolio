@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { PIECES, type PieceId } from "@/delo/content";
-import { MAX_PLAYERS, cleanName, createGame, errandsFor, fits, isErrand, pace, promptFor } from "@/delo/engine";
+import { MAX_PLAYERS, cleanName, createGame, errandsFor, slyFor, fits, isErrand, pace, promptFor } from "@/delo/engine";
 import { hash, newKey, seal, unseal } from "@/delo/seal";
 import { loadBox, loadBoxes, loadClaim, loadGame, loadKeys, saveBox, saveClaim, saveGame, saveKeyFor } from "@/delo/store";
 import { listening, tick, type HostAction, type Inbox } from "@/delo/tick";
@@ -144,12 +144,18 @@ async function act(body: Body, g: Game) {
     return reply({ ok: true });
   }
   const move = { key: text(body.key), a: text(body.a, 12), v: body.v };
-  if (isErrand(move.a)) {
+  const side = move.a === "sly" || isErrand(move.a);
+  if (move.a === "sly") {
+    if (slyFor(g, id)?.key !== move.key) return fail("late", 409);
+  } else if (side) {
     const errands = errandsFor(g, id);
     // дошла очередь, пока играл: пусть решит планшет
     if (errands && errands.key !== move.key) return fail("late", 409);
   } else if (!promptFor(g, id) || !fits(g, id, move)) return fail("late", 409);
-  await saveBox(g.code, id, { ...box, move });
+  // в ящике два места, и новое не затирает соседнее
+  const old = await loadBox(g.code, id);
+  const kept = old?.tok === tok ? { move: old.move, side: old.side } : {};
+  await saveBox(g.code, id, { ...box, ...kept, [side ? "side" : "move"]: move });
   return reply({ ok: true });
 }
 

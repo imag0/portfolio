@@ -21,7 +21,6 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
 
   switch (prompt.kind) {
     case "roll":
-      if (prompt.rat && chance(nerve * 0.3)) return { a: "rat" };
       return prompt.affairs && chance(0.55) ? { a: "affairs" } : { a: "roll", v: 0.3 + rnd() * 0.7 };
     case "go": {
       const f = g.stack.at(-1);
@@ -141,12 +140,10 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     }
     case "fresh":
       return choose("ok");
-    case "trick":
-      return choose(...["steal", "wreck", "fbi", "hang", "close", "shake", "tires", "pig", ...(chance(0.3) ? ["swap"] : [])].sort(() => rnd() - 0.5), "back");
     case "shaken":
       return choose(chance(nerve * 0.7) ? "duel" : "pay");
     case "affairs":
-      return choose(...(chance(0.7) ? ["build"] : []), ...(chance(0.2 + nerve * 0.35) ? ["trick"] : []), ...(p.debt > 500 && chance(0.6) ? ["repay"] : []), ...(chance(0.5) ? ["deal"] : []), ...(chance(0.35) ? ["card"] : []), "back");
+      return choose(...(chance(0.7) ? ["build"] : []), ...(p.debt > 500 && chance(0.6) ? ["repay"] : []), ...(chance(0.5) ? ["deal"] : []), "back");
     case "buy":
       return choose(...(p.clean - priceNow(g, p, f.cell) >= (wants(f.cell) ? 0 : 300 * (1 - nerve)) ? ["buy"] : []), "auction");
     case "auction": {
@@ -185,8 +182,6 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     }
     case "takeover":
       return choose(...(chance(0.8) ? ["take"] : []), "pass");
-    case "rat":
-      return choose(...(p.dirty > 400 && chance(0.6) ? ["wash"] : []), ["dice", "pocket", "pocket", "peek"][Math.floor(rnd() * 4)]);
     case "ride":
       return choose(chance(0.35) ? "ride" : "stay");
     case "fbi":
@@ -196,8 +191,8 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     case "target": {
       const open = prompt.kind === "choice" ? prompt.options.map((o) => Number(o.id)) : [];
       const rich = g.players.filter((x) => open.includes(x.id)).sort((a, b) => worthOf(g, b) - worthOf(g, a));
-      // напарника и чужую заначку выбираем наугад, подлянки шлём самому богатому
-      const who = f.what === "mate" || f.what === "pocket" || f.what === "peek" ? rich[Math.floor(rnd() * rich.length)] : rich[0];
+      // напарника выбираем наугад, дань переводим на самого богатого
+      const who = f.what === "mate" ? rich[Math.floor(rnd() * rich.length)] : rich[0];
       return choose(...(who ? [String(who.id)] : []), "back");
     }
     case "note":

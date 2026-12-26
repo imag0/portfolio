@@ -10,7 +10,7 @@ import { Building, Cells, Signal, Stopper, Tapper } from "./Decision";
 type Send = (move: { key?: string; a: string; v?: unknown }) => Promise<{ data: { ok: true } } | { error: string }>;
 
 /** Экран ожидания: кого ждём и чем заняться самому. onHold не даёт вопросу выскочить под палец посреди короткой игры. */
-export function Errands({ view, id, watching, list, send, onHold }: { view: PhoneView; id: number; watching: boolean; list: List | null; send: Send; onHold: (list: List | null) => void }) {
+export function Errands({ view, id, watching, list, send, onHold, onSly }: { view: PhoneView; id: number; watching: boolean; list: List | null; send: Send; onHold: (list: List | null) => void; onSly?: () => void }) {
   const [open, setOpen] = useState<"job" | "trap" | "build" | null>(null);
   /** ключ дела, которое уже отправили: второй раз его не предлагаем */
   const [used, setUsed] = useState("");
@@ -113,9 +113,10 @@ export function Errands({ view, id, watching, list, send, onHold }: { view: Phon
   const fresh = !!list && used !== list.key;
   const who = view.wait.ids.filter((x) => x !== id).map((x) => view.players.find((p) => p.id === x)!).filter(Boolean);
   const note = list && !list.free ? (list.trap ? `Засада стоит: ${list.trap}` : list.note) : "";
+  const news = view.me?.sly?.notes.at(-1);
   return (
     <div className="errands">
-      <p className="idle">
+      <div className="idle">
         {watching || !who.length ? (
           "Смотри на планшет"
         ) : (
@@ -130,8 +131,14 @@ export function Errands({ view, id, watching, list, send, onHold }: { view: Phon
             )}
           </>
         )}
-      </p>
+        {onSly && (
+          <button type="button" className="btn black sneak" onClick={onSly}>
+            В крысу
+          </button>
+        )}
+      </div>
       {note && <p className="errand-note">{note}</p>}
+      {!watching && news && <p className="errand-note">{news.title}</p>}
       {fresh && list.free && (
         <div className={`stack ${list.spots.length ? "two" : ""}`}>
           <button type="button" className="btn dirty" onClick={() => setOpen("job")}>

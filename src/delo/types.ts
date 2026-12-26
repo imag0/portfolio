@@ -6,7 +6,8 @@ export type DuelGame = "dice" | "ochko" | "rps" | "ttt" | "coin" | "stop" | "tap
 export type CasinoGame = "roulette" | "dice" | "ochko" | "lift";
 /** Итог одной ставки за общим столом. */
 export type BetResult = { pid: number; stake: number; on: string; back: number; /** доля джекпота */ jack?: number };
-export type Bets = Record<number, { stake: number; on: string }>;
+/** dirty — сколько в ставке было грязных: не выиграл, они такими и вернутся */
+export type Bets = Record<number, { stake: number; on: string; dirty?: number }>;
 /** Закон на голосовании; район нужен только гуляниям. */
 export type Law = { id: LawId; district: number };
 /** Что сделать с билетом на повороте. */
@@ -37,8 +38,10 @@ export type Player = {
   step: boolean;
   /** проколотые шины: следующий бросок одним кубиком */
   flat: boolean;
-  /** что вытащили из заначки, пока хозяин не знает */
-  thefts: { by: number; amount: number }[];
+  /** что вытащили из заначки, пока хозяин не знает; due — с какого хода он может хватиться */
+  thefts: { by: number; amount: number; due: number }[];
+  /** тайные дела между своими ходами: одно крысиное и одна покупка. n растёт с каждым: второе нажатие не засчитается */
+  sly: { n: number; used: boolean; bought: boolean; notes: Note[] };
   /** чем занят, пока ходят другие: одно дело между своими ходами. n растёт с каждым делом: второе нажатие не засчитается */
   idle: { n: number; free: boolean; job: number; /** своя точка, где ждут ребята */ trap: number | null; note: string };
   /** счётчики для поручений */
@@ -60,21 +63,27 @@ export type Reason = { kind: "rent"; cell: number; amount: number } | { kind: "c
 
 export type Hands = Record<number, { cards: PlayingCard[]; done: boolean }>;
 
+export type Note = { title: string; text: string };
+
+/** Подлянка, заказанная тайком или вне своего хода. Случится в начале хода с номером due или позже. */
+export type Plot = { by: number; card: CardKind | "caught"; due: number; victim?: number; cell?: number; amount?: number };
+
+/** Что можно провернуть с телефона, не показывая это столу. pick — второй шаг: на кого или где. */
+export type SlyAct = { id: string; label: string; sub: string; tone?: "dirty" | "danger" | "black" | "main"; pick?: { title: string; options?: Option[]; cells?: CellChoice[] } };
+export type Sly = { key: string; acts: SlyAct[]; planned: string[]; notes: Note[] };
+
 /** n — номер вопроса: по нему отличают свежий ответ от старого. */
 export type Frame = { n?: number } & (
-  | { t: "turn"; pid: number; stage: "start" | "end"; collected?: boolean; /** уже сходил в крысу */ ratted?: boolean; /** кубики с грузиком */ loaded?: boolean; /** уже купил подлянку */ bought?: boolean }
+  | { t: "turn"; pid: number; stage: "start" | "end"; collected?: boolean; /** кубики с грузиком */ loaded?: boolean }
   | { t: "choose"; pid: number; dice: number[]; loaded?: boolean }
   | { t: "van"; pid: number }
   | { t: "council"; laws: [Law, Law]; bets: Bets; out: number[]; until: number }
-  | { t: "rat"; pid: number }
   | { t: "takeover"; pid: number; cell: number }
   | { t: "target"; pid: number; what: TargetFor; cell?: number; amount?: number; job?: number }
-  | { t: "spot"; pid: number; what: "steal" | "close" | "wreck" }
   | { t: "robbed"; pid: number; amount: number; by: number[] }
   | { t: "crew"; pid: number; mate: number; job: number; stage: "ask" | "split"; picks: Record<number, "share" | "grab"> }
   | { t: "mission"; open: Record<number, MissionId[]> }
   | { t: "fresh"; open: Record<number, CardKind[]> }
-  | { t: "trick"; pid: number }
   | { t: "shaken"; pid: number; from: number; amount: number }
   | { t: "move"; pid: number; left: number; way?: number }
   | { t: "affairs"; pid: number }
@@ -84,7 +93,7 @@ export type Frame = { n?: number } & (
   | { t: "buy"; pid: number; cell: number }
   | { t: "auction"; cell: number; bid: number; by: number | null; out: number[]; until: number }
   | { t: "rent"; pid: number; cell: number; amount: number }
-  | { t: "pay"; pid: number; to: number | "each" | null; amount: number; why: string; /** из-за чего это случилось, если по названию не понять */ about?: string; selling?: boolean; /** платёж гасит долг ростовщику */ debt?: boolean }
+  | { t: "pay"; pid: number; to: number | "each" | null; /** кто получит тайком, например за свинью */ secret?: number; amount: number; why: string; /** из-за чего это случилось, если по названию не понять */ about?: string; selling?: boolean; /** платёж гасит долг ростовщику */ debt?: boolean }
   | { t: "note"; pid: number; title: string; text: string; /** что видит стол вместо «прячет что-то в карман» */ wait?: string }
   | {
       t: "duel";
@@ -136,7 +145,7 @@ export type Frame = { n?: number } & (
   | { t: "odd"; pid: number; boss: number | null; job: number }
 );
 
-export type TargetFor = "fbi" | "shake" | "swap" | "tires" | "hang" | "blame" | "pocket" | "peek" | "mate";
+export type TargetFor = "blame" | "mate";
 
 /** Запись для планшета: что показать и сколько это длится. */
 export type Log = { n: number; kind: string; at: number; ms: number; pid: number | null; text: string; data: Record<string, unknown> };
@@ -173,6 +182,8 @@ export type Game = {
   news: { id: NewsId; district: number } | null;
   /** подложенные свиньи: клетка → чья */
   pigs: Record<number, number>;
+  /** заказанные тайком подлянки, ещё не случившиеся */
+  plots: Plot[];
   /** закрытые точки: клетка → номер хода, до которого закрыта */
   closed: Record<number, number>;
   /** чьи точки сейчас не отжать: недавно уже пробовали. Игрок и ход, до которого он в покое */
@@ -211,7 +222,7 @@ type Base = { key: string; title: string; text?: string; until?: number; wait: s
 /** Один вопрос телефону. Всё, что в нём есть, видит только тот, кому он задан. */
 export type Prompt = Base &
   (
-    | { kind: "roll"; affairs: boolean; rat: boolean }
+    | { kind: "roll"; affairs: boolean }
     | { kind: "go"; at: number; ways: WayChoice[]; stepCost: number }
     | { kind: "build"; lots: Lot[]; clean: number }
     | { kind: "bet"; stakes: number[]; spots: Option[]; pot: string; /** подпись отказа */ pass?: string }

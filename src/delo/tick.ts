@@ -1,11 +1,12 @@
 import { botAction } from "./bot";
-import { act, addBot, addPlayer, createGame, errand, errandsFor, isErrand, upgrade, expire, finishGame, fits, log, pace, pl, promptFor, settle, startGame, waiting } from "./engine";
+import { act, addBot, addPlayer, createGame, errand, isErrand, sly, upgrade, expire, finishGame, fits, log, pace, pl, promptFor, settle, startGame, waiting } from "./engine";
 import type { Action, Claim, Game, Mode, Rng } from "./types";
 import type { PieceId } from "./content";
 
 /** Один шаг времени. Партию меняет только он, а вызывает его только планшет: у записи один писатель, гонок нет. */
 
-export type Inbox = { tok: string; j?: string; name: string; piece?: PieceId; leave?: boolean; move?: { key: string } & Action };
+/** side — дело на стороне или тайное: у него своё место, чтобы ответ на вопрос его не затёр. */
+export type Inbox = { tok: string; j?: string; name: string; piece?: PieceId; leave?: boolean; move?: { key: string } & Action; side?: { key: string } & Action };
 
 export type HostAction =
   | { do: "start"; mode: Mode }
@@ -17,13 +18,8 @@ export type HostAction =
   | { do: "claim"; c: string; ok: boolean }
   | { do: "again" };
 
-/** Может ли игрок сейчас прислать дело на стороне. */
-const busyable = (g: Game, id: number) => {
-  const list = errandsFor(g, id);
-  return !!list && (list.free || list.lots.length > 0);
-};
 /** Чьи ящики сейчас стоит читать. */
-export const listening = (g: Game): number[] => (g.phase === "lobby" ? [0, 1, 2, 3] : g.players.filter((p) => !p.bot && (promptFor(g, p.id) || busyable(g, p.id))).map((p) => p.id));
+export const listening = (g: Game): number[] => (g.phase === "lobby" ? [0, 1, 2, 3] : g.players.filter((p) => !p.bot && (!p.broke || promptFor(g, p.id))).map((p) => p.id));
 
 export function tick(g: Game, boxes: Map<number, Inbox>, now: number, action: HostAction | null, rnd: Rng, claim: Claim | null = null): boolean {
   const before = JSON.stringify({ ...g, lastTick: 0, elapsed: 0 });
@@ -47,6 +43,10 @@ export function tick(g: Game, boxes: Map<number, Inbox>, now: number, action: Ho
       } else if (!seat && !box.leave) addPlayer(g, { id, tok: box.tok, j: box.j, name: box.name, piece: box.piece });
     }
   } else if (g.phase === "play") {
+    /** Дела на стороне от тех, кто и правда сидит на этом месте. */
+    const sides = [...boxes].flatMap(([id, box]) => (box.side && g.players.some((p) => p.id === id && !p.bot && p.tok === box.tok) ? [[id, box.side] as const] : []));
+    // тайные дела раньше ответов: грузик в кубики кладут до броска
+    for (const [id, move] of sides) if (move.a === "sly" && sly(g, id, move, rnd)) settle(g, rnd);
     for (const id of waiting(g)) {
       const box = boxes.get(id);
       const p = pl(g, id);
@@ -54,7 +54,7 @@ export function tick(g: Game, boxes: Map<number, Inbox>, now: number, action: Ho
       if (box?.move && box.tok === p.tok && fits(g, id, box.move)) act(g, id, { a: box.move.a, v: box.move.v }, rnd);
     }
     // дела на стороне после ходов: на того, кто уже решил, куда идёт, засада не действует
-    for (const [id, box] of boxes) if (box.move && isErrand(box.move.a) && g.players.some((p) => p.id === id && !p.bot && p.tok === box.tok)) errand(g, id, box.move);
+    for (const [id, move] of sides) if (isErrand(move.a)) errand(g, id, move);
     expire(g, now, rnd);
     // партию из старой версии могли открыть на вопросе, которого больше нет
     if (!waiting(g).length) settle(g, rnd);
@@ -116,7 +116,8 @@ function host(g: Game, action: HostAction, rnd: Rng) {
 
 /** Снимок в начале каждого хода; хранится три последних. */
 function snapshot(g: Game) {
-  const f = g.stack.at(-1);
+  // поверх начала хода уже может лежать подлянка, до неё ещё никто не дотронулся
+  const f = g.stack[0];
   if (f?.t !== "turn" || f.stage !== "start") return;
   const last = g.saved.at(-1);
   if (last && (JSON.parse(last) as Game).turnNo === g.turnNo) return;
