@@ -135,9 +135,9 @@ export function dispose(root: THREE.Object3D) {
   kept.forEach((o) => o.removeFromParent());
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
-    o.geometry.dispose();
+    if (!o.geometry.userData.keep) o.geometry.dispose();
     for (const m of [o.material].flat() as THREE.Material[]) {
-      if (m === paint || m === shiny) continue;
+      if (m === paint || m === shiny || m.userData.keep) continue;
       (m as THREE.MeshBasicMaterial).map?.dispose();
       m.dispose();
     }

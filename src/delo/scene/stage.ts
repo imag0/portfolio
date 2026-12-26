@@ -7,6 +7,7 @@ import { City, type AssetLook } from "./city";
 import { Build, canvas, dispose, ease, fontOf, mix, part, setFont, signboard } from "./kit";
 import { GAITS, STILL, cryOf, strike, type Mood } from "./gaits";
 import { makePiece, makeStand } from "./pieces";
+import { closeStudio, lightStudio } from "./sculpt";
 import { Puffs, makePig, makeVan } from "./props";
 import { finalShow, showFor, stillFor, type Cast, type Show } from "./shows";
 
@@ -143,6 +144,7 @@ export class Stage {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.autoClear = false;
+    lightStudio(this.renderer);
     host.append(this.renderer.domElement);
     this.scene.background = new THREE.Color(SKY);
     this.scene.fog = new THREE.Fog("#cfe9f5", 75, 165);
@@ -156,6 +158,10 @@ export class Stage {
 
     this.front.add(new THREE.HemisphereLight("#ffffff", "#d9cdb8", 2));
     this.front.add(this.sun(11.5, 2048, new THREE.Vector3(-5, 12, 8)));
+    // контровой: отрывает фигурки от фона
+    const rim = new THREE.DirectionalLight("#e4f3ff", 1.7);
+    rim.position.set(7, 7, -9);
+    this.front.add(rim);
     this.table = new Build().cyl(9.4, 9.4, 0.3, 0, -0.45, 0, "#7a4520", 72).cyl(8.9, 8.9, 0.32, 0, -0.44, 0, "#3c9c66", 72).mesh();
     this.table.scale.set(1, 1, 0.62);
     this.table.position.y = 0.1;
@@ -188,6 +194,7 @@ export class Stage {
     for (const token of [...this.tokens]) this.drop(...token);
     this.driveVan(null);
     for (const scene of [this.scene, this.front, this.veilScene]) [...scene.children].forEach((c) => dispose(c));
+    closeStudio();
     this.backdrop.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -470,7 +477,8 @@ export class Stage {
     if (old) this.drop(id, old);
     const root = new THREE.Group();
     const body = new THREE.Group();
-    const figure = makePiece(piece as never, color);
+    const figure = makePiece(piece as never, color, true);
+    this.warm(piece as PieceId, color, id);
     body.add(figure);
     body.position.y = 0.16;
     body.scale.setScalar(1.3);
@@ -501,6 +509,13 @@ export class Stage {
   find(id: number) {
     this.seek = { id, until: this.clock + 4 };
     this.quietSince = this.clock;
+  }
+
+  /** Подробную фигурку лепим заранее, пока никто не ходит: крупный план откроется без заминки. */
+  private warm(piece: PieceId, color: string, turn: number) {
+    setTimeout(() => {
+      if (!this.gone) this.renderer.compile(makePiece(piece, color), this.frontCamera, this.front);
+    }, 600 + turn * 450);
   }
 
   private hopTo(token: Token, to: THREE.Vector3, time = 0.28, height = 0.75) {
@@ -709,7 +724,7 @@ export class Stage {
       // табличка одного размера на экране, как бы далеко ни стояла камера
       const size = far * (lit ? 0.022 : 0.017);
       token.tag.scale.set(size * token.wide, size, 1);
-      token.tag.position.set(root.position.x, root.position.y + (token.piece === "cadillac" ? 2.1 : 3.2) * root.scale.y + size * (0.6 + token.slot * 1.02), root.position.z);
+      token.tag.position.set(root.position.x, root.position.y + (token.piece === "cadillac" ? 2.2 : 3.35) * root.scale.y + size * (0.6 + token.slot * 1.02), root.position.z);
     }
     this.puffs.tick(dt);
 
