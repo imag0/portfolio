@@ -2,7 +2,7 @@ import { CELLS } from "./board";
 import { LAWS, NEWS, PIECES, type PieceId } from "./content";
 import { errandsFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, shut, waiting, washOf, waysOf, worthOf, chooserOf } from "./engine";
 import { canUndo } from "./tick";
-import type { Asset, CasinoGame, DuelGame, Errands, Game, Log, Mode, Prompt, Result } from "./types";
+import type { Asset, CasinoGame, DuelGame, Entry, Errands, Game, Log, Mode, Prompt, Result } from "./types";
 
 /**
  * Кто что видит. Грязные деньги есть только в `me` у владельца; остальным их негде прочитать даже в сетевых ответах.
@@ -37,7 +37,7 @@ export type Scene =
   | { t: "van"; pid: number; cash: number; cell: number }
   | { t: "council"; until: number; laws: { title: string; text: string }[]; ready: number[] }
   | { t: "casino"; pid: number; game: CasinoGame | null; stage: string; name: string; until: number; by: number | null; bets: { pid: number; stake: number; on: string }[]; ready: number[]; level: number; pays: number; inside: number[]; counts: Record<number, number> }
-  | { t: "pay"; pid: number; amount: number; to: string };
+  | { t: "pay"; pid: number; amount: number; to: string; why: string };
 
 export type PublicView = {
   v: number;
@@ -67,7 +67,7 @@ export type PublicView = {
 };
 
 export type PhoneView = PublicView & {
-  me: { id: number; name: string; clean: number; dirty: number; debt: number; worth: number; wash: number; broke: boolean; cards: string[]; perk: string; grit: number; mission: { text: string; pay: number; progress: string } | null; prompt: Prompt | null; errands: Errands | null } | null;
+  me: { id: number; name: string; clean: number; dirty: number; debt: number; worth: number; wash: number; broke: boolean; cards: string[]; perk: string; grit: number; mission: { text: string; pay: number; progress: string } | null; prompt: Prompt | null; book: Entry[]; errands: Errands | null } | null;
   /** половина сохранения: планшет хранит шифр, телефоны хранят ключ */
   key: string | null;
 };
@@ -105,7 +105,9 @@ function scene(g: Game): Scene {
         level: f.level, pays: LIFT[f.level], inside: Object.keys(f.bets).map(Number).filter((id) => f.gone[id] === undefined), counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])),
       };
     case "pay":
-      return { t: "pay", pid: f.pid, amount: f.amount, to: f.to === null ? "" : f.to === "each" ? "всем" : pl(g, f.to).name };
+      return { t: "pay", pid: f.pid, amount: f.amount, to: f.to === null ? "" : f.to === "each" ? "всем" : pl(g, f.to).name, why: f.why };
+    case "rent":
+      return { t: "pay", pid: f.pid, amount: f.amount, to: pl(g, g.assets[f.cell].owner!).name, why: `Дань: ${CELLS[f.cell].name}` };
     default:
       return { t: "none" };
   }
@@ -152,6 +154,6 @@ export function phoneView(g: Game, id: number, tok: string, now: number): PhoneV
   return {
     ...view,
     key: g.key,
-    me: { id, name: p.name, clean: p.clean, dirty: p.dirty, debt: p.debt, worth: worthOf(g, p), wash: washOf(g, id), broke: p.broke, cards: [...p.cards], grit: p.grit, perk: PIECES.find((x) => x.id === p.piece)?.perk ?? "", mission: mission && { text: mission.text, pay: mission.pay, progress: mission.progress }, prompt: promptFor(g, id), errands: errandsFor(g, id) },
+    me: { id, name: p.name, clean: p.clean, dirty: p.dirty, debt: p.debt, worth: worthOf(g, p), wash: washOf(g, id), broke: p.broke, cards: [...p.cards], grit: p.grit, perk: PIECES.find((x) => x.id === p.piece)?.perk ?? "", mission: mission && { text: mission.text, pay: mission.pay, progress: mission.progress }, prompt: promptFor(g, id), book: [...p.book].reverse(), errands: errandsFor(g, id) },
   };
 }

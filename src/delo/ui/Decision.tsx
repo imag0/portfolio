@@ -489,6 +489,16 @@ function Pay({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "pay" }
   return (
     <>
       <p className="sum">{money(prompt.amount)}</p>
+      {!!prompt.parts?.length && (
+        <ul className="parts">
+          {prompt.parts.map((x) => (
+            <li key={x.name}>
+              <span>{x.name}</span>
+              <b>{x.sum}</b>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="piles">
         {piles.map((p) => (
           <Pile key={p.source} label={p.label} source={p.source} sent={sent} tried={tried} onTry={() => setTried(true)} onPay={() => answer("pay", p.source)} />

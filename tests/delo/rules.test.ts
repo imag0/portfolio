@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { ALLEYS, CASINO, CASINO_PRICE, CELLS, DISTRICTS, RING_PATH, RING_SIZE, buildCost, bypassed, pointsOf, priceOf } from "../../src/delo/board";
 import { ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, DISTRICT_PERKS, EVENTS, HORSES, JOBS, LAWS, MISSIONS, PIECES, type LawId, type PieceId } from "../../src/delo/content";
 import {
-  AMBUSH, BANANA, BET, CHEAT_FINE, ERRAND, errand, errandsFor, wage, COLLECT, COUNCIL_EVERY, JACK, JACKPOT, TICKET, VAN, VAN_MIN, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, PASS, POCKET, STEP, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, waysOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentFor, rentOf, sellPrice, settle, startGame, total, tttWinner,
+  AMBUSH, BANANA, BET, CHEAT_FINE, ERRAND, errand, errandsFor, wage, COLLECT, COUNCIL_EVERY, JACK, JACKPOT, TICKET, VAN, VAN_MIN, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, RENT_MAX, TOLL_BUILT, rentParts, POCKET, STEP, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, waysOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentFor, rentOf, sellPrice, settle, startGame, total, tttWinner,
   waiting, washOf, worthOf,
 } from "../../src/delo/engine";
 import { hash, newKey, seal, unseal } from "../../src/delo/seal";
@@ -318,10 +318,10 @@ describe("7. Ход", () => {
       assert.deepEqual([a.clean, b.clean], [money[0] - paid, money[1] + paid]);
     }
   });
-  it("дань растёт каждые четыре круга, но не больше чем втрое", () => {
+  it("дань растёт каждые четыре круга, но не больше чем вдвое", () => {
     const { g } = table();
     const at = (round: number) => heat({ ...g, round });
-    assert.deepEqual([at(1), at(4), at(5), at(9), at(17), at(99)], [1, 1, 1.5, 2, 3, 3]);
+    assert.deepEqual([at(1), at(4), at(5), at(9), at(17), at(99)], [1, 1, 1.5, 2, 2, 2]);
   });
   it("нечем платить: продажа имущества", () => {
     const { g, a, b } = table();
@@ -1228,31 +1228,58 @@ describe("Третья версия: глубже и честнее", () => {
     const [x, y, z] = bypassed(0);
     own(g, b.id, x, y);
     own(g, c.id, z);
-    const share = (cell: number) => Math.max(10, Math.round((rentOf(g, cell) * TOLL) / 10) * 10);
-    assert.deepEqual(tollsOf(g, a, 0), [{ to: b.id, sum: share(x) + share(y) }, { to: c.id, sum: share(z) }]);
+    const share = () => TOLL;
+    assert.deepEqual(tollsOf(g, a, 0), [{ to: b.id, sum: share() + share() }, { to: c.id, sum: share() }]);
     a.at = 6;
     act(g, a.id, { a: "roll", v: 1 }, scripted(dice(2, 2, 1)));
     say(g, a.id, "a4.0");
     assert.equal(a.at, 13);
-    assert.equal(b.dirty, share(x) + share(y));
-    assert.equal(c.dirty, share(z));
+    assert.equal(b.dirty, share() + share());
+    assert.equal(c.dirty, share());
     assert.equal(a.clean, 1500 - b.dirty - c.dirty);
     a.clean = 0;
     a.at = 6;
     assert.ok(!waysOf(g, a, [2, 2, 1]).some((w) => w.via === "alley"), "без денег в переулок не пускают");
   });
 
-  it("проезд мимо чужих построек стоит денег, но в долги не загоняет", () => {
+  it("по улице мимо чужих домов едут бесплатно, а переулок стоит твёрдую цену", () => {
     const { g, a, b } = table();
     own(g, b.id, ...pointsOf(0));
-    assert.equal(waysOf(g, a, [5])[0].cost, 0, "без построек проезд бесплатный");
-    g.assets[1].level = 3;
-    const fee = Math.round((rentOf(g, 1) * PASS) / 10) * 10;
-    assert.ok(fee > 0);
-    assert.equal(waysOf(g, a, [5])[0].cost, fee);
-    assert.equal(waysOf(g, a, [1])[0].cost, 0, "за клетку, где встал, берут дань, а не проезд");
-    a.clean = 5;
-    assert.equal(waysOf(g, a, [5])[0].cost, 5);
+    for (const c of pointsOf(0)) g.assets[c].level = 3;
+    for (const n of [1, 5]) assert.equal(waysOf(g, a, [n])[0].cost, 0);
+    for (const alley of [0, 1, 2]) for (const t of tollsOf(g, a, alley)) assert.ok(t.sum <= 3 * TOLL_BUILT);
+  });
+
+  it("дань не выше потолка, что бы ни совпало, и видно, из чего она сложилась", () => {
+    const { g, a, b } = table();
+    const cells = pointsOf(7);
+    own(g, b.id, ...cells);
+    for (const c of cells) g.assets[c].level = 3;
+    g.round = 40;
+    g.news = { id: "hot", district: -1 } as Game["news"];
+    b.idle.trap = cells[2];
+    a.at = cells[2] - 1;
+    put(g, { t: "move", pid: a.id, left: 1 });
+    const ask1 = ask(g, a.id);
+    assert.ok(ask1.kind === "pay" || ask1.kind === "choice");
+    const f = g.stack.find((x) => x.t === "rent") as Extract<Frame, { t: "rent" }>;
+    assert.equal(f.amount, RENT_MAX);
+    const parts = rentParts(g, a, cells[2], f.amount);
+    assert.ok(parts.length >= 4);
+    assert.match(parts.at(-1)!.name, /Больше .* не берут/);
+    // простая дань без надбавок объяснений не требует
+    own(g, b.id, 1);
+    g.round = 1;
+    g.news = null;
+    assert.deepEqual(rentParts(g, a, 1, rentOf(g, 1)), []);
+  });
+
+  it("в книжке видно, кто, кому и за что: у обоих", () => {
+    const { g, a, b } = table();
+    put(g, { t: "pay", pid: a.id, to: b.id, amount: 140, why: "Дань: Прачечная" });
+    say(g, a.id, "clean", rnd, "pay");
+    assert.deepEqual([a.book.at(-1)!.sum, a.book.at(-1)!.who, a.book.at(-1)!.why], [-140, b.id, "Дань: Прачечная"]);
+    assert.deepEqual([b.book.at(-1)!.sum, b.book.at(-1)!.who, b.book.at(-1)!.why], [140, a.id, "Дань: Прачечная"]);
   });
 
   it("шаг в сторону: один на круг, за деньги; Автострада даёт его даром", () => {

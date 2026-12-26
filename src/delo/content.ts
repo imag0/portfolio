@@ -303,7 +303,7 @@ export const PIECES = [
   { id: "duck", name: "Утка", perk: "точки на 15% дешевле" },
   { id: "raccoon", name: "Енот Шуруп", perk: "дела приносят вдвое больше" },
   { id: "pigeon", name: "Голубь Жора", perk: "за подработку платят вдвое" },
-  { id: "toad", name: "Жаба Зоя", perk: "дань с её точек на 20% больше" },
+  { id: "toad", name: "Жаба Зоя", perk: "дань с её точек в полтора раза больше" },
   { id: "capybara", name: "Капибара Люся", perk: "платит только половину чужой дани" },
 ] as const;
 export type PieceId = (typeof PIECES)[number]["id"];

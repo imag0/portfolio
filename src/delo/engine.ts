@@ -33,10 +33,11 @@ export const PIG = 250;
 export const SHAKE = 200;
 export const JACKPOT = 300;
 const MAX_CARDS = 5;
-/** Доля дани, которую берут за проход по переулку мимо точки. */
-export const TOLL = 0.3;
-/** Доля дани за проезд мимо чужой застроенной точки. */
-export const PASS = 0.12;
+/** Переулок: твёрдая цена за каждую чужую точку, которую объезжаешь, и за точку с домом. По улице мимо чужих точек едут даром. */
+export const TOLL = 50;
+export const TOLL_BUILT = 100;
+/** Больше этого за одну остановку не берут никогда: ни с домами, ни с новостями, ни с засадой. */
+export const RENT_MAX = 1200;
 /** На сколько кругов закрывает санэпидстанция. */
 export const CLOSED_FOR = 1;
 /** Во сколько раз дороже цены предлагают за чужую точку. Решает всё равно хозяин. */
@@ -59,7 +60,7 @@ export const VOICE = 50;
 /** Джекпот казино: с чего начинается, какая доля проигрышей в него падает, сколько натекает за круг и предел. */
 export const JACK = { from: 300, share: 0.1, round: 50, max: 2000 };
 const SELL = 0.6;
-const RENT_LEVEL = [2, 4, 7, 10];
+const RENT_LEVEL = [2, 3, 4, 5];
 
 /** Сколько планшет показывает каждую вещь. Телефон до конца показа не торопит. */
 const MS: Record<string, number> = {
@@ -102,7 +103,27 @@ export function rentOf(g: Game, cell: number): number {
   const full = CELLS[cell].rent * (hasDistrict(g, owner, CELLS[cell].district) ? RENT_LEVEL[level] : 1);
   const mood = on(g, "hot") ? 1.5 : on(g, "fest", CELLS[cell].district) ? 2 : 1;
   // жаба жадная: с её точек берут больше
-  return tens(full * heat(g) * mood * (is(pl(g, owner), "toad") ? 1.2 : 1));
+  return Math.min(RENT_MAX, tens(full * heat(g) * mood * (is(pl(g, owner), "toad") ? 1.5 : 1)));
+}
+/** Дань с района, который уже весь твой, при таком числе домов. */
+const rentAt = (g: Game, cell: number, level: number) => Math.min(RENT_MAX, tens(CELLS[cell].rent * RENT_LEVEL[level] * heat(g)));
+const mult = (k: number) => `×${String(Math.round(k * 100) / 100).replace(".", ",")}`;
+/** Из чего сложилась дань: гость видит, за что столько. */
+export function rentParts(g: Game, p: Player, cell: number, amount: number): { name: string; sum: string }[] {
+  const { owner, level } = g.assets[cell];
+  if (owner === null) return [];
+  const boss = pl(g, owner);
+  const parts = [{ name: "Обычная дань этой точки", sum: money(CELLS[cell].rent) }];
+  if (hasDistrict(g, owner, CELLS[cell].district)) parts.push({ name: level ? `У хозяина весь район, этажей здесь: ${level}` : "У хозяина весь район", sum: mult(RENT_LEVEL[level]) });
+  if (heat(g) > 1) parts.push({ name: `Идёт ${g.round}-й круг, дань выросла`, sum: mult(heat(g)) });
+  if (on(g, "hot")) parts.push({ name: "Новость: цены взбесились", sum: mult(1.5) });
+  if (on(g, "fest", CELLS[cell].district)) parts.push({ name: "Гуляния в этом районе", sum: mult(2) });
+  if (is(boss, "toad")) parts.push({ name: "Хозяйка точки жаба Зоя", sum: mult(1.5) });
+  if (is(p, "capybara")) parts.push({ name: "Капибаре скидка", sum: mult(0.5) });
+  // остальное добавила засада: она уже сработала и снята
+  if (amount > rentFor(g, p, cell)) parts.push({ name: "Ты попал в засаду", sum: mult(AMBUSH) });
+  if (amount >= RENT_MAX) parts.push({ name: "Больше за одну остановку не берут", sum: money(RENT_MAX) });
+  return parts.length > 1 ? parts : [];
 }
 /** Сколько эта точка возьмёт с этого гостя: капибаре все скидывают. */
 export const rentFor = (g: Game, p: Player, cell: number) => tens(rentOf(g, cell) * (is(p, "capybara") ? 0.5 : 1));
@@ -126,8 +147,8 @@ const wageNow = (p: Player) => (is(p, "pigeon") ? 2 : 1);
 const chanceNow = (g: Game, job: number, crew = false) => Math.min(95, JOBS[job].chance + (on(g, "luck") ? 15 : 0) + (crew ? CREW_BONUS : 0));
 const count = (p: Player, key: string, n = 1) => (p.done[key] = (p.done[key] ?? 0) + n);
 
-/** Город накаляется: каждые четыре круга дань растёт на половину от начальной, но не больше чем втрое. */
-export const heat = (g: Game) => Math.min(3, 1 + 0.5 * Math.floor(Math.max(0, g.round - 1) / HEAT_EVERY));
+/** Город накаляется: каждые четыре круга дань растёт на половину от начальной, но не больше чем вдвое. */
+export const heat = (g: Game) => Math.min(2, 1 + 0.5 * Math.floor(Math.max(0, g.round - 1) / HEAT_EVERY));
 
 export const assetValue = (g: Game, cell: number) => priceOf(cell) + g.assets[cell].level * (cell === CASINO ? 0 : buildCost(cell));
 export const propertyOf = (g: Game, id: number) => ownedBy(g, id).reduce((n, c) => n + assetValue(g, c), 0);
@@ -136,6 +157,14 @@ export const worthOf = (g: Game, p: Player) => p.clean + propertyOf(g, p.id) - p
 /** Сколько грязных бизнесы отмывают за круг. */
 export const washOf = (g: Game, id: number) => ownedBy(g, id).reduce((n, c) => n + (c === CASINO ? 150 : 40 + 40 * g.assets[c].level), 0) * (on(g, "laundry") ? 2 : 1) * (is(pl(g, id), "suitcase") ? 2 : 1) * (hasDistrict(g, id, 4) ? 2 : 1);
 const funds = (p: Player) => p.clean + p.dirty;
+
+// ---------- личная книжка ----------
+
+const BOOK = 14;
+/** Записывает приход (плюс) или расход (минус): игрок всегда может посмотреть, куда делись деньги. */
+function book(g: Game, p: Player, sum: number, why: string, who: number | null = null) {
+  if (sum) p.book = [...p.book, { n: (p.book.at(-1)?.n ?? 0) + 1, sum: Math.round(sum), why, who, round: g.round }].slice(-BOOK);
+}
 
 // ---------- запись для планшета ----------
 
@@ -176,7 +205,7 @@ export function addPlayer(g: Game, seat: { id: number; tok: string; j?: string; 
   let name = base;
   for (let n = 2; g.players.some((p) => p.name.toLowerCase() === name.toLowerCase()); n++) name = `${base} ${n}`;
   g.players.push({
-    id: seat.id, tok: seat.tok, j: seat.j, name, piece, bot: !!seat.bot, clean: START_CLEAN, dirty: 0, debt: 0, at: 0, laps: 0, broke: false, cards: [], fresh: [], mission: null, grit: 1, step: true, flat: false, thefts: [], idle: restOf(0, seat.id), done: {}, raided: null,
+    id: seat.id, tok: seat.tok, j: seat.j, name, piece, bot: !!seat.bot, clean: START_CLEAN, dirty: 0, debt: 0, at: 0, laps: 0, broke: false, cards: [], fresh: [], mission: null, grit: 1, step: true, flat: false, thefts: [], idle: restOf(0, seat.id), done: {}, book: [], raided: null,
     stats: { borrowed: 0, rat: 0, duels: 0, broke: 0, washed: 0 },
   });
   g.players.sort((a, b) => a.id - b.id);
@@ -255,6 +284,7 @@ export function upgrade(g: Game): Game {
     // поручение могли убрать из игры
     if (p.mission && !(p.mission.id in MISSIONS)) p.mission = null;
     p.done ??= {};
+    p.book ??= [];
     p.grit ??= 1;
     p.step ??= true;
     p.flat ??= false;
@@ -268,6 +298,8 @@ export function upgrade(g: Game): Game {
       if (f.stage === "bet" || f.stage === "cards") pl(g, f.pid).dirty += f.stake ?? 0;
       return [];
     }
+    // старая дань могла быть выше нынешнего потолка
+    if (frame.t === "rent") frame.amount = Math.min(RENT_MAX, frame.amount);
     if (frame.t === "mission") for (const id in frame.open) frame.open[id] = frame.open[id].filter((m) => m in MISSIONS);
     if (f.t === "sic") return [{ t: "target", pid: f.pid, what: "fbi", n: frame.n }];
     if (f.t === "shake") return [{ t: "target", pid: f.pid, what: "shake", n: frame.n }];
@@ -316,6 +348,7 @@ function runMissions(g: Game, rnd: Rng): boolean {
     const m = missionOf(g, p);
     if (!m || p.broke || m.now < m.goal) continue;
     p.clean += m.pay;
+    book(g, p, m.pay, `Поручение: ${m.text}`);
     p.mission = null;
     log(g, "mission", p.id, m.text, { amount: m.pay });
     moved = true;
@@ -432,10 +465,10 @@ function passLaw(g: Game, f: Extract<Frame, { t: "council" }>, rnd: Rng) {
   const by = [...g.players].filter((p) => !p.broke).sort((a, b) => worthOf(g, b) - worthOf(g, a));
   switch (law.id) {
     case "robin":
-      if (by.length > 1) push(g, { t: "pay", pid: by[0].id, to: by[by.length - 1].id, amount: 400, why: "Совет решил: поделись" });
+      if (by.length > 1) push(g, { t: "pay", pid: by[0].id, to: by[by.length - 1].id, amount: 400, why: "Новый закон: богатый делится с бедным" });
       break;
     case "floors":
-      for (const p of by) if (levelsOf(g, p.id)) push(g, { t: "pay", pid: p.id, to: null, amount: levelsOf(g, p.id) * 60, why: "Налог на этажи" });
+      for (const p of by) if (levelsOf(g, p.id)) push(g, { t: "pay", pid: p.id, to: null, amount: levelsOf(g, p.id) * 60, why: "Новый закон: налог на дома" , about: "По $60 за каждый этаж" });
       break;
     case "amnesty":
       for (const p of g.players) p.debt = Math.max(0, p.debt - 500);
@@ -463,17 +496,24 @@ function spend(p: Player, amount: number, source: Source): boolean {
   return true;
 }
 
-function receive(g: Game, to: number | "each" | null, from: number, amount: number) {
+function receive(g: Game, to: number | "each" | null, from: number, amount: number, why: string) {
   if (to === null) return;
   if (to === "each") {
     const list = others(g, from);
-    for (const p of list) p.dirty += Math.round(amount / list.length);
-  } else pl(g, to).dirty += amount;
+    for (const p of list) {
+      p.dirty += Math.round(amount / list.length);
+      book(g, p, Math.round(amount / list.length), why, from);
+    }
+  } else {
+    pl(g, to).dirty += amount;
+    book(g, pl(g, to), amount, why, from);
+  }
 }
 
 function lend(g: Game, p: Player, amount: number) {
   p.dirty += amount;
   p.debt += Math.round(amount * (1 + feeNow(g)));
+  book(g, p, amount, "Заём у дяди Процента");
   p.stats.borrowed += amount;
   log(g, "loan", p.id, `${p.name}: заём ${money(amount)} у дяди Процента`, { amount });
 }
@@ -492,6 +532,7 @@ function sell(g: Game, p: Player, cell: number) {
   const gain = sellPrice(g, cell);
   const asset = g.assets[cell];
   p.clean += gain;
+  book(g, p, gain, `Продано: ${CELLS[cell].name}`);
   if (asset.level) {
     asset.level--;
     log(g, "sell", p.id, `${p.name} разбирает ремонт: ${CELLS[cell].name}, ${money(gain)}`, { cell, amount: gain });
@@ -502,7 +543,8 @@ function sell(g: Game, p: Player, cell: number) {
 }
 
 function bankrupt(g: Game, p: Player, creditor: number | "each" | null) {
-  receive(g, creditor, p.id, funds(p));
+  receive(g, creditor, p.id, funds(p), `${p.name} банкрот: остатки тебе`);
+  book(g, p, -funds(p), "Банкротство");
   p.clean = 0;
   p.dirty = 0;
   p.debt = 0;
@@ -521,6 +563,7 @@ function raid(g: Game, p: Player, why: string) {
   // у туфли заначка в цементе: остальное не выковыряли
   const found = is(p, "shoe") ? Math.ceil(p.dirty / 40) * 10 : p.dirty;
   p.dirty -= Math.min(p.dirty, found);
+  book(g, p, -found, "Облава: ФБР забирает грязные");
   p.raided = found;
   log(g, "raid", p.id, found ? `${why} Нашли ${money(found)}` : `${why} Нашли только пыль`, { amount: found });
 }
@@ -532,10 +575,14 @@ function passStart(g: Game, p: Player, rnd: Rng) {
   const washed = Math.min(p.dirty, washOf(g, p.id));
   p.dirty -= washed;
   p.clean += salary + washed;
+  book(g, p, salary, washed ? `Зарплата за круг. Ещё ${money(washed)} отмылись` : "Зарплата за круг");
   p.stats.washed += washed;
   count(p, "wash", washed);
   if (p.debt) p.debt += Math.ceil((p.debt * INTEREST) / 10) * 10;
-  if (hasDistrict(g, p.id, 1)) p.dirty += 200;
+  if (hasDistrict(g, p.id, 1)) {
+    p.dirty += 200;
+    book(g, p, 200, `Весь район твой: ${DISTRICTS[1].name}`);
+  }
   p.grit = 1;
   p.step = true;
   log(g, "lap", p.id, `${p.name}: круг пройден, ${money(salary + washed)} чистыми`, { salary, washed });
@@ -552,6 +599,7 @@ function build(g: Game, p: Player, plan: Record<number, number>, cost: number) {
   const cells = Object.keys(plan).map(Number).filter((c) => plan[c] > 0);
   if (!cells.length) return;
   p.clean -= cost;
+  book(g, p, -cost, "Стройка");
   for (const c of cells) g.assets[c].level += plan[c];
   const levels = cells.reduce((n, c) => n + plan[c], 0);
   count(p, "build", levels);
@@ -561,7 +609,7 @@ const buildable = (g: Game, p: Player) => ownedBy(g, p.id).filter((c) => c !== C
 const lotsOf = (g: Game, p: Player): Lot[] =>
   buildable(g, p).map((c) => {
     const level = g.assets[c].level;
-    return { id: c, name: CELLS[c].name, district: CELLS[c].district, level, max: MAX_LEVEL, cost: buildNow(g, p, c), rents: RENT_LEVEL.slice(level).map((k) => tens(CELLS[c].rent * k * heat(g))) };
+    return { id: c, name: CELLS[c].name, district: CELLS[c].district, level, max: MAX_LEVEL, cost: buildNow(g, p, c), rents: RENT_LEVEL.slice(level).map((_, i) => rentAt(g, c, level + i)) };
   });
 /** План стройки с телефона: что и сколько. null, если так построить нельзя. */
 function planOf(g: Game, p: Player, value: unknown): { plan: Record<number, number>; cost: number } | null {
@@ -582,23 +630,13 @@ const canBuild = (g: Game, p: Player) => buildable(g, p).some((c) => p.clean >= 
 
 // ---------- выбор хода ----------
 
-/** Проезд мимо чужих построек: чем выше дом, тем дороже. Клетка, где встал, не в счёт: там берут дань целиком. */
-function passOf(g: Game, p: Player, path: number[]): { to: number; sum: number }[] {
-  const by = new Map<number, number>();
-  for (const c of path.slice(0, -1)) {
-    const owner = ownerOf(g, c);
-    if (owner === null || owner === p.id || c === CASINO || !g.assets[c].level) continue;
-    by.set(owner, (by.get(owner) ?? 0) + tens(rentOf(g, c) * PASS));
-  }
-  return [...by].filter(([, sum]) => sum > 0).map(([to, sum]) => ({ to, sum }));
-}
-/** Кому и сколько платить за проход переулком: доля дани с каждой чужой точки, которую он обходит. */
+/** Кому и сколько платить за проход переулком: твёрдая цена за каждую чужую точку, которую он обходит. */
 export function tollsOf(g: Game, p: Player, alley: number): { to: number; sum: number }[] {
   const by = new Map<number, number>();
   for (const c of bypassed(alley)) {
     const owner = ownerOf(g, c);
     if (owner === null || owner === p.id || !rentOf(g, c)) continue;
-    by.set(owner, (by.get(owner) ?? 0) + Math.max(10, tens(rentOf(g, c) * TOLL)));
+    by.set(owner, (by.get(owner) ?? 0) + (g.assets[c].level ? TOLL_BUILT : TOLL));
   }
   return [...by].map(([to, sum]) => ({ to, sum }));
 }
@@ -622,8 +660,8 @@ export function waysOf(g: Game, p: Player, dice: number[], loaded = false): Way[
   const ways: Way[] = [];
   const add = (id: string, via: Way["via"], path: number[], extra: number, alley: Way["tolls"] = []) => {
     const by = new Map<number, number>();
-    for (const t of [...alley, ...passOf(g, p, path)]) by.set(t.to, (by.get(t.to) ?? 0) + t.sum);
-    // за проезд берут, сколько есть: в долги из-за него не загоняют
+    for (const t of alley) by.set(t.to, (by.get(t.to) ?? 0) + t.sum);
+    // за переулок берут, сколько есть: в долги из-за него не загоняют
     let left = funds(p) - extra;
     const tolls = [...by].map(([to, sum]) => {
       const paid = Math.min(left, sum);
@@ -689,7 +727,7 @@ function wayText(g: Game, p: Player, l: Way): WayChoice {
     pig && `Свинья! Минус ${money(PIG)}`,
     others(g, p.id).some((x) => x.at === l.cell && !x.broke) && cell.kind !== "start" && !(cell.kind === "point" && owner !== null && owner !== p.id) && "Будет разборка",
     l.path.includes(0) && l.cell !== 0 && "По пути зарплата",
-    l.tolls.length > 0 && `За проезд ${l.tolls.map((t) => `${pl(g, t.to).name} ${money(t.sum)}`).join(", ")}`,
+    l.tolls.length > 0 && `За переулок платишь: ${l.tolls.map((t) => `${pl(g, t.to).name} ${money(t.sum)}`).join(", ")}`,
   ].filter(Boolean);
   if (pig) tone = "danger";
   else if (g.van?.at === l.cell) tone = "main";
@@ -724,14 +762,18 @@ function walk(g: Game, frame: Extract<Frame, { t: "move" }>, rnd: Rng) {
 function go(g: Game, p: Player, way: Way, rnd: Rng) {
   if (way.via === "step" && stepNow(g, p)) p.step = false;
   if (way.cost) spend(p, way.cost, "mix");
+  const fees = way.tolls.reduce((n, t) => n + t.sum, 0);
+  book(g, p, fees - way.cost, "Шаг в сторону от выпавшего числа");
   if (way.tolls.length) {
     for (const t of way.tolls) {
       const boss = pl(g, t.to);
       boss.dirty += t.sum;
+      book(g, boss, t.sum, "Объезд твоих точек переулком", p.id);
+      book(g, p, -t.sum, "Переулок: объезд чужих точек", t.to);
       count(boss, "toll", t.sum);
       count(boss, "tribute", t.sum);
     }
-    log(g, "toll", p.id, way.via === "alley" ? `${p.name} срезает переулком` : `${p.name} едет через чужой район`, { tolls: way.tolls, amount: way.cost });
+    log(g, "toll", p.id, `${p.name} срезает переулком`, { tolls: way.tolls, amount: way.cost });
   }
   p.at = way.cell;
   log(g, "move", p.id, "", { path: way.path }, 350 + way.path.length * 300);
@@ -776,7 +818,7 @@ function land(g: Game, p: Player, rnd: Rng) {
     const owner = pl(g, pig);
     owner.stats.rat++;
     log(g, "pig", p.id, `${p.name} находит свинью. Привет передаёт ${owner.name}`, { cell: p.at });
-    push(g, { t: "pay", pid: p.id, to: pig, amount: PIG, why: "Тебе подложили свинью" });
+    push(g, { t: "pay", pid: p.id, to: pig, amount: PIG, why: "Наступил на свинью", about: "Её сюда подложили, чтобы ты заплатил" });
   }
   if (g.van?.at === p.at) push(g, { t: "van", pid: p.id });
 }
@@ -795,7 +837,7 @@ function arrive(g: Game, p: Player, rnd: Rng) {
       }
       const host = pl(g, owner);
       const trap = host.idle.trap === cell.id && !host.broke;
-      const rent = rentFor(g, p, cell.id) * (trap ? AMBUSH : 1);
+      const rent = Math.min(RENT_MAX, rentFor(g, p, cell.id) * (trap ? AMBUSH : 1));
       if (trap) {
         host.idle.trap = null;
         host.idle.note = `Засада сработала: ${cell.name}`;
@@ -806,7 +848,10 @@ function arrive(g: Game, p: Player, rnd: Rng) {
     case "event":
       return runEvent(g, p, EVENTS[draw(g, "events", EVENTS.length, rnd)], rnd);
     case "alley":
-      if (on(g, "dark")) p.dirty += 150;
+      if (on(g, "dark")) {
+        p.dirty += 150;
+        book(g, p, 150, "Новость: в переулках платят");
+      }
       return runEvent(g, p, ALLEY_EVENTS[draw(g, "alleys", ALLEY_EVENTS.length, rnd)], rnd);
     case "casino":
       return void push(g, { t: "casino", pid: p.id, stage: "door", game: null, bets: {}, out: [], until: 0, plays: 0, hands: {}, deck: [], level: 0, gone: {}, picks: {} });
@@ -836,25 +881,30 @@ function runEvent(g: Game, p: Player, event: GameEvent, rnd: Rng) {
   const { effect, value } = event;
   const mine = ownedBy(g, p.id).filter((c) => c !== CASINO);
   log(g, "event", p.id, event.title, { text: event.text, effect: effect.replace(/[+:-]/, ""), good: /^(c|d|each|point|up|card|job)(\+|$)|^debt-|^poor/.test(effect), value }, 1500 + event.text.length * 38);
+  const told = `${event.title}. ${event.text}`;
   switch (effect) {
     case "c+":
       p.clean += value;
+      book(g, p, value, told);
       break;
     case "d+":
       p.dirty += value;
+      book(g, p, value, told);
       break;
     case "pay":
-      push(g, { t: "pay", pid: p.id, to: null, amount: value, why: event.title });
+      push(g, { t: "pay", pid: p.id, to: null, amount: value, why: event.title, about: event.text });
       break;
     case "each+":
       for (const x of others(g, p.id)) {
         const sum = Math.min(value, x.clean);
         x.clean -= sum;
         p.clean += sum;
+        book(g, x, -sum, told, p.id);
+        book(g, p, sum, told, x.id);
       }
       break;
     case "each-":
-      push(g, { t: "pay", pid: p.id, to: "each", amount: value * (g.players.length - 1), why: event.title });
+      push(g, { t: "pay", pid: p.id, to: "each", amount: value * (g.players.length - 1), why: event.title, about: event.text });
       break;
     case "raid":
       raid(g, p, "Агент Сухарев заходит без стука.");
@@ -876,15 +926,19 @@ function runEvent(g: Game, p: Player, event: GameEvent, rnd: Rng) {
       break;
     }
     case "point-":
-      if (mine.length) push(g, { t: "pay", pid: p.id, to: null, amount: value * mine.length, why: event.title });
+      if (mine.length) push(g, { t: "pay", pid: p.id, to: null, amount: value * mine.length, why: event.title, about: event.text });
       break;
     case "point+":
       p.clean += value * mine.length;
+      book(g, p, value * mine.length, told);
       break;
     case "up": {
       const free = mine.filter((c) => g.assets[c].level < MAX_LEVEL && hasDistrict(g, p.id, CELLS[c].district));
       if (free.length) build(g, p, { [any(free, rnd)]: 1 }, 0);
-      else p.clean += 100;
+      else {
+        p.clean += 100;
+        book(g, p, 100, told);
+      }
       break;
     }
     case "down": {
@@ -893,7 +947,7 @@ function runEvent(g: Game, p: Player, event: GameEvent, rnd: Rng) {
         const cell = any(built, rnd);
         g.assets[cell].level--;
         log(g, "sell", p.id, `${CELLS[cell].name}: ремонт насмарку`, { cell, amount: 0 });
-      } else push(g, { t: "pay", pid: p.id, to: null, amount: 100, why: event.title });
+      } else push(g, { t: "pay", pid: p.id, to: null, amount: 100, why: event.title, about: event.text });
       break;
     }
     case "job":
@@ -908,11 +962,12 @@ function runEvent(g: Game, p: Player, event: GameEvent, rnd: Rng) {
     case "poor+": {
       const poor = [...g.players].sort((a, b) => worthOf(g, a) - worthOf(g, b))[0];
       poor.clean += value;
+      book(g, poor, value, told);
       break;
     }
     case "rich": {
       const rich = [...g.players].filter((x) => !x.broke).sort((a, b) => worthOf(g, b) - worthOf(g, a))[0];
-      if (rich) push(g, { t: "pay", pid: rich.id, to: null, amount: value, why: event.title });
+      if (rich) push(g, { t: "pay", pid: rich.id, to: null, amount: value, why: event.title, about: event.text });
       break;
     }
   }
@@ -1051,29 +1106,32 @@ function endDuel(g: Game, d: Duel, winner: number, text: string, data: Log["data
   pop(g);
   w.stats.duels++;
   count(w, "duels");
-  w.dirty += (is(w, "goose") ? 300 : 0) + (on(g, "fight") ? 200 : 0);
+  const prize = (is(w, "goose") ? 300 : 0) + (on(g, "fight") ? 200 : 0);
+  w.dirty += prize;
+  book(g, w, prize, "Премия за разборку");
   const right = Object.entries(d.bets).filter(([, on]) => on === winner).map(([id]) => Number(id));
   for (const id of right) {
     pl(g, id).dirty += BET * 2;
+    book(g, pl(g, id), BET * 2, "Ставка на разборку сыграла");
     count(pl(g, id), "bet");
   }
   log(g, "duelwin", winner, `${w.name} побеждает: ${text}`, { game: d.game, a: d.a, b: d.b, winner, right, ...data }, d.game === "coin" ? 3600 : 3000);
   const { reason } = d;
   if (reason.kind === "steal") g.guard[d.b] = g.turnNo + g.players.length * GUARD_FOR;
   if (reason.kind === "shake") {
-    if (winner !== d.a) push(g, { t: "pay", pid: d.a, to: d.b, amount: reason.amount * 2, why: "Долг вдвойне" });
+    if (winner !== d.a) push(g, { t: "pay", pid: d.a, to: d.b, amount: reason.amount * 2, why: "Разборка проиграна: долг вдвое", about: "Можно было отдать сразу, но дошло до разборки" });
     return;
   }
   if (reason.kind === "rent") {
-    if (winner !== d.a) push(g, { t: "pay", pid: d.a, to: d.b, amount: reason.amount * 2, why: "Дань вдвойне" });
+    if (winner !== d.a) push(g, { t: "pay", pid: d.a, to: d.b, amount: reason.amount * 2, why: "Разборка проиграна: дань вдвое", about: `${CELLS[reason.cell].name}. Платить отказались, а разборка не удалась` });
   } else if (reason.kind === "clash") {
-    push(g, { t: "pay", pid: loser.id, to: winner, amount: reason.stake, why: "За тротуар" });
+    push(g, { t: "pay", pid: loser.id, to: winner, amount: reason.stake, why: "Разборка на одной клетке проиграна", about: "Двое встали на одну клетку, проигравший платит" });
   } else if (winner === d.a) {
     g.assets[reason.cell].owner = d.a;
     w.stats.rat += 3;
     g.betrayals.push({ pid: d.a, victim: d.b, score: CELLS[reason.cell].price, text: `${w.name} отжимает точку «${CELLS[reason.cell].sign}» у игрока ${loser.name}` });
     log(g, "steal", d.a, `${CELLS[reason.cell].name} меняет хозяина`, { cell: reason.cell });
-  } else push(g, { t: "pay", pid: d.a, to: d.b, amount: STEAL_FEE, why: "За беспокойство" });
+  } else push(g, { t: "pay", pid: d.a, to: d.b, amount: STEAL_FEE, why: "Точку отжать не вышло", about: "Хозяин отбился. Это ему за беспокойство" });
   void rnd;
 }
 
@@ -1082,7 +1140,10 @@ function startBrawl(g: Game, rnd: Rng) {
   let pot = 200;
   for (const p of g.players) {
     // взнос с тех, у кого есть; остальных пускают из жалости
-    if (spend(p, 100, "clean") || spend(p, 100, "mix")) pot += 100;
+    if (spend(p, 100, "clean") || spend(p, 100, "mix")) {
+      pot += 100;
+      book(g, p, -100, "Взнос в общую заварушку");
+    }
   }
   const names = { dice: "Кости: у кого больше", ochko: "«Очко»: кто ближе к 21", coin: "Монетка: ошибся и вылетел", tap: "Натапай: кто больше за 5 секунд", quick: "Бей по сигналу: кто быстрее", stop: "Взлом сейфа: кто точнее" };
   log(g, "brawl", null, "Общая заварушка", { game, pot, text: `${names[game]}. На кону ${money(pot)}` });
@@ -1143,6 +1204,7 @@ function checkBrawl(g: Game, f: Brawl, rnd: Rng) {
   const winner = left.length > 1 ? any(left, rnd) : left[0];
   pop(g);
   pl(g, winner).dirty += f.pot;
+  book(g, pl(g, winner), f.pot, "Банк общей заварушки");
   log(g, "duelwin", winner, `${pl(g, winner).name} забирает банк ${money(f.pot)}`, { game: f.game, brawl: true, winner, pot: f.pot, ...data }, 3200);
 }
 
@@ -1191,17 +1253,24 @@ function payTable(g: Game, f: Casino, back: Record<number, number>, lucky: numbe
     for (const x of results) if (lucky.includes(x.pid)) {
       x.jack = share;
       pl(g, x.pid).dirty += share;
+      book(g, pl(g, x.pid), share, "Джекпот казино");
     }
     g.jackpot = JACK.from;
   }
   for (const x of results) {
     const p = pl(g, x.pid);
     p.dirty += x.back;
+    book(g, p, x.back, "Казино: выплата вместе со ставкой");
     bank += x.stake - x.back;
     if (x.back > x.stake || x.jack) count(p, "casino");
   }
   // хозяин забирает проигрыши и платит выигрыши; если в кассе пусто, доплачивает заведение
-  if (owner !== null) pl(g, owner).dirty = Math.max(0, pl(g, owner).dirty + bank);
+  if (owner !== null) {
+    const boss = pl(g, owner);
+    const was = boss.dirty;
+    boss.dirty = Math.max(0, was + bank);
+    book(g, boss, boss.dirty - was, "Твоё казино: касса за игру");
+  }
   promenade(g);
   f.stage = "again";
   f.plays++;
@@ -1210,7 +1279,10 @@ function payTable(g: Game, f: Casino, back: Record<number, number>, lucky: numbe
 /** Хозяин Променада кормится с каждой игры. */
 function promenade(g: Game) {
   const boss = g.players.find((p) => hasDistrict(g, p.id, 6));
-  if (boss) boss.dirty += 150;
+  if (boss) {
+    boss.dirty += 150;
+    book(g, boss, 150, `Весь район твой: ${DISTRICTS[6].name}`);
+  }
 }
 
 function openTable(g: Game, f: Casino, game: CasinoGame) {
@@ -1519,7 +1591,7 @@ export function promptFor(g: Game, pid: number): Prompt | null {
       const price = priceNow(g, p, f.cell);
       const can = p.clean >= price;
       return choice(cell.name, [
-        ...(can ? [{ id: "buy", label: `Купить за ${money(price)}`, sub: `Дань ${money(tens(cell.rent * heat(g)))} с гостя${ALLEYS.some((_, k) => bypassed(k).includes(cell.id)) ? `, ${money(Math.max(10, tens(cell.rent * heat(g) * TOLL)))} с каждого, кто срежет переулком` : ""}`, tone: "main" as const }] : []),
+        ...(can ? [{ id: "buy", label: `Купить за ${money(price)}`, sub: `Дань ${money(tens(cell.rent * heat(g)))} с гостя${ALLEYS.some((_, k) => bypassed(k).includes(cell.id)) ? `, ${money(TOLL)} с каждого, кто объедет её переулком` : ""}`, tone: "main" as const }] : []),
         { id: "auction", label: "На аукцион", sub: can ? "Пусть торгуются все" : "Чистых не хватает, но можно торговаться", tone: "quiet" },
       ], "думает, покупать ли", `Свободная точка. ${DISTRICTS[cell.district].name}: у тебя ${pointsOf(cell.district).filter((c) => ownerOf(g, c) === pid).length} из 3`);
     }
@@ -1536,9 +1608,9 @@ export function promptFor(g: Game, pid: number): Prompt | null {
       if (f.pid !== pid) return null;
       const owner = pl(g, g.assets[f.cell].owner!);
       const extra = dodges(g, p, f.amount, f.cell);
-      const text = `Хозяин: ${owner.name}${noGrit(p)}`;
-      if (funds(p) < f.amount) return choice(`Дань ${money(f.amount)}`, [{ id: "pay", label: "Искать деньги", sub: "Продать что-нибудь или занять", tone: "main" }, ...extra], "ищет деньги", text);
-      return { kind: "pay", key, title: CELLS[f.cell].name, text, amount: f.amount, to: owner.name, clean: p.clean >= f.amount, dirty: p.dirty >= f.amount, mix: p.clean < f.amount && p.dirty < f.amount, extra, wait: "платит или спорит" };
+      const text = `Остановка на чужой точке: ${CELLS[f.cell].name}${noGrit(p)}`;
+      if (funds(p) < f.amount) return choice(`Дань ${money(f.amount)}. Получает ${owner.name}`, [{ id: "pay", label: "Искать деньги", sub: "Продать что-нибудь или занять", tone: "main" }, ...extra], "ищет деньги на дань", text);
+      return { kind: "pay", key, title: `Дань. Получает ${owner.name}`, text, parts: rentParts(g, p, f.cell, f.amount), amount: f.amount, to: owner.name, clean: p.clean >= f.amount, dirty: p.dirty >= f.amount, mix: p.clean < f.amount && p.dirty < f.amount, extra, wait: "платит или спорит" };
     }
     case "pay": {
       if (f.pid !== pid) return null;
@@ -1549,9 +1621,9 @@ export function promptFor(g: Game, pid: number): Prompt | null {
         return choice(`Не хватает ${money(f.amount - funds(p))}`, [
           ...(sellable(g, pid).length ? [{ id: "sell", label: "Продать имущество", tone: "main" as const }] : []),
           ...(!f.debt && canBorrow(g, p, gap) ? [{ id: "loan", label: `Занять ${money(gap)}`, sub: `Вернёшь ${money(gap * (1 + feeNow(g)))} и проценты`, tone: "danger" as const }] : []),
-        ], "ищет деньги", f.why);
+        ], "ищет деньги", [f.why, f.about, to && f.to !== "each" ? `Получает ${to}` : ""].filter(Boolean).join(". "));
       }
-      return { kind: "pay", key, title: f.why, text: f.to === "each" ? "Каждому поровну" : f.to === null ? undefined : `Получает ${to}`, amount: f.amount, to, clean: p.clean >= f.amount, dirty: p.dirty >= f.amount, mix: p.clean < f.amount && p.dirty < f.amount, wait: "платит" };
+      return { kind: "pay", key, title: f.why, text: [f.about, f.to === "each" ? "Делят все остальные поровну" : f.to === null ? "Деньги уходят из игры" : `Получает ${to}`].filter(Boolean).join(". "), amount: f.amount, to, clean: p.clean >= f.amount, dirty: p.dirty >= f.amount, mix: p.clean < f.amount && p.dirty < f.amount, wait: "платит" };
     }
     case "note":
       if (f.pid !== pid) return null;
@@ -1829,6 +1901,7 @@ export function errand(g: Game, pid: number, move: { key: string } & Action): bo
     if (pay === null) return false;
     pay *= wageNow(p);
     p.dirty += pay;
+    book(g, p, pay, "Подработка");
     count(p, "errand");
     p.idle.note = pay ? `Подработка: +${money(pay)} грязными` : "Фальстарт. Сегодня без денег";
   } else if (move.a === "ambush") {
@@ -1900,6 +1973,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       log(g, "roll", p.id, `${p.name}: ${dice.join(", ")}`, { dice, power: Math.min(1, Math.max(0, Number(action.v) || 0)) });
       if (dice.length > 1 && dice.every((d) => d === dice[0])) {
         p.dirty += JACKPOT;
+        book(g, p, JACKPOT, "Три одинаковых на кубиках");
         log(g, "triple", p.id, `Три одинаковых! ${p.name} снимает банк`, { amount: JACKPOT });
       }
       push(g, { t: "choose", pid: p.id, dice, loaded: f.loaded });
@@ -1911,7 +1985,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       pop(g);
       // штраф ложится под клетку: сперва дойти, потом разбираться
       if (!honest && rnd() < 0.25) {
-        push(g, { t: "pay", pid: p.id, to: "each", amount: CHEAT_FINE, why: "За кубики с грузиком" });
+        push(g, { t: "pay", pid: p.id, to: "each", amount: CHEAT_FINE, why: "Поймали с подкрученными кубиками", about: "Каждому поровну" });
         log(g, "caught", p.id, `${p.name} кидает кубики с грузиком. И все это видят`, { what: "dice" });
       }
       go(g, p, way, rnd);
@@ -1934,6 +2008,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
         const sum = Math.min(300, p.dirty);
         p.dirty -= sum;
         p.clean += tens(sum * 0.7);
+        book(g, p, tens(sum * 0.7) - sum, `Отмыто налево ${money(sum)}: комиссия прачечной`);
         p.stats.washed += tens(sum * 0.7);
         count(p, "wash", tens(sum * 0.7));
         if (rnd() < 0.2) raid(g, p, "Прачечная оказалась подставной.");
@@ -1956,10 +2031,10 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       const thief = pl(g, Number(id));
       if (f.by.includes(thief.id)) {
         log(g, "caught", thief.id, `${p.name} угадывает: в заначку лазил игрок ${thief.name}!`, { what: "pocket", by: p.id });
-        push(g, { t: "pay", pid: thief.id, to: p.id, amount: f.amount * 2, why: "Вернуть украденное вдвойне" });
+        push(g, { t: "pay", pid: thief.id, to: p.id, amount: f.amount * 2, why: "Поймали на краже из заначки", about: "Возвращаешь вдвое больше" });
       } else {
         log(g, "note", p.id, `${p.name} обвиняет зря: ${thief.name} тут ни при чём`, {}, 2200);
-        push(g, { t: "pay", pid: p.id, to: thief.id, amount: BET, why: "За клевету" });
+        push(g, { t: "pay", pid: p.id, to: thief.id, amount: BET, why: "Обвинение мимо", about: "Этот игрок в твою заначку не лазил. Плати за клевету" });
       }
       return true;
     }
@@ -2017,7 +2092,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
     }
     case "shaken":
       pop(g);
-      if (id === "pay") push(g, { t: "pay", pid: p.id, to: f.from, amount: f.amount, why: "Долг, которого не было" });
+      if (id === "pay") push(g, { t: "pay", pid: p.id, to: f.from, amount: f.amount, why: "Подлянка: стрясли долг", about: "Долга не было, но спорить ты не стал" });
       else {
         p.grit--;
         startDuel(g, p.id, f.from, { kind: "shake", amount: f.amount }, rnd);
@@ -2036,6 +2111,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
         const turn = turnOf(g);
         if (turn) turn.bought = true;
         p.dirty -= CARD_PRICE;
+        book(g, p, -CARD_PRICE, "Куплена подлянка");
         giveCard(g, p, rnd);
         log(g, "note", p.id, `${p.name} покупает что-то из-под полы`, {}, 1200);
       }
@@ -2059,6 +2135,8 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
         if (!fair(g, from, p, f.give, f.take)) return false;
         from.clean += f.take.money - f.give.money;
         p.clean += f.give.money - f.take.money;
+        book(g, from, f.take.money - f.give.money, "Сделка", p.id);
+        book(g, p, f.give.money - f.take.money, "Сделка", from.id);
         for (const c of f.give.cells) g.assets[c].owner = p.id;
         for (const c of f.take.cells) g.assets[c].owner = from.id;
         log(g, "deal", from.id, `${from.name} и ${p.name} ударили по рукам`, { to: p.id, cells: [...f.give.cells, ...f.take.cells] });
@@ -2080,6 +2158,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       if (id === "buy") {
         const price = priceNow(g, p, f.cell);
         spend(p, price, "clean");
+        book(g, p, -price, `Куплено: ${CELLS[f.cell].name}`);
         count(p, "buy");
         g.assets[f.cell].owner = p.id;
         log(g, "buy", p.id, `${p.name} покупает: ${CELLS[f.cell].name}`, { cell: f.cell, amount: price });
@@ -2165,17 +2244,22 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
     case "casino":
       return casinoAct(g, f, p, prompt, action, id, rnd);
     case "races": {
-      if (f.stage === "bet") return placeBet(p, f, prompt, action);
+      if (f.stage === "bet") return placeBet(g, p, f, prompt, action, "Ставка на скачках");
       const move = id as RaceMove;
       const bet = f.bets[p.id];
       f.picks[p.id] = move;
-      if (move === "sell") p.dirty += ticketPrice(f, p.id);
-      else if (move !== "hold") spend(p, raceFee(bet.stake, Number(bet.on)), "mix");
+      if (move === "sell") {
+        p.dirty += ticketPrice(f, p.id);
+        book(g, p, ticketPrice(f, p.id), "Скачки: билет продан на повороте");
+      } else if (move !== "hold") {
+        spend(p, raceFee(bet.stake, Number(bet.on)), "mix");
+        book(g, p, -raceFee(bet.stake, Number(bet.on)), move === "banana" ? "Скачки: банан под копыта" : "Скачки: морковка своей лошади");
+      }
       if (move === "banana") p.stats.rat++;
       return true;
     }
     case "council":
-      return placeBet(p, f, prompt, action);
+      return placeBet(g, p, f, prompt, action, "Конверт для Семейного совета");
     case "van": {
       const score = action.a === "score" ? readScore("stop", action.v) : null;
       if (score === null || !g.van) return false;
@@ -2184,6 +2268,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       const sum = tens(cash * share);
       pop(g);
       p.dirty += sum;
+      book(g, p, sum, "Фургон с деньгами");
       g.van = null;
       g.vanAt = g.turnNo + g.players.length * 2;
       log(g, "van", p.id, `${p.name} вскрывает фургон`, { cell: at, amount: sum, cash, share: Math.round(share * 100) });
@@ -2195,6 +2280,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       else if (id === "dirty" || id === "clean") {
         const sum = Math.min(p.debt, id === "dirty" ? p.dirty : p.clean);
         spend(p, sum, id);
+        book(g, p, -sum, "Долг дяде Проценту возвращён");
         p.debt -= sum;
         log(g, "pay", p.id, `${p.name} возвращает дяде Проценту ${money(sum)}`, { amount: sum, to: null });
       }
@@ -2212,10 +2298,12 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       const win = rnd() * 100 < chance;
       count(p, "job");
       log(g, "job", p.id, win ? job.yes : job.no, { win, title: job.title, amount: win ? lootNow(p, f.job) : job.lose, chance }, 4200);
-      if (win) p.dirty += lootNow(p, f.job);
-      else {
+      if (win) {
+        p.dirty += lootNow(p, f.job);
+        book(g, p, lootNow(p, f.job), `Дело выгорело: ${job.title}`);
+      } else {
         if (job.raid) raid(g, p, "Сухарев уже ждал за углом.");
-        push(g, { t: "pay", pid: p.id, to: null, amount: job.lose, why: `Провал: ${job.title}` });
+        push(g, { t: "pay", pid: p.id, to: null, amount: job.lose, why: `Провал: ${job.title}`, about: job.no });
       }
       return true;
     }
@@ -2223,6 +2311,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       pop(g);
       if (id === "ride") {
         spend(p, 50, p.dirty >= 50 ? "dirty" : "mix");
+        book(g, p, -50, "Билет на транспорт");
         const from = p.at;
         const path: number[] = [];
         for (let at = from; at !== f.to; ) path.push((at = CELLS[at].next[0]));
@@ -2235,6 +2324,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       pop(g);
       if (id === "bribe") {
         spend(p, f.bribe, "dirty");
+        book(g, p, -f.bribe, "Взятка агенту ФБР");
         log(g, "note", p.id, `Агент Сухарев находит в кармане конверт и уходит`, { bribe: f.bribe }, 1800);
       } else raid(g, p, "Сухарев надевает перчатки.");
       return true;
@@ -2242,9 +2332,11 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       pop(g);
       if (id === "work") {
         p.clean += 100;
+        book(g, p, 100, "Честная подработка");
         log(g, "job", p.id, `${p.name} честно зарабатывает $100. Непривычно`, { win: true, title: "Подработка", amount: 100, small: true }, 2200);
       } else if (rnd() < 0.2) {
         p.clean += 700;
+        book(g, p, 700, "Выигрышный билет");
         log(g, "job", p.id, "Билет в чужом пальто оказался выигрышным", { win: true, title: "Повезло", amount: 700 }, 3200);
       } else log(g, "job", p.id, "Не повезло. Зато подышали воздухом", { win: false, title: "Не повезло", amount: 0, small: true }, 2200);
       if (p.clean >= COMEBACK) {
@@ -2261,12 +2353,13 @@ function payable(prompt: Prompt, value: unknown): Source | null {
   const source = value as Source;
   return (source === "clean" ? prompt.clean : source === "dirty" ? prompt.dirty : source === "mix" && prompt.mix) ? source : null;
 }
-function settleBill(g: Game, p: Player, bill: { to: number | "each" | null; amount: number; why: string; debt?: boolean }, source: Source) {
+function settleBill(g: Game, p: Player, bill: { to: number | "each" | null; amount: number; why: string; about?: string; debt?: boolean }, source: Source) {
   spend(p, bill.amount, source);
-  receive(g, bill.to, p.id, bill.amount);
-  if (typeof bill.to === "number" && bill.why.startsWith("Дань")) count(pl(g, bill.to), "tribute", bill.amount);
+  receive(g, bill.to, p.id, bill.amount, bill.why);
+  book(g, p, -bill.amount, bill.about ? `${bill.why}. ${bill.about}` : bill.why, typeof bill.to === "number" ? bill.to : null);
+  if (typeof bill.to === "number" && /дань/i.test(bill.why)) count(pl(g, bill.to), "tribute", bill.amount);
   if (bill.debt) p.debt = Math.max(0, p.debt - bill.amount);
-  log(g, "pay", p.id, `${p.name} платит ${money(bill.amount)}`, { amount: bill.amount, to: bill.to });
+  log(g, "pay", p.id, `${p.name} платит ${money(bill.amount)}`, { amount: bill.amount, to: bill.to, why: bill.why }, 2600);
 }
 
 /** Цель выбрана: подлянка, крысиное дельце или напарник. */
@@ -2295,13 +2388,15 @@ function targetAct(g: Game, f: Extract<Frame, { t: "target" }>, p: Player, id: s
     const inside = victim.dirty - victim.thefts.reduce((n, t) => n + t.amount, 0);
     const amount = Math.max(0, Math.min(inside, tens(80 + rnd() * (POCKET - 80))));
     p.dirty += amount;
+    book(g, p, amount, "Из чужой заначки", victim.id);
     if (amount) victim.thefts.push({ by: p.id, amount });
     // вдвоём гадать не на кого, поэтому могут поймать за руку
     if (amount && g.players.filter((x) => !x.broke).length < 3 && rnd() < 1 / 3) {
       victim.thefts.pop();
       victim.dirty -= amount;
+      book(g, victim, -amount, "Вытащили из заначки", p.id);
       log(g, "caught", p.id, `${p.name} попадается с рукой в чужой заначке!`, { what: "pocket", by: victim.id });
-      push(g, { t: "pay", pid: p.id, to: victim.id, amount: amount * 2, why: "Вернуть украденное вдвойне" });
+      push(g, { t: "pay", pid: p.id, to: victim.id, amount: amount * 2, why: "Поймали на краже из заначки", about: "Возвращаешь вдвое больше" });
     } else push(g, { t: "note", pid: p.id, title: amount ? `Вытащил: ${money(amount)}` : "В заначке пусто", text: amount ? "Никто не видел. Хозяин хватится в свой ход" : "Только фантик и записка «Ха»", wait });
     return true;
   }
@@ -2316,7 +2411,7 @@ function targetAct(g: Game, f: Extract<Frame, { t: "target" }>, p: Player, id: s
     const to = g.assets[rent.cell].owner!;
     log(g, "card", p.id, `${p.name} переводит стрелки: платит ${victim.name}`, { card: "blame", victim: victim.id });
     g.betrayals.push({ pid: p.id, victim: victim.id, score: rent.amount, text: `${p.name} вешает свою дань ${money(rent.amount)} на игрока ${victim.name}` });
-    push(g, { t: "pay", pid: victim.id, to, amount: rent.amount, why: `Дань за чужие грехи: ${CELLS[rent.cell].name}` });
+    push(g, { t: "pay", pid: victim.id, to, amount: rent.amount, why: `Дань за другого: ${CELLS[rent.cell].name}`, about: "На тебя перевели стрелки: платишь ты, а гостил не ты" });
     return true;
   }
   playCard(p, f.what);
@@ -2364,7 +2459,7 @@ function runCrew(g: Game, a: number, b: number, jobId: number, rnd: Rng) {
   }
   log(g, "job", a, win ? job.yes : job.no, { win, title: `${names}: ${job.title}`, amount: win ? job.win : job.lose, chance, mate: b }, 4200);
   if (win) return push(g, { t: "crew", pid: a, mate: b, job: jobId, stage: "split", picks: {} });
-  for (const id of [b, a]) push(g, { t: "pay", pid: id, to: null, amount: Math.round(job.lose / 2), why: `Провал: ${job.title}` });
+  for (const id of [b, a]) push(g, { t: "pay", pid: id, to: null, amount: Math.round(job.lose / 2), why: `Провал: ${job.title}`, about: job.no });
   if (job.raid) raid(g, pl(g, a), "Сухарев уже ждал за углом.");
 }
 function splitBag(g: Game, f: Extract<Frame, { t: "crew" }>) {
@@ -2376,12 +2471,15 @@ function splitBag(g: Game, f: Extract<Frame, { t: "crew" }>) {
   if (!greedy.length) {
     a.dirty += amount / 2;
     b.dirty += amount / 2;
+    book(g, a, amount / 2, "Половина мешка с дела");
+    book(g, b, amount / 2, "Половина мешка с дела");
     return log(g, "split", null, `Честность: по ${money(amount / 2)} каждому`, data);
   }
   if (greedy.length > 1) return log(g, "split", null, "Кинули оба. Пока дрались, мешок уплыл", data);
   const [rat] = greedy;
   const fool = rat === a ? b : a;
   rat.dirty += amount;
+  book(g, rat, amount, "Весь мешок с дела");
   rat.stats.rat += 3;
   g.betrayals.push({ pid: rat.id, victim: fool.id, score: amount, text: `${rat.name} уходит с мешком ${money(amount)}, а ${fool.name} ещё считает, сколько это на двоих` });
   log(g, "split", rat.id, `${rat.name} забирает весь мешок. ${fool.name} машет вслед`, data);
@@ -2407,6 +2505,7 @@ function duelAct(g: Game, d: Duel, p: Player, action: Action, id: string, rnd: R
     if (id === "pass") d.bets[p.id] = -1;
     else {
       spend(p, BET, p.dirty >= BET ? "dirty" : "mix");
+      book(g, p, -BET, "Ставка на чужую разборку");
       d.bets[p.id] = Number(id);
     }
     return true;
@@ -2452,7 +2551,7 @@ function duelAct(g: Game, d: Duel, p: Player, action: Action, id: string, rnd: R
 }
 
 /** Ставка с телефона: сумма и место из тех, что предлагали. Общая для казино, скачек и совета. */
-function placeBet(p: Player, f: { bets: Bets; out: number[] }, prompt: Prompt, action: Action): boolean {
+function placeBet(g: Game, p: Player, f: { bets: Bets; out: number[] }, prompt: Prompt, action: Action, why: string): boolean {
   if (action.a === "pass") {
     f.out.push(p.id);
     return true;
@@ -2462,6 +2561,7 @@ function placeBet(p: Player, f: { bets: Bets; out: number[] }, prompt: Prompt, a
   const on = String(v.on);
   if (action.a !== "bet" || prompt.kind !== "bet" || !prompt.stakes.includes(stake) || !prompt.spots.some((x) => x.id === on)) return false;
   if (stake) spend(p, stake, "mix");
+  book(g, p, -stake, why);
   f.bets[p.id] = { stake, on };
   return true;
 }
@@ -2472,11 +2572,15 @@ function casinoAct(g: Game, f: Casino, p: Player, prompt: Prompt, action: Action
       if (id === "play") f.stage = "game";
       else if (id === "own") {
         spend(p, priceOf(CASINO), "clean");
+        book(g, p, -priceOf(CASINO), "Куплено казино");
         g.assets[CASINO].owner = p.id;
         log(g, "buy", p.id, `${p.name} покупает казино!`, { cell: CASINO, amount: priceOf(CASINO) });
         pop(g);
       } else {
-        if (ownerOf(g, CASINO) === p.id) p.dirty += 100;
+        if (ownerOf(g, CASINO) === p.id) {
+          p.dirty += 100;
+          book(g, p, 100, "Касса твоего казино");
+        }
         pop(g);
       }
       return true;
@@ -2484,7 +2588,7 @@ function casinoAct(g: Game, f: Casino, p: Player, prompt: Prompt, action: Action
       openTable(g, f, id as CasinoGame);
       return true;
     case "bet":
-      return placeBet(p, f, prompt, action);
+      return placeBet(g, p, f, prompt, action, "Ставка в казино");
     case "throw":
       if (action.a !== "throw") return false;
       startTable(g, f, rnd, Math.min(1, Math.max(0, Number(action.v) || 0)));
@@ -2500,6 +2604,7 @@ function casinoAct(g: Game, f: Casino, p: Player, prompt: Prompt, action: Action
         // удвоил: ровно одна карта, и руки на стол
         const { stake } = f.bets[p.id];
         if (f.hands[p.id].cards.length !== 2 || !spend(p, stake, "mix")) return false;
+        book(g, p, -stake, "Удвоенная ставка в казино");
         f.bets[p.id].stake = stake * 2;
         hit(f.hands[p.id], f.deck);
         f.hands[p.id].done = true;
@@ -2563,7 +2668,7 @@ export function settle(g: Game, rnd: Rng) {
         if (p.debt >= COLLECT_FROM && !p.broke && g.elapsed >= MERCY_MS && !f.collected) {
           f.collected = true;
           log(g, "loan", p.id, `Дядя Процент пришёл за долгом: ${p.name}`, { collect: true });
-          push(g, { t: "pay", pid: p.id, to: null, amount: COLLECT, why: "Дядя Процент пришёл за своим", debt: true });
+          push(g, { t: "pay", pid: p.id, to: null, amount: COLLECT, why: "Дядя Процент пришёл за долгом", about: "Эти деньги гасят твой долг", debt: true });
           break;
         }
         pop(g);
@@ -2603,6 +2708,7 @@ function missMoney(g: Game, p: Player) {
   p.thefts = [];
   const lost = Math.min(p.dirty, sum);
   p.dirty -= lost;
+  book(g, p, -lost, "Пропало из заначки");
   if (lost && !p.broke) push(g, { t: "robbed", pid: p.id, amount: lost, by });
 }
 
@@ -2633,6 +2739,7 @@ function closeAuction(g: Game, f: Extract<Frame, { t: "auction" }>) {
   if (f.by === null) return log(g, "note", null, "Никто не дал ни цента. Точка ждёт дальше", {}, 1600);
   const p = pl(g, f.by);
   spend(p, f.bid, "clean");
+  book(g, p, -f.bid, `Аукцион: ${CELLS[f.cell].name}`);
   count(p, "buy");
   g.assets[f.cell].owner = p.id;
   log(g, "buy", p.id, `Продано! ${p.name}: ${CELLS[f.cell].name}`, { cell: f.cell, amount: f.bid });
@@ -2710,6 +2817,7 @@ function endRace(g: Game, f: Races, rnd: Rng) {
     const back = sold ? ticketPrice(f, pid) : Number(bet.on) === winner ? Math.round(bet.stake * HORSES[winner].pays) : 0;
     if (!sold && back) {
       pl(g, pid).dirty += back;
+      book(g, pl(g, pid), back, "Скачки: твоя лошадь первая");
       count(pl(g, pid), "horse");
     }
     return { pid, stake: bet.stake, on: bet.on, back };

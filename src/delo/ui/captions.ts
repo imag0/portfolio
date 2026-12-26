@@ -38,7 +38,7 @@ export function captionFor(log: Log, view: PublicView): Caption | null {
     case "build":
       return { title: log.text, sub: Number(d.levels) > 1 ? `Этажей: ${d.levels}` : `Уровень ${d.level}`, amount: d.amount ? money(Number(d.amount)) : undefined, tone: "good" };
     case "toll":
-      return { title: log.text, sub: `Платит за проезд: ${(d.tolls as { to: number; sum: number }[]).map((t) => `${name(t.to)} ${money(t.sum)}`).join(", ")}`, amount: money(Number(d.amount)) };
+      return { title: log.text, sub: `Платит тем, чьи точки объезжает: ${(d.tolls as { to: number; sum: number }[]).map((t) => `${name(t.to)} ${money(t.sum)}`).join(", ")}`, amount: money(Number(d.amount)) };
     case "ambush":
       return { title: log.text, sub: "Двойная дань. Ребята стояли тут не просто так", amount: money(Number(d.amount)), tone: "bad", after: 0.2 };
     case "caught":
@@ -52,7 +52,7 @@ export function captionFor(log: Log, view: PublicView): Caption | null {
     case "steal":
       return { title: log.text, sub: `Теперь здесь хозяйничает ${name(log.pid)}`, tone: "bad" };
     case "pay":
-      return { title: log.text.replace(/ \$[\d ]+$/, ""), sub: typeof d.to === "number" ? `Получает ${name(d.to)}` : d.to === "each" ? "Получают все" : undefined, amount: money(Number(d.amount)), tone: "bad" };
+      return { title: `${name(log.pid)} платит. ${typeof d.to === "number" ? `Получает ${name(d.to)}` : d.to === "each" ? "Получают все остальные" : "Деньги уходят из игры"}`, sub: d.why ? `За что: ${String(d.why).replace(/^Дань: /, "дань, ")}` : undefined, amount: money(Number(d.amount)), tone: "bad" };
     case "loan":
       return d.collect ? { title: log.text, tone: "bad" } : { title: `${name(log.pid)} занимает у дяди Процента`, amount: money(Number(d.amount)), tone: "bad" };
     case "raid":
@@ -229,7 +229,7 @@ export function sceneText(view: PublicView): { title: string; sub: string; until
       return s.game === "lift" ? { title: `Этаж ${s.level}: выигрыш ×${String(s.pays).replace(".", ",")}`, sub: `В кабине: ${s.inside.map(name).join(", ")}`, until: s.until } : { title: s.name, sub: "Карты на руках, считают до 21", until: s.until };
     }
     case "pay":
-      return { title: `${name(s.pid)} платит ${money(s.amount)}`, sub: s.to ? `Получает ${s.to}` : "", until: 0 };
+      return { title: `${name(s.pid)} платит ${money(s.amount)}`, sub: [s.why, s.to === "всем" ? "Делят все остальные" : s.to && `Получает ${s.to}`].filter(Boolean).join(". "), until: 0 };
     default:
       return null;
   }

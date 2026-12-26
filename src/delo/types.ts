@@ -44,12 +44,17 @@ export type Player = {
   /** счётчики для поручений */
   done: Record<string, number>;
   /** сколько нашли при последней облаве: единственный раз, когда грязные видны всем */
+  /** последние приходы и расходы, видит только сам игрок */
+  book: Entry[];
   raided: number | null;
   stats: { borrowed: number; rat: number; duels: number; broke: number; washed: number };
 };
 
 export type Asset = { owner: number | null; level: number };
 export type Side = { cells: number[]; money: number };
+
+/** Строчка в личной книжке: сколько пришло или ушло, за что, от кого или кому. */
+export type Entry = { n: number; sum: number; why: string; who: number | null; round: number };
 
 export type Reason = { kind: "rent"; cell: number; amount: number } | { kind: "clash"; stake: number } | { kind: "steal"; cell: number } | { kind: "shake"; amount: number };
 
@@ -79,7 +84,7 @@ export type Frame = { n?: number } & (
   | { t: "buy"; pid: number; cell: number }
   | { t: "auction"; cell: number; bid: number; by: number | null; out: number[]; until: number }
   | { t: "rent"; pid: number; cell: number; amount: number }
-  | { t: "pay"; pid: number; to: number | "each" | null; amount: number; why: string; selling?: boolean; /** платёж гасит долг ростовщику */ debt?: boolean }
+  | { t: "pay"; pid: number; to: number | "each" | null; amount: number; why: string; /** из-за чего это случилось, если по названию не понять */ about?: string; selling?: boolean; /** платёж гасит долг ростовщику */ debt?: boolean }
   | { t: "note"; pid: number; title: string; text: string; /** что видит стол вместо «прячет что-то в карман» */ wait?: string }
   | {
       t: "duel";
@@ -214,7 +219,7 @@ export type Prompt = Base &
     | { kind: "fork"; ways: { id: string; label: string; sub: string }[] }
     | { kind: "choice"; options: Option[] }
     | { kind: "cells"; cells: CellChoice[]; back: boolean }
-    | { kind: "pay"; amount: number; to: string; clean: boolean; dirty: boolean; mix: boolean; extra?: Option[] }
+    | { kind: "pay"; /** из чего сложилась сумма */ parts?: { name: string; sum: string }[]; amount: number; to: string; clean: boolean; dirty: boolean; mix: boolean; extra?: Option[] }
     | { kind: "deal"; partners: { id: number; name: string; clean: number; cells: CellChoice[] }[]; mine: CellChoice[]; clean: number }
     | { kind: "offer"; from: string; give: string[]; take: string[]; ok: boolean }
     | { kind: "cards"; hand: PlayingCard[]; total: number; dealer?: PlayingCard[]; /** сколько доплатить, чтобы удвоить ставку */ double?: number }

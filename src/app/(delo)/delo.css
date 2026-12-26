@@ -229,6 +229,20 @@ html:has(.phone) { font-size: 13px; }
   .facts { display: flex; flex-wrap: wrap; gap: .1rem 1rem; font-size: 1.05rem; font-weight: 500; margin-top: .5rem; }
   .facts:empty { display: none; }
   .facts .debt { color: var(--color-red); font-weight: 800; }
+  .book { margin-top: .9rem; border: .15rem solid var(--color-line); border-radius: 1rem; padding: .6rem .8rem .7rem; }
+  .book h2 { font-size: 1.2rem; font-weight: 800; line-height: 1.2; margin: 0 0 .35rem; }
+  .book ul { display: grid; gap: .45rem; }
+  .book li { display: grid; grid-template-columns: 5.4rem 1fr; gap: .6rem; align-items: baseline; }
+  .book b { font-size: 1.25rem; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .book .plus b { color: var(--color-green); }
+  .book .minus b { color: var(--color-red); }
+  .book span { font-size: 1.08rem; font-weight: 500; line-height: 1.22; }
+  .book small { display: block; font-size: 1rem; font-weight: 700; }
+  .book small::before { content: ""; display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; background: var(--p); margin-right: .35rem; }
+  .book .more { margin-top: .5rem; min-height: 2.8rem; font-size: 1.08rem; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+  .parts { display: grid; gap: .15rem; width: 100%; margin: .2rem auto 0; font-size: 1.08rem; }
+  .parts li { display: flex; justify-content: space-between; gap: 1rem; border-bottom: .1rem solid var(--color-line); padding-bottom: .12rem; }
+  .parts b { font-weight: 800; white-space: nowrap; }
   .lots, .tricks { display: grid; gap: .45rem; margin-top: .8rem; }
   .lots li { border-left: .6rem solid var(--c); padding: .1rem 0 .1rem .7rem; }
   .lots b, .tricks b { display: block; font-size: 1.12rem; line-height: 1.2; }

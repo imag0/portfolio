@@ -20,14 +20,31 @@ function healthy(g: Game) {
   if (g.phase === "play") for (const p of publicView(g, 0).players) assert.ok(!("dirty" in p));
 }
 
-it("1000 партий: каждая доходит до конца, банкротства бывают, но не в первые 15 минут", () => {
+/** Личная книжка сходится с кошельком до доллара: ни одно списание не остаётся без объяснения. */
+it("каждый доллар объяснён в книжке игрока", () => {
+  for (let i = 0; i < 150; i++) {
+    const seen = new Map<number, { funds: number; n: number }>();
+    simulate(7000 + i, 2 + (i % 3), (g) => {
+      for (const p of g.players) {
+        const now = { funds: p.clean + p.dirty, n: p.book.at(-1)?.n ?? 0 };
+        const was = seen.get(p.id);
+        seen.set(p.id, now);
+        if (!was || now.n - was.n >= p.book.length) continue;
+        const told = p.book.filter((e) => e.n > was.n).reduce((sum, e) => sum + e.sum, 0);
+        assert.ok(Math.abs(now.funds - was.funds - told) <= 1, `${now.funds - was.funds} вместо ${told}: ${JSON.stringify(p.book.at(-1))}`);
+      }
+    });
+  }
+});
+
+it("1000 партий: каждая доходит до конца, банкротства редки и не бывают в первые 15 минут", () => {
   const all = Array.from({ length: 1000 }, (_, i) => simulate(1000 + i, 2 + (i % 3), healthy));
   const broke = all.flatMap((r) => r.brokeAt);
   const withBroke = all.filter((r) => r.brokeAt.length).length;
   const longest = Math.max(...all.map((r) => r.steps));
-  console.log(`партий: ${all.length}, доиграно: ${all.filter((r) => r.ok).length}, с банкротством: ${withBroke}, самое раннее: ${Math.min(...broke).toFixed(1)} мин, решений в партии до ${longest}, длительность до ${Math.max(...all.map((r) => r.minutes)).toFixed(0)} мин`);
+  console.log(`партий: ${all.length}, доиграно: ${all.filter((r) => r.ok).length}, с банкротством: ${withBroke}, самое раннее: ${broke.length ? Math.min(...broke).toFixed(1) : "нет"} мин, решений в партии до ${longest}, длительность до ${Math.max(...all.map((r) => r.minutes)).toFixed(0)} мин`);
   assert.ok(all.every((r) => r.ok), "все партии закончились");
-  assert.ok(withBroke >= 10, "банкротства бывают");
-  assert.ok(Math.min(...broke) > 15, "не в первые 15 минут");
+  assert.ok(withBroke <= 60, "карта не превращается в минное поле");
+  assert.ok(broke.every((t) => t > 15), "не в первые 15 минут");
   assert.ok(Math.max(...all.map((r) => r.minutes)) < 60, "быстрая партия не растягивается");
 });

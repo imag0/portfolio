@@ -323,6 +323,7 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
           </span>
         </p>
       )}
+      {!short && <Book view={view} entries={me.book} />}
       {!short && (
         <>
           {cells.length ? (
@@ -357,6 +358,37 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
             </ul>
           )}
         </>
+      )}
+    </section>
+  );
+}
+
+/** Последние приходы и расходы: что, за что и от кого. */
+function Book({ view, entries }: { view: PhoneView; entries: NonNullable<PhoneView["me"]>["book"] }) {
+  const [all, setAll] = useState(false);
+  if (!entries.length) return null;
+  const who = (id: number | null) => view.players.find((p) => p.id === id);
+  return (
+    <section className="book">
+      <h2>Приходы и расходы</h2>
+      <ul>
+        {entries.slice(0, all ? undefined : 4).map((e) => {
+          const p = who(e.who);
+          return (
+            <li key={e.n} className={e.sum > 0 ? "plus" : "minus"}>
+              <b>{`${e.sum > 0 ? "+" : "−"}${money(Math.abs(e.sum))}`}</b>
+              <span>
+                {e.why}
+                {p && <small style={{ "--p": COLORS[p.color] } as React.CSSProperties}>{`${e.sum > 0 ? "От игрока" : "Игроку"} ${p.name}`}</small>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {entries.length > 4 && (
+        <button type="button" className="more" onClick={() => setAll(!all)}>
+          {all ? "Свернуть" : "Показать раньше"}
+        </button>
       )}
     </section>
   );
