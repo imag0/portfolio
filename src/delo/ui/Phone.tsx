@@ -10,6 +10,7 @@ import { Errands } from "./Errands";
 import { CityMap, Here } from "./Map";
 import { Districts, Piece, money, useWakeLock } from "./common";
 import { call, lastGame, messageFor, newToken, phoneToken, rememberGame, store, useAfterShow, useMounted, usePlayer } from "./net";
+import { play, unlock } from "./sound";
 
 export function Phone({ code }: { code: string }) {
   const mounted = useMounted();
@@ -196,6 +197,8 @@ function PieceStep({ code, token, name, note, onDone, onBack, onError }: { code:
     };
   }, [code, token]);
   const choose = async (piece: PieceId) => {
+    unlock();
+    play(`${piece}-glad`);
     setBusy(piece);
     const result = await call<{ id: number }>("join", { code, token, name, piece });
     setBusy(null);

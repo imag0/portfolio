@@ -59,7 +59,7 @@ export function captionFor(log: Log, view: PublicView): Caption | null {
       return { title: "Облава!", sub: log.text, amount: d.amount ? `−${money(Number(d.amount))}` : undefined, tone: "bad" };
     case "duel": {
       const reason = d.reason as { kind: string; amount?: number; cell?: number };
-      return { title: `${name(d.a)} против ${name(d.b)}`, sub: reason.kind === "rent" ? `Спорят из-за дани ${money(reason.amount!)}` : reason.kind === "steal" ? `Спорят за точку: ${CELLS[reason.cell!].name}` : reason.kind === "shake" ? `Спорят из-за долга ${money(reason.amount!)}, которого не было` : "Не разойтись на тротуаре" };
+      return { title: `${name(d.a)} против ${name(d.b)}`, sub: reason.kind === "rent" ? `Спорят из-за дани ${money(reason.amount!)}` : reason.kind === "steal" ? `${name(d.b)} защищает точку: ${CELLS[reason.cell!].name}` : reason.kind === "shake" ? `Спорят из-за долга ${money(reason.amount!)}, которого не было` : "Не разойтись на тротуаре" };
     }
     case "duelwin":
       return { title: log.text, tone: "good", after: 0.55 };
@@ -207,7 +207,7 @@ export function sceneText(view: PublicView): { title: string; sub: string; until
       return { title: s.by === null ? `Торг: ${CELLS[s.cell].name}` : `${name(s.by)} даёт ${money(s.bid)}`, sub: s.by === null ? `Начинаем с ${money(s.bid + 100)}` : `${CELLS[s.cell].name}. Кто больше?`, until: s.until };
     case "duel": {
       const versus = `${name(s.a)} против ${name(s.b)}`;
-      if (s.stage === "pick") return { title: versus, sub: `${s.stake}. ${name(s.a)} выбирает игру`, until: 0 };
+      if (s.stage === "pick") return { title: versus, sub: `${s.stake}. ${name(s.picker)} выбирает игру`, until: 0 };
       if (s.stage === "bet") return { title: `${versus}: ${s.name}`, sub: "Остальные ставят $100 на победителя", until: s.until };
       return { title: s.name, sub: s.game === "tap" ? "Пять секунд, кто больше натапает" : s.game === "quick" ? "Кто первым нажмёт по сигналу. Поторопился и проиграл" : s.game === "stop" ? "Останови стрелку ближе к центру" : s.stake, until: 0 };
     }

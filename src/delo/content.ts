@@ -178,7 +178,7 @@ export const HORSES = [
 
 export type CardKind = "steal" | "fbi" | "outbid" | "shake" | "pig" | "swap" | "tires" | "close" | "wreck" | "hang" | "blame" | "roof";
 export const CARDS: Record<CardKind, { title: string; text: string }> = {
-  steal: { title: "Отжать точку", text: "Выбери чужую точку без ремонта. Хозяин защищается в разборке: проиграет, и точка твоя." },
+  steal: { title: "Отжать точку", text: "Выбери чужую точку без ремонта. Игру выбирает хозяин, а тебе надо выиграть два раза подряд. Не вышло: платишь ему $200." },
   fbi: { title: "Натравить ФБР", text: "Агент Сухарев идёт к кому скажешь и забирает все его грязные." },
   outbid: { title: "Перекупить", text: "На аукционе забираешь лот по чужой ставке. Второй раз не спрашивают." },
   shake: { title: "Стрясти долг", text: "Выбери игрока: он отдаёт тебе $200 или идёт на разборку." },
@@ -301,6 +301,10 @@ export const PIECES = [
   { id: "boots", name: "Сапоги в ведре", perk: "стройка на четверть дешевле" },
   { id: "dumpling", name: "Пельмень", perk: "две подлянки за круг" },
   { id: "duck", name: "Утка", perk: "точки на 15% дешевле" },
+  { id: "raccoon", name: "Енот Шуруп", perk: "дела приносят вдвое больше" },
+  { id: "pigeon", name: "Голубь Жора", perk: "за подработку платят вдвое" },
+  { id: "toad", name: "Жаба Зоя", perk: "дань с её точек на 20% больше" },
+  { id: "capybara", name: "Капибара Люся", perk: "платит только половину чужой дани" },
 ] as const;
 export type PieceId = (typeof PIECES)[number]["id"];
 

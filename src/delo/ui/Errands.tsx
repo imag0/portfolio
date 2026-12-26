@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { wage } from "../engine";
+import { ERRAND, wage } from "../engine";
 import type { Errands as List } from "../types";
 import type { PhoneView } from "../view";
 import { Piece, money } from "./common";
@@ -43,7 +43,7 @@ export function Errands({ view, id, watching, list, send, onHold }: { view: Phon
     later(10_000, () => onHold(null));
   };
   const finish = (v: number) => {
-    const pay = wage(list!.job.game, v) ?? 0;
+    const pay = ((wage(list!.job.game, v) ?? 0) * list!.job.pay) / ERRAND;
     act("errand", v);
     setResult(pay ? `+${money(pay)}` : "Мимо кассы");
     later(1500, () => {

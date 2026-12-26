@@ -56,7 +56,8 @@ function Table() {
               if (sound) play(sound);
             },
             onSettled: () => setShown(latest.current),
-            onStep: () => play("step"),
+            onStep: (piece) => play(`${piece}-step`),
+            onVoice: (piece, mood) => play(`${piece}-${mood}`),
           },
           new URLSearchParams(location.search).has("hq"),
         );

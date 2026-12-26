@@ -363,7 +363,7 @@ async function fullGame(browser: Browser) {
   const code = await codeOf(tablet);
   await shot(tablet, "tablet-lobby-empty");
   const phones: Phone[] = [];
-  for (const [name, piece] of [["Ваня", "Гусь"], ["Тётя Зина", "Пельмень"], ["Миша", "Кадиллак"], ["Оля", "Утка"]]) phones.push(await seat(browser, code, name, piece));
+  for (const [name, piece] of [["Ваня", "Енот"], ["Тётя Зина", "Жаба"], ["Миша", "Голубь"], ["Оля", "Капибара"]]) phones.push(await seat(browser, code, name, piece));
   await tablet.waitForFunction(() => document.querySelectorAll(".seats li .piece").length === 4);
   await shot(tablet, "tablet-lobby-full");
   await shot(phones[0].page, "phone-lobby");

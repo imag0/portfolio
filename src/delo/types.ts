@@ -98,6 +98,8 @@ export type Frame = { n?: number } & (
       deck: PlayingCard[];
       board: string;
       mover: number;
+      /** сколько раз подряд нападающий уже выиграл, когда на кону точка */
+      wins: number;
     }
   | { t: "brawl"; game: "dice" | "ochko" | "coin" | "tap" | "quick" | "stop"; pot: number; alive: number[]; rolls: Record<number, [number, number]>; picks: Record<number, string>; hands: Hands; deck: PlayingCard[]; tries: number }
   | {
@@ -168,6 +170,8 @@ export type Game = {
   pigs: Record<number, number>;
   /** закрытые точки: клетка → номер хода, до которого закрыта */
   closed: Record<number, number>;
+  /** чьи точки сейчас не отжать: недавно уже пробовали. Игрок и ход, до которого он в покое */
+  guard: Record<number, number>;
   /** инкассаторский фургон: едет навстречу игрокам и копит деньги */
   van: { at: number; cash: number } | null;
   /** на каком ходу появится следующий */

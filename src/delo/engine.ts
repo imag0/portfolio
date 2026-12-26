@@ -101,8 +101,11 @@ export function rentOf(g: Game, cell: number): number {
   if (owner === null || shut(g, cell)) return 0;
   const full = CELLS[cell].rent * (hasDistrict(g, owner, CELLS[cell].district) ? RENT_LEVEL[level] : 1);
   const mood = on(g, "hot") ? 1.5 : on(g, "fest", CELLS[cell].district) ? 2 : 1;
-  return Math.round((full * heat(g) * mood) / 10) * 10;
+  // жаба жадная: с её точек берут больше
+  return tens(full * heat(g) * mood * (is(pl(g, owner), "toad") ? 1.2 : 1));
 }
+/** Сколько эта точка возьмёт с этого гостя: капибаре все скидывают. */
+export const rentFor = (g: Game, p: Player, cell: number) => tens(rentOf(g, cell) * (is(p, "capybara") ? 0.5 : 1));
 
 /** Закрыта ли точка санэпидстанцией. */
 export const shut = (g: Game, cell: number) => (g.closed[cell] ?? 0) >= g.turnNo;
@@ -117,6 +120,9 @@ export const buildNow = (g: Game, p: Player, cell: number) => tens(buildCost(cel
 export const stepNow = (g: Game, p: Player) => (on(g, "skate") || hasDistrict(g, p.id, 3) ? 0 : STEP * Math.round(heat(g)));
 const feeNow = (g: Game) => (on(g, "kind") ? 0 : LOAN_FEE);
 const bribeNow = (g: Game) => (on(g, "hunt") ? 400 : 150);
+/** Добыча с дела: енот знает, где лежит ещё. */
+const lootNow = (p: Player, job: number) => tens(JOBS[job].win * (is(p, "raccoon") ? 2 : 1));
+const wageNow = (p: Player) => (is(p, "pigeon") ? 2 : 1);
 const chanceNow = (g: Game, job: number, crew = false) => Math.min(95, JOBS[job].chance + (on(g, "luck") ? 15 : 0) + (crew ? CREW_BONUS : 0));
 const count = (p: Player, key: string, n = 1) => (p.done[key] = (p.done[key] ?? 0) + n);
 
@@ -153,7 +159,7 @@ const deadline = (g: Game, seconds: number) => Math.max(g.lastTick, g.busy) + se
 export function createGame(code: string, host: string, session: string, key: string, now: number): Game {
   return {
     v: 1, code, host, session, key, phase: "lobby", mode: "fast", players: [], assets: {}, round: 0, turnNo: 0, elapsed: 0, lastTick: now, lastRound: false,
-    busy: 0, stack: [], step: 1, log: [], logN: 0, deck: { events: [], alleys: [], jobs: [] }, news: null, pigs: {}, closed: {}, van: null, vanAt: 0, jackpot: JACK.from, hold: 0, betrayals: [], result: null, banned: [], saved: [], touched: now,
+    busy: 0, stack: [], step: 1, log: [], logN: 0, deck: { events: [], alleys: [], jobs: [] }, news: null, pigs: {}, closed: {}, guard: {}, van: null, vanAt: 0, jackpot: JACK.from, hold: 0, betrayals: [], result: null, banned: [], saved: [], touched: now,
   };
 }
 
@@ -198,6 +204,7 @@ export function startGame(g: Game, rnd: Rng) {
   g.news = null;
   g.pigs = {};
   g.closed = {};
+  g.guard = {};
   g.van = null;
   g.vanAt = g.players.length + 1;
   g.jackpot = JACK.from;
@@ -237,6 +244,7 @@ export function upgrade(g: Game): Game {
   g.news ??= null;
   g.pigs ??= {};
   g.closed ??= {};
+  g.guard ??= {};
   g.van ??= null;
   g.vanAt ??= g.turnNo + 2;
   g.jackpot ??= JACK.from;
@@ -273,6 +281,14 @@ export function upgrade(g: Game): Game {
     if (f.t === "duel" && f.options?.includes("arm")) {
       f.options = f.options.map((x) => (x === "arm" ? "stop" : x));
       if (f.game === "arm") Object.assign(f, { game: "stop", picks: {} });
+    }
+    if (frame.t === "duel") {
+      frame.wins ??= 0;
+      // за точку больше не бросают монетку: начатый по-старому спор предлагают заново, уже хозяину
+      if (frame.reason.kind === "steal" && (frame.stage === "pick" ? frame.options.some((x) => !FOR_POINT.includes(x)) : !FOR_POINT.includes(frame.game!))) {
+        for (const id in frame.bets) if (frame.bets[id] >= 0) pl(g, Number(id)).dirty += BET;
+        Object.assign(frame, { stage: "pick", options: FOR_POINT.slice(0, 2), game: null, bets: {}, picks: {}, rolls: {}, hands: {}, deck: [], tries: 0 });
+      }
     }
     return [frame];
   });
@@ -657,7 +673,7 @@ function wayText(g: Game, p: Player, l: Way): WayChoice {
     } else if (owner === p.id) sub = "Твоя точка, отдыхай";
     else if (shut(g, l.cell)) sub = "Закрыто санэпидстанцией, дани нет";
     else {
-      sub = `Дань ${money(rentOf(g, l.cell))}: ${pl(g, owner).name}${canTake(g, p, l.cell) ? `. Можно предложить ${money(priceOf(l.cell) * TAKEOVER)} за неё` : ""}${pl(g, owner).idle.trap !== null ? ". У хозяина где-то засада: может быть вдвое" : ""}`;
+      sub = `Дань ${money(rentFor(g, p, l.cell))}: ${pl(g, owner).name}${canTake(g, p, l.cell) ? `. Можно предложить ${money(priceOf(l.cell) * TAKEOVER)} за неё` : ""}${pl(g, owner).idle.trap !== null ? ". У хозяина где-то засада: может быть вдвое" : ""}`;
       tone = "danger";
     }
   }
@@ -779,7 +795,7 @@ function arrive(g: Game, p: Player, rnd: Rng) {
       }
       const host = pl(g, owner);
       const trap = host.idle.trap === cell.id && !host.broke;
-      const rent = rentOf(g, cell.id) * (trap ? AMBUSH : 1);
+      const rent = rentFor(g, p, cell.id) * (trap ? AMBUSH : 1);
       if (trap) {
         host.idle.trap = null;
         host.idle.note = `Засада сработала: ${cell.name}`;
@@ -919,15 +935,23 @@ const points21 = (cards: PlayingCard[]) => (total(cards) > 21 ? 0 : total(cards)
 
 // ---------- разборки ----------
 
+/** За точку играют только руками: никакой удачи. */
+const FOR_POINT: DuelGame[] = ["tap", "quick", "stop"];
+/** Сколько раз подряд надо обыграть хозяина и сколько платит тот, кто не смог. */
+export const STEAL_WINS = 2;
+export const STEAL_FEE = 200;
+/** Игру выбирает тот, на кого напали, если на кону его точка. */
+export const chooserOf = (d: { a: number; b: number; reason: Reason }) => (d.reason.kind === "steal" ? d.b : d.a);
+
 function startDuel(g: Game, a: number, b: number, reason: Reason, rnd: Rng) {
-  // одна игра на руки и голову, одна на удачу: есть из чего выбрать
+  // одна игра на руки и голову, одна на удачу: есть из чего выбрать. Монетки нет: в ней второй только смотрит
   const skill: DuelGame[] = ["tap", "quick", "stop", "rps", "ttt"];
-  const luck: DuelGame[] = ["dice", "ochko", "coin", "stop"];
+  const luck: DuelGame[] = ["dice", "ochko", "stop"];
   const first = any(skill, rnd);
-  const options = [first, any(luck.filter((x) => x !== first), rnd)];
+  const options = reason.kind === "steal" ? shuffle(FOR_POINT, rnd).slice(0, 2) : [first, any(luck.filter((x) => x !== first), rnd)];
   const why = reason.kind === "rent" ? "не хочет платить" : reason.kind === "steal" ? "хочет отжать точку" : reason.kind === "shake" ? "не считает себя должником" : "не разойтись на тротуаре";
   log(g, "duel", a, `${pl(g, a).name} против ${pl(g, b).name}: ${why}`, { a, b, reason });
-  push(g, { t: "duel", a, b, reason, stage: "pick", options, game: null, bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a });
+  push(g, { t: "duel", a, b, reason, stage: "pick", options, game: null, bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a, wins: 0 });
 }
 
 type Duel = Extract<Frame, { t: "duel" }>;
@@ -960,6 +984,8 @@ function checkDuel(g: Game, d: Duel, rnd: Rng) {
   const again = (text: string, data: Log["data"]) => {
     log(g, "step", null, text, { game: d.game, a, b, ...data }, 2200);
     d.tries++;
+    // ничья в споре за точку в пользу хозяина
+    if (d.reason.kind === "steal" && d.tries >= 3) return endDuel(g, d, b, "Три ничьи. Точка остаётся у хозяина", data, rnd);
     // бесконечных ничьих не бывает
     if (d.tries >= 5) return endDuel(g, d, rnd() < 0.5 ? a : b, "Ничья надоела. Решила монетка", data, rnd);
     openPlay(g, d, rnd);
@@ -1017,6 +1043,11 @@ function readScore(game: string, value: unknown): string | null {
 function endDuel(g: Game, d: Duel, winner: number, text: string, data: Log["data"], rnd: Rng) {
   const w = pl(g, winner);
   const loser = pl(g, winner === d.a ? d.b : d.a);
+  if (d.reason.kind === "steal" && winner === d.a && ++d.wins < STEAL_WINS) {
+    log(g, "step", null, `${w.name}: первая победа. Нужна ещё одна подряд`, { game: d.game, a: d.a, b: d.b, ...data }, 2600);
+    d.tries = 0;
+    return openPlay(g, d, rnd);
+  }
   pop(g);
   w.stats.duels++;
   count(w, "duels");
@@ -1028,6 +1059,7 @@ function endDuel(g: Game, d: Duel, winner: number, text: string, data: Log["data
   }
   log(g, "duelwin", winner, `${w.name} побеждает: ${text}`, { game: d.game, a: d.a, b: d.b, winner, right, ...data }, d.game === "coin" ? 3600 : 3000);
   const { reason } = d;
+  if (reason.kind === "steal") g.guard[d.b] = g.turnNo + g.players.length * GUARD_FOR;
   if (reason.kind === "shake") {
     if (winner !== d.a) push(g, { t: "pay", pid: d.a, to: d.b, amount: reason.amount * 2, why: "Долг вдвойне" });
     return;
@@ -1041,7 +1073,7 @@ function endDuel(g: Game, d: Duel, winner: number, text: string, data: Log["data
     w.stats.rat += 3;
     g.betrayals.push({ pid: d.a, victim: d.b, score: CELLS[reason.cell].price, text: `${w.name} отжимает точку «${CELLS[reason.cell].sign}» у игрока ${loser.name}` });
     log(g, "steal", d.a, `${CELLS[reason.cell].name} меняет хозяина`, { cell: reason.cell });
-  } else w.dirty += 100;
+  } else push(g, { t: "pay", pid: d.a, to: d.b, amount: STEAL_FEE, why: "За беспокойство" });
   void rnd;
 }
 
@@ -1266,13 +1298,16 @@ const raceBettors = (g: Game) => g.players.filter(affordBet);
 const canBid = (g: Game, f: Extract<Frame, { t: "auction" }>) =>
   g.players.filter((p) => !p.broke && p.id !== f.by && !f.out.includes(p.id) && (p.clean >= f.bid + 100 || (f.by !== null && p.cards.includes("outbid") && p.clean >= f.bid)));
 
+/** Сколько кругов после разборки за точку хозяина не трогают. */
+const GUARD_FOR = 2;
+
 /** Можно ли предложить выкуп: в районе уже есть своя, ремонта нет, денег хватает. */
 export const canTake = (g: Game, p: Player, cell: number) => {
   const owner = ownerOf(g, cell);
   return CELLS[cell].kind === "point" && owner !== null && owner !== p.id && loose(g, cell) && !p.broke && p.clean >= priceOf(cell) * TAKEOVER && pointsOf(CELLS[cell].district).some((c) => ownerOf(g, c) === p.id);
 };
 const traded = (g: Game, id: number) => ownedBy(g, id).filter((c) => loose(g, c));
-const stealable = (g: Game, id: number) => Object.keys(g.assets).map(Number).filter((c) => c !== CASINO && g.assets[c].owner !== null && g.assets[c].owner !== id && loose(g, c));
+const stealable = (g: Game, id: number) => Object.keys(g.assets).map(Number).filter((c) => c !== CASINO && g.assets[c].owner !== null && g.assets[c].owner !== id && loose(g, c) && (g.guard[g.assets[c].owner!] ?? 0) < g.turnNo && ownedBy(g, g.assets[c].owner!).length > 1);
 const openable = (g: Game, id: number, what: "steal" | "close" | "wreck") =>
   what === "steal" ? stealable(g, id) : Object.keys(g.assets).map(Number).filter((c) => c !== CASINO && g.assets[c].owner !== null && g.assets[c].owner !== id && (what === "wreck" ? g.assets[c].level > 0 : !shut(g, c)));
 /** На кого можно направить это действие. */
@@ -1284,7 +1319,7 @@ const sideText = (g: Game, s: Side) => [...s.cells.map((c) => CELLS[c].name), ..
 function tricksOf(g: Game, p: Player): Option[] {
   const foes = others(g, p.id).some((x) => !x.broke);
   const can: Record<CardKind, boolean> = {
-    steal: stealable(g, p.id).length > 0, fbi: foes && !on(g, "calm"), shake: foes, pig: CELLS[p.at].kind !== "start" && g.pigs[p.at] === undefined,
+    steal: funds(p) >= STEAL_FEE && stealable(g, p.id).length > 0, fbi: foes && !on(g, "calm"), shake: foes, pig: CELLS[p.at].kind !== "start" && g.pigs[p.at] === undefined,
     swap: targetsFor(g, p, "swap").length > 0, tires: targetsFor(g, p, "tires").length > 0, close: openable(g, p.id, "close").length > 0, wreck: openable(g, p.id, "wreck").length > 0, hang: foes && p.debt > 0,
     // эти играются в свой момент, а не из меню
     outbid: false, blame: false, roof: false,
@@ -1361,7 +1396,7 @@ function keyOf(g: Game, f: Frame, pid: number): string {
   if (f.t === "casino" && (f.stage === "bet" || f.stage === "play")) return `${common}.${f.stage}${f.plays}.${f.level}.${f.hands[pid]?.cards.length ?? 0}`;
   if (f.t === "mission" || f.t === "fresh") return `${common}.${pid}`;
   if (f.t === "brawl") return `${common}.${f.tries}.${f.hands[pid]?.cards.length ?? 0}`;
-  if (f.t === "duel" && f.stage !== "pick") return `${common}.${f.stage}${f.tries}.${f.hands[pid]?.cards.length ?? 0}.${f.board.replace(/\./g, "").length}`;
+  if (f.t === "duel" && f.stage !== "pick") return `${common}.${f.stage}${f.wins}-${f.tries}.${f.hands[pid]?.cards.length ?? 0}.${f.board.replace(/\./g, "").length}`;
   return `${g.turnNo}.${g.step}`;
 }
 
@@ -1574,7 +1609,7 @@ export function promptFor(g: Game, pid: number): Prompt | null {
       if (f.pid !== pid) return null;
       const job = JOBS[f.job];
       return choice(job.title, [
-        { id: "go", label: "Пойти одному", sub: `Шанс ${chanceNow(g, f.job)}%: ${money(job.win)} грязными. Сорвётся: минус ${money(job.lose)}${job.raid ? " и облава" : ""}`, tone: "danger" },
+        { id: "go", label: "Пойти одному", sub: `Шанс ${chanceNow(g, f.job)}%: ${money(lootNow(p, f.job))} грязными. Сорвётся: минус ${money(job.lose)}${job.raid ? " и облава" : ""}`, tone: "danger" },
         ...(!f.alone && targetsFor(g, p, "mate").length ? [{ id: "crew", label: "Позвать в долю", sub: `Шанс ${chanceNow(g, f.job, true)}%, но мешок потом делить`, tone: "main" as const }] : []),
         { id: "pass", label: "Мимо", tone: "quiet" },
       ], "решается на крупное дело", job.text);
@@ -1640,7 +1675,9 @@ function duelPrompt(g: Game, d: Duel, p: Player, key: string, choice: Choice): P
   const b = pl(g, d.b);
   const inside = p.id === d.a || p.id === d.b;
   const foe = p.id === d.a ? b.name : a.name;
-  if (d.stage === "pick") return p.id === d.a ? choice(`Разборка: ${b.name}`, d.options.map((x) => ({ id: x, label: DUEL_NAMES[x][0], sub: DUEL_NAMES[x][1] })), "выбирает, во что драться") : null;
+  const steal = d.reason.kind === "steal" ? CELLS[d.reason.cell].name : "";
+  const against = !steal ? `Против тебя ${foe}` : p.id === b.id ? `Защищаешь: ${steal}. Выиграй хоть раз, и точка твоя` : d.wins ? "Одна победа есть. Ещё одна, и точка твоя" : `Нужны две победы подряд. Против тебя ${foe}`;
+  if (d.stage === "pick") return p.id === chooserOf(d) ? choice(steal ? `${foe} отжимает твою точку!` : `Разборка: ${foe}`, d.options.map((x) => ({ id: x, label: DUEL_NAMES[x][0], sub: DUEL_NAMES[x][1] })), "выбирает, во что драться", steal ? `${steal}. Игру выбираешь ты. Выиграешь хоть раз, и точка остаётся у тебя` : undefined) : null;
   if (d.stage === "bet") {
     if (inside || p.id in d.bets || !duelBettors(g, d).some((x) => x.id === p.id)) return null;
     return choice("Кто победит? Ставка $100", [{ id: String(a.id), label: a.name }, { id: String(b.id), label: b.name }, { id: "pass", label: "Не ставлю", tone: "quiet" }], "делает ставку", DUEL_NAMES[d.game!][0], d.until);
@@ -1650,7 +1687,7 @@ function duelPrompt(g: Game, d: Duel, p: Player, key: string, choice: Choice): P
     case "tap":
     case "quick":
     case "stop":
-      return d.picks[p.id] ? null : speedPrompt(d.game, key, `Против тебя ${foe}`);
+      return d.picks[p.id] ? null : speedPrompt(d.game, key, against);
     case "dice":
       return d.rolls[p.id] ? null : { kind: "throw", key, title: "Кидай кости", text: `Против тебя ${foe}`, wait: "кидает кости" };
     case "coin":
@@ -1751,7 +1788,7 @@ export function errandsFor(g: Game, pid: number): Errands | null {
   return {
     key: `i${pid}.${p.idle.n}`,
     free: p.idle.free,
-    job: { game, title, text, pay: ERRAND },
+    job: { game, title, text, pay: ERRAND * wageNow(p) },
     spots: p.idle.free ? trapSpots(g, pid).map((c) => cellChoice(g, c, `Дань ${money(rentOf(g, c))}, с засадой ${money(rentOf(g, c) * AMBUSH)}`)) : [],
     trap: p.idle.trap === null ? null : CELLS[p.idle.trap].name,
     lots: canBuild(g, p) && calm(g) && !promptFor(g, pid) ? lotsOf(g, p) : [],
@@ -1788,8 +1825,9 @@ export function errand(g: Game, pid: number, move: { key: string } & Action): bo
   }
   if (!p.idle.free) return false;
   if (move.a === "errand") {
-    const pay = wage(ERRANDS[p.idle.job].game, move.v);
+    let pay = wage(ERRANDS[p.idle.job].game, move.v);
     if (pay === null) return false;
+    pay *= wageNow(p);
     p.dirty += pay;
     count(p, "errand");
     p.idle.note = pay ? `Подработка: +${money(pay)} грязными` : "Фальстарт. Сегодня без денег";
@@ -2173,8 +2211,8 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       const chance = chanceNow(g, f.job);
       const win = rnd() * 100 < chance;
       count(p, "job");
-      log(g, "job", p.id, win ? job.yes : job.no, { win, title: job.title, amount: win ? job.win : job.lose, chance }, 4200);
-      if (win) p.dirty += job.win;
+      log(g, "job", p.id, win ? job.yes : job.no, { win, title: job.title, amount: win ? lootNow(p, f.job) : job.lose, chance }, 4200);
+      if (win) p.dirty += lootNow(p, f.job);
       else {
         if (job.raid) raid(g, p, "Сухарев уже ждал за углом.");
         push(g, { t: "pay", pid: p.id, to: null, amount: job.lose, why: `Провал: ${job.title}` });

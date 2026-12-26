@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { PieceId } from "../content";
 import { store } from "./net";
 
 /** Все звуки синтезируются на месте: ни одного файла. */
@@ -183,7 +184,162 @@ const wood = (at: number, f = 320, volume = 0.35, pan = 0) => {
   noise(at, 0.03, volume * 0.9, 2600, { high: true, q: 1.2, pan, wet: 0.3 });
 };
 
-const SOUNDS = {
+// ---------- голоса фигурок ----------
+
+/**
+ * Крик: высота идёт по точкам, рот открывается и закрывается. rough — хрипотца, дрожь голоса в герцах.
+ */
+function cry(start: number, pitch: number[], length: number, volume: number, { type = "sawtooth", mouth = [700, 1300, 600], q = 4, rough = 0, pan = 0 }: { type?: OscillatorType; mouth?: number[]; q?: number; rough?: number; pan?: number } = {}) {
+  const ctx = out!;
+  const at = from + start;
+  const osc = ctx.createOscillator();
+  osc.type = type;
+  osc.frequency.setValueAtTime(pitch[0], at);
+  pitch.slice(1).forEach((f, i) => osc.frequency.linearRampToValueAtTime(f, at + (length * (i + 1)) / (pitch.length - 1)));
+  const lips = ctx.createBiquadFilter();
+  lips.type = "bandpass";
+  lips.Q.value = q;
+  lips.frequency.setValueAtTime(mouth[0], at);
+  mouth.slice(1).forEach((f, i) => lips.frequency.linearRampToValueAtTime(f, at + (length * (i + 1)) / (mouth.length - 1)));
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume, at + Math.min(0.03, length * 0.3));
+  gain.gain.setValueAtTime(volume, at + length * 0.65);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  let tail: AudioNode = osc.connect(lips).connect(gain);
+  if (rough) {
+    const throat = ctx.createGain();
+    throat.gain.value = 0.55;
+    const buzz = ctx.createOscillator();
+    const depth = ctx.createGain();
+    depth.gain.value = 0.45;
+    buzz.frequency.value = rough;
+    buzz.connect(depth).connect(throat.gain);
+    buzz.start(at);
+    buzz.stop(at + length + 0.02);
+    tail = gain.connect(throat);
+  }
+  send(tail, { pan, wet: 0.3 });
+  osc.start(at);
+  osc.stop(at + length + 0.02);
+}
+/** Мокрый шлепок. */
+const splat = (at: number, volume = 0.4) => {
+  noise(at, 0.09, volume, 700, { to: 2400, wet: 0.15 });
+  tone(210, 70, at, 0.1, volume * 0.7, "sine", { wet: 0.1 });
+};
+/** Каждый раз чуть иначе: иначе за вечер надоест. */
+const jitter = () => 0.94 + Math.random() * 0.12;
+
+type Call = "step" | "go" | "glad" | "sad";
+const VOICES: Record<PieceId, Record<Call, () => void>> = {
+  // клаксон
+  cadillac: {
+    step: () => tone(64 * jitter(), 88, 0, 0.16, 0.6, "sawtooth", { cutoff: 420, wet: 0.1 }),
+    go: () => [349, 440].forEach((f) => cry(0, [f, f], 0.34, 0.2, { type: "square", mouth: [1500, 1500], q: 1 })),
+    glad: () => [0, 0.16, 0.32, 0.56, 0.74].forEach((at, i) => [349, 440].forEach((f) => cry(at, [f, f], i === 4 ? 0.4 : 0.11, 0.2, { type: "square", mouth: [1500, 1500], q: 1 }))),
+    sad: () => [0, 0.42, 0.84].forEach((at, i) => cry(at, [90 - i * 12, 130 - i * 20, 60], 0.36, 0.5, { mouth: [300, 700, 200], q: 2, rough: 14 })),
+  },
+  goose: {
+    step: () => splat(0, 0.5),
+    go: () => [0, 0.24].forEach((at) => cry(at, [400 * jitter(), 520, 380], 0.18, 0.75, { mouth: [900, 1500, 1000], q: 5, rough: 58 })),
+    glad: () => [0, 0.17, 0.34, 0.51, 0.72].forEach((at, i) => cry(at, [430 + i * 30, 580 + i * 30, 400], i === 4 ? 0.42 : 0.14, 0.75, { mouth: [900, 1700, 1000], q: 5, rough: 58 })),
+    sad: () => noise(0, 0.9, 0.5, 3800, { high: true, q: 0.8, to: 1600, attack: 0.1 }),
+  },
+  // замки, скрип, грохот
+  suitcase: {
+    step: () => wood(0, 150 * jitter(), 0.8),
+    go: () => [0, 0.09].forEach((at) => chip(at, 0.6)),
+    glad: () => {
+      [0, 0.12, 0.24, 0.36, 0.48].forEach((at, i) => wood(at, 170 + i * 40, 0.5));
+      [0.6, 0.68].forEach((at) => chip(at, 0.7));
+    },
+    sad: () => {
+      cry(0, [190, 260, 210, 300, 160], 0.9, 0.3, { mouth: [800, 1400, 900, 1600], q: 9, rough: 27 });
+      wood(0.95, 110, 0.7);
+    },
+  },
+  // бетон
+  shoe: {
+    step: () => thump(0, 0.75, 95 * jitter()),
+    go: () => noise(0, 0.4, 0.4, 420, { to: 900, attack: 0.08, high: true, q: 1.4 }),
+    glad: () => [0, 0.2, 0.4, 0.5, 0.7].forEach((at) => thump(at, 0.8, 110)),
+    sad: () => cry(0, [82, 74, 58], 1, 0.7, { mouth: [320, 520, 240], q: 2 }),
+  },
+  // ведро с водой
+  boots: {
+    step: () => {
+      splat(0, 0.35);
+      chip(0.02, 0.35);
+    },
+    go: () => [0, 0.1, 0.22].forEach((at, i) => tone(260 + i * 90, 620 + i * 160, at, 0.09, 0.28, "sine")),
+    glad: () => [0, 0.1, 0.2, 0.32, 0.42, 0.54].forEach((at, i) => {
+      tone(300 + swing(i) * 90, 800 + i * 90, at, 0.09, 0.28, "sine");
+      if (i % 2) splat(at, 0.4);
+    }),
+    sad: () => {
+      chip(0, 0.3);
+      noise(0.1, 0.9, 0.5, 1800, { to: 260 });
+      [0.7, 0.86, 1.06].forEach((at, i) => tone(420 - i * 90, 200, at, 0.12, 0.25, "sine"));
+    },
+  },
+  // бульк
+  dumpling: {
+    step: () => tone(150 * jitter(), 260, 0, 0.12, 0.35, "sine", { wet: 0.15 }),
+    go: () => [0, 0.12].forEach((at, i) => tone(180 + i * 60, 420 + i * 90, at, 0.13, 0.35, "sine")),
+    glad: () => [0, 0.15, 0.3, 0.45].forEach((at, i) => tone(200 + i * 70, 520 + i * 120, at, 0.16, 0.35, "sine")),
+    sad: () => cry(0, [260, 200, 120], 0.8, 0.6, { type: "triangle", mouth: [500, 380, 200], q: 1, rough: 9 }),
+  },
+  duck: {
+    step: () => splat(0, 0.45),
+    go: () => [0, 0.17].forEach((at) => cry(at, [310 * jitter(), 260, 210], 0.14, 0.8, { mouth: [1700, 1300, 900], q: 4, rough: 44 })),
+    glad: () => [0, 0.13, 0.26, 0.39, 0.52, 0.65].forEach((at, i) => cry(at, [390 - i * 26, 320 - i * 22, 230], 0.12, 0.8, { mouth: [1900, 1400, 900], q: 4, rough: 44 })),
+    sad: () => cry(0, [280, 230, 160], 0.7, 0.8, { mouth: [1400, 1000, 500], q: 4, rough: 38 }),
+  },
+  // стрекочет себе под нос
+  raccoon: {
+    step: () => [0, 0.07].forEach((at) => wood(at, 560 * jitter(), 0.35)),
+    go: () => [0, 0.06, 0.12, 0.18].forEach((at, i) => cry(at, [620 + swing(i) * 80, 760, 560], 0.05, 0.55, { type: "triangle", mouth: [1200, 2100, 1300], q: 2 })),
+    glad: () => {
+      for (let i = 0; i < 9; i++) cry(i * 0.07, [600 + i * 45, 820 + i * 50, 620], 0.06, 0.55, { type: "triangle", mouth: [1200, 2300, 1300], q: 2 });
+      cry(0.68, [900, 1250, 1050], 0.24, 0.5, { type: "triangle", mouth: [1500, 2500], q: 2, rough: 26 });
+    },
+    sad: () => cry(0, [820, 900, 640, 460], 0.8, 0.5, { type: "triangle", mouth: [1800, 1500, 800], q: 2, rough: 13 }),
+  },
+  // воркует басом, а в панике хлопает крыльями
+  pigeon: {
+    step: () => wood(0, 380 * jitter(), 0.4),
+    go: () => {
+      cry(0, [270, 300], 0.13, 0.32, { type: "sine", mouth: [330, 330], q: 0.7, rough: 24 });
+      cry(0.16, [290, 370, 260], 0.42, 0.36, { type: "sine", mouth: [350, 350], q: 0.7, rough: 24 });
+    },
+    glad: () => {
+      for (let i = 0; i < 7; i++) noise(i * 0.07, 0.05, 0.3, 900, { to: 420 });
+      cry(0.5, [310, 460, 340], 0.36, 0.36, { type: "sine", mouth: [420, 420], q: 0.7, rough: 24 });
+      cry(0.9, [310, 480, 300], 0.36, 0.36, { type: "sine", mouth: [420, 420], q: 0.7, rough: 24 });
+    },
+    sad: () => cry(0, [330, 260, 190], 1, 0.36, { type: "sine", mouth: [320, 220], q: 0.7, rough: 11 }),
+  },
+  // «ква» с чувством собственного достоинства
+  toad: {
+    step: () => splat(0, 0.55),
+    go: () => cry(0, [105 * jitter(), 165, 120], 0.38, 1, { mouth: [420, 1250, 560], q: 3, rough: 33 }),
+    glad: () => [0, 0.26, 0.52].forEach((at, i) => cry(at, [120 + i * 14, 200 + i * 20, 130], i === 2 ? 0.55 : 0.22, 1, { mouth: [420, 1500, 560], q: 3, rough: 33 })),
+    sad: () => cry(0, [125, 95, 62], 1.1, 1, { mouth: [800, 480, 240], q: 3, rough: 17 }),
+  },
+  // мычит под нос. Рада она или нет, по голосу не понять
+  capybara: {
+    step: () => noise(0, 0.22, 0.4, 500, { high: true, q: 0.8, attack: 0.08, wet: 0.1 }),
+    go: () => cry(0, [150, 168, 150], 0.5, 0.7, { type: "triangle", mouth: [280, 320, 280], q: 1 }),
+    glad: () => {
+      cry(0, [150, 188, 168], 0.55, 0.7, { type: "triangle", mouth: [280, 380, 280], q: 1 });
+      noise(0.7, 0.35, 0.16, 2600, { high: true, q: 3, to: 1500, attack: 0.05 });
+    },
+    sad: () => cry(0, [150, 168, 150], 0.5, 0.7, { type: "triangle", mouth: [280, 320, 280], q: 1 }),
+  },
+};
+
+const PLAIN = {
   tap: () => wood(0, 640, 0.3),
   join: () => {
     [392, 494, 587, 784].forEach((f, i) => ding(i * 0.09, f, i * 0.3 - 0.45));
@@ -373,7 +529,11 @@ const SOUNDS = {
   },
   tick: () => wood(0, 1100, 0.36),
 };
-export type Sound = keyof typeof SOUNDS;
+export type Sound = keyof typeof PLAIN | `${PieceId}-${Call}`;
+const SOUNDS = {
+  ...PLAIN,
+  ...Object.fromEntries(Object.entries(VOICES).flatMap(([id, calls]) => Object.entries(calls).map(([call, run]) => [`${id}-${call}`, run]))),
+} as Record<Sound, () => void>;
 
 /** Для проверки: проигрывает звук в готовый буфер. */
 export async function render(name: Sound, seconds = 7): Promise<Float32Array[]> {

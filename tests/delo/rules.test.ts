@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { ALLEYS, CASINO, CASINO_PRICE, CELLS, DISTRICTS, RING_PATH, RING_SIZE, buildCost, bypassed, pointsOf, priceOf } from "../../src/delo/board";
 import { ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, DISTRICT_PERKS, EVENTS, HORSES, JOBS, LAWS, MISSIONS, PIECES, type LawId, type PieceId } from "../../src/delo/content";
 import {
-  AMBUSH, BANANA, BET, CHEAT_FINE, ERRAND, errand, errandsFor, wage, COLLECT, COUNCIL_EVERY, JACK, JACKPOT, TICKET, VAN, VAN_MIN, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, PASS, POCKET, STEP, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, waysOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentOf, sellPrice, settle, startGame, total, tttWinner,
+  AMBUSH, BANANA, BET, CHEAT_FINE, ERRAND, errand, errandsFor, wage, COLLECT, COUNCIL_EVERY, JACK, JACKPOT, TICKET, VAN, VAN_MIN, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, PASS, POCKET, STEP, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, waysOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentFor, rentOf, sellPrice, settle, startGame, total, tttWinner,
   waiting, washOf, worthOf,
 } from "../../src/delo/engine";
 import { hash, newKey, seal, unseal } from "../../src/delo/seal";
@@ -546,7 +546,7 @@ describe("8. Азарт", () => {
 
 describe("9. Разборки", () => {
   const duel = (g: Game, a: number, b: number, game: string, reason: object): Frame =>
-    ({ t: "duel", a, b, reason, stage: "play", options: [], game, bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a }) as Frame;
+    ({ t: "duel", a, b, reason, stage: "play", options: [], game, bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a, wins: 0 }) as Frame;
   const rent = { kind: "rent", cell: 3, amount: 100 };
 
   it("выиграл и не платишь", () => {
@@ -682,7 +682,7 @@ describe("9. Разборки", () => {
   });
   it("подлянка: украсть точку через разборку", () => {
     const { g, a, b } = table();
-    own(g, b.id, 3);
+    own(g, b.id, 3, 39);
     a.cards = ["steal"];
     g.stack = [{ t: "turn", pid: a.id, stage: "start", n: 1 }];
     act(g, a.id, { a: "affairs" }, rnd);
@@ -691,11 +691,80 @@ describe("9. Разборки", () => {
     say(g, a.id, "3");
     assert.deepEqual(a.cards, []);
     const f = g.stack.at(-1) as Extract<Frame, { t: "duel" }>;
-    f.game = "coin";
-    f.stage = "play";
-    say(g, a.id, "heads", () => 0.1);
+    // выбирает хозяин, и только из игр на руки
+    assert.equal(ask(g, a.id), null);
+    assert.equal(ids(ask(g, b.id)).length, 2);
+    assert.ok(f.options.every((x) => ["tap", "quick", "stop"].includes(x)));
+    say(g, b.id, f.options[0]);
+    for (const p of g.players) if (ask(g, p.id)?.kind === "choice") say(g, p.id, "pass");
+    const keys: string[] = [];
+    for (const round of [1, 2]) {
+      assert.equal(g.assets[3].owner, b.id, "одной победы мало");
+      keys.push(ask(g, a.id)!.key);
+      const [good, poor] = f.game === "tap" ? [50, 10] : [150, 900];
+      say(g, a.id, good, rnd, "score");
+      // пока хозяин не сыграл, точка его
+      assert.equal(g.assets[3].owner, b.id, `круг ${round}`);
+      say(g, b.id, poor, rnd, "score");
+    }
+    assert.notEqual(keys[0], keys[1], "двойное нажатие не засчитает второй круг");
     assert.equal(g.assets[3].owner, a.id);
     assert.equal(g.betrayals.length, 1);
+  });
+  /** a лезет за точкой 3 игрока b, у которого есть и другая */
+  const raidOn = () => {
+    const t = table();
+    own(t.g, t.b.id, 3, 39);
+    put(t.g, { t: "duel", a: t.a.id, b: t.b.id, reason: { kind: "steal", cell: 3 }, stage: "play", options: [], game: "stop", bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: t.a.id, wins: 0 });
+    return t;
+  };
+  it("хозяин выиграл хоть раз: точка его, а с нападавшего $200", () => {
+    for (const lead of [0, 1]) {
+      const { g, a, b } = raidOn();
+      if (lead) {
+        say(g, a.id, 10, rnd, "score");
+        say(g, b.id, 400, rnd, "score");
+      }
+      say(g, a.id, 400, rnd, "score");
+      say(g, b.id, 10, rnd, "score");
+      assert.equal(g.assets[3].owner, b.id);
+      const pay = ask(g, a.id);
+      assert.equal(pay.kind === "pay" && pay.amount, 200);
+    }
+  });
+  it("три ничьи подряд в пользу хозяина", () => {
+    const { g, a, b } = raidOn();
+    for (let i = 0; i < 3; i++) {
+      say(g, a.id, 100, rnd, "score");
+      say(g, b.id, 100, rnd, "score");
+    }
+    assert.equal(b.stats.duels, 1);
+    assert.equal(g.assets[3].owner, b.id);
+  });
+  it("после разборки хозяина два круга не трогают, а последнюю точку не отжать никогда", () => {
+    const { g, a, b } = table();
+    own(g, b.id, 3, 39);
+    a.cards = ["steal"];
+    const offered = () => {
+      g.stack = [{ t: "turn", pid: a.id, stage: "start", n: 1 }];
+      act(g, a.id, { a: "affairs" }, rnd);
+      return ids(ask(g, a.id)).includes("trick");
+    };
+    assert.ok(offered());
+    g.guard[b.id] = g.turnNo + 2;
+    assert.ok(!offered());
+    g.guard = {};
+    g.assets[39].owner = null;
+    assert.ok(!offered());
+  });
+  it("старый спор за точку монеткой начинают заново, и выбирает хозяин", () => {
+    const { g, a, b } = raidOn();
+    const f = g.stack.at(-1) as Extract<Frame, { t: "duel" }>;
+    Object.assign(f, { game: "coin", options: ["tap", "coin"], wins: undefined });
+    upgrade(g);
+    assert.equal(ask(g, a.id), null);
+    assert.ok(ids(ask(g, b.id)).every((x) => x !== "coin"));
+    assert.deepEqual(upgrade(structuredClone(g)), g);
   });
   it("застроенный район украсть нельзя", () => {
     const { g, a, b } = table();
@@ -748,7 +817,7 @@ describe("11. События", () => {
     }
   });
   it("семь фигурок, двенадцать подлянок, двадцать дел", () => {
-    assert.equal(PIECES.length, 7);
+    assert.equal(PIECES.length, 11);
     assert.equal(Object.keys(CARDS).length, 12);
     assert.equal(JOBS.length, 20);
     assert.equal(new Set(JOBS.map((j) => j.title)).size, 20);
@@ -1037,16 +1106,31 @@ describe("Новое: выбор, поручения, новости, фигур
     a.at = 39;
     put(g, { t: "move", pid: a.id, left: 1 });
     assert.equal(a.cards.length, 2);
+    as("cadillac");
+    own(g, b.id, 39);
+    const due = rentFor(g, a, 39);
+    as("capybara");
+    assert.ok(rentFor(g, a, 39) < due, "капибаре скидка");
+    g.assets[x].owner = a.id;
+    as("cadillac");
+    const take = rentOf(g, x);
+    as("toad");
+    assert.ok(rentOf(g, x) > take, "жаба берёт больше");
+    as("raccoon");
+    a.dirty = 0;
+    put(g, { t: "job", pid: a.id, job: 0 });
+    say(g, a.id, "go", () => 0);
+    assert.equal(a.dirty, JOBS[0].win * 2);
     as("goose");
     a.dirty = 0;
-    put(g, { t: "duel", a: a.id, b: b.id, reason: { kind: "rent", cell: 3, amount: 100 }, stage: "play", options: [], game: "coin", bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a.id });
+    put(g, { t: "duel", a: a.id, b: b.id, reason: { kind: "rent", cell: 3, amount: 100 }, stage: "play", options: [], game: "coin", bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a.id, wins: 0 });
     say(g, a.id, "heads", () => 0.1);
     assert.equal(a.dirty, 300);
   });
   it("разборка на скорость: у кого больше касаний и кто быстрее", () => {
     for (const [game, x, y] of [["tap", 40, 31], ["quick", 280, 410], ["quick", 9000, 9999]] as const) {
       const { g, a, b } = table();
-      put(g, { t: "duel", a: a.id, b: b.id, reason: { kind: "rent", cell: 3, amount: 100 }, stage: "play", options: [], game, bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a.id });
+      put(g, { t: "duel", a: a.id, b: b.id, reason: { kind: "rent", cell: 3, amount: 100 }, stage: "play", options: [], game, bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a.id, wins: 0 });
       say(g, b.id, y, rnd, "score");
       say(g, a.id, x, rnd, "score");
       assert.equal(a.stats.duels, 1, game);
@@ -1054,7 +1138,7 @@ describe("Новое: выбор, поручения, новости, фигур
   });
   it("касаний сколько угодно, а реакция быстрее человеческой считается фальстартом", () => {
     const { g, a, b } = table();
-    const f = { t: "duel", a: a.id, b: b.id, reason: { kind: "rent", cell: 3, amount: 100 }, stage: "play", options: [], game: "quick", bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a.id } as Frame;
+    const f = { t: "duel", a: a.id, b: b.id, reason: { kind: "rent", cell: 3, amount: 100 }, stage: "play", options: [], game: "quick", bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], board: ".........", mover: a.id, wins: 0 } as Frame;
     put(g, f);
     say(g, a.id, 3, rnd, "score");
     say(g, b.id, 500, rnd, "score");

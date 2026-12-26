@@ -67,6 +67,7 @@ export function duelShow(cast: Cast, data: Players): Show {
       right.group.position.set(x, Math.sin(hit * Math.PI) * 0.7, 0);
       left.group.rotation.set(0, 0.9, Math.sin(hit * Math.PI) * -0.25);
       right.group.rotation.set(0, -0.9, Math.sin(hit * Math.PI) * 0.25);
+      for (const who of [left, right]) who.play(t < 0.5 ? "run" : "wait", t);
       spark.burst(t - 0.72, 0, 1.4);
     },
     { eye: [3.4, 11, 1.7], veil: 0.72, table: true },
@@ -116,8 +117,8 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
       moves.push((t, total) => {
         const end = part(t, total * 0.5, total * 0.5 + 0.5);
         const good = winner === null ? !!left?.includes(id) : id === winner;
-        who.group.position.set(x, good ? Math.abs(Math.sin(end * Math.PI * 2)) * 0.9 : 0, -0.6);
-        who.group.rotation.x = good ? 0 : -ease(end) * 1.35;
+        who.group.position.set(x, 0, -0.6);
+        who.play(end <= 0 ? "wait" : good ? "glad" : "sad", t + i);
         if (id === winner) confetti.burst(t - total * 0.5, x);
       });
     });
@@ -164,14 +165,13 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
     group.add(grid.group);
   }
   moves.push((t, total) => {
-    if (winner === null) return;
-    const end = part(t, total * 0.55, total * 0.55 + 0.6);
+    const end = winner === null ? 0 : part(t, total * 0.55, total * 0.55 + 0.6);
     for (const [who, id, side] of [[left, a, -1], [right, b, 1]] as const) {
       const good = id === winner;
-      who.group.position.y = good ? Math.abs(Math.sin(end * Math.PI * 2)) * 1 : 0;
-      who.group.rotation.set(good ? 0 : -ease(end) * 1.4, -side * 0.7, 0);
+      who.group.rotation.set(0, -side * 0.7, 0);
+      who.play(end <= 0 ? "wait" : good ? "glad" : "sad", t + side);
     }
-    confetti.burst(t - total * 0.55, winner === a ? -4.4 : 4.4);
+    if (winner !== null) confetti.burst(t - total * 0.55, winner === a ? -4.4 : 4.4);
   });
   return show(group, (t, total) => moves.forEach((m) => m(t, total)), { eye: [4.6, 12.2, 1.5], veil: 0.78, table: true });
 }
@@ -300,7 +300,7 @@ export function backShow(cast: Cast, pid: number): Show {
     group,
     (t) => {
       trousers.position.y = mix(5, 0.16, out(part(t, 0, 0.7)));
-      who.group.position.y = Math.abs(Math.sin(part(t, 0.8, 1.8) * Math.PI * 2)) * 0.9;
+      if (t > 0.8) who.play("glad", t, 0.15);
       confetti.burst(t - 0.7);
     },
     { eye: [3.4, 10, 1.9], veil: 0.74, table: true },
@@ -352,8 +352,7 @@ export function rainShow(cast: Cast, pid: number | null, count = 90): Show {
     (t) => {
       bills.rain(t + 0.6);
       if (who) {
-        who.group.position.y = Math.abs(Math.sin(t * 5)) * 0.6;
-        who.group.rotation.y = Math.sin(t * 2.5) * 0.4;
+        who.play("glad", t);
       }
     },
     { eye: [3.8, 11.5, 1.9], veil: 0.55, table: true },
@@ -424,10 +423,13 @@ export function jobShow(cast: Cast, pid: number, win: boolean, mate?: number): S
     (t) => {
       const run = part(t, 0, 1.6);
       const x = mix(-9, win ? 0 : 0.6, out(run));
-      who.group.position.set(x, run < 1 ? Math.abs(Math.sin(t * 12)) * 0.45 : win ? Math.abs(Math.sin(t * 5)) * 0.5 : 0, 0);
-      who.group.rotation.set(!win ? -ease(part(t, 1.8, 2.3)) * 1.3 : 0, run < 1 ? 1 : 0.2, 0);
+      const mood = run < 1 ? "run" : win ? "glad" : t > 1.8 ? "sad" : "wait";
+      who.group.position.set(x, 0, 0);
+      who.group.rotation.set(0, run < 1 ? 1.35 : 0.2, 0);
+      who.play(mood, t);
       if (friend) {
-        friend.group.position.set(x - 2.9, run < 1 ? Math.abs(Math.sin(t * 12 + 1.3)) * 0.45 : win ? Math.abs(Math.sin(t * 5 + 1)) * 0.5 : 0, -0.4);
+        friend.group.position.set(x - 2.9, 0, -0.4);
+        friend.play(mood, t + 0.6);
         friend.group.rotation.copy(who.group.rotation);
       }
       bag.position.set(x + 1.9, run < 1 ? Math.abs(Math.sin(t * 12 + 0.8)) * 0.4 : 0, 0.6);
@@ -489,7 +491,7 @@ export function finalShow(cast: Cast, order: number[]): Show {
     const who = actor(cast.get(id), i ? 1 : 1.25);
     who.group.position.set(places[i], heights[i], 0);
     group.add(step, who.group);
-    return who.group;
+    return who;
   });
   group.position.x = order.length > 3 ? -1.2 : 0;
   return show(
@@ -497,7 +499,7 @@ export function finalShow(cast: Cast, order: number[]): Show {
     (t) => {
       confetti.burst(t % 5, 0, 3);
       bills.rain(t % 9);
-      people.forEach((g, i) => (g.position.y = heights[i] + (i ? 0 : Math.abs(Math.sin(t * 4)) * 0.6)));
+      people.forEach((who, i) => who.play(!i ? "glad" : i === people.length - 1 ? "sad" : "wait", t + i));
     },
     { eye: [4.4, 13.5, 1.5], veil: 0.35 },
   );
@@ -792,8 +794,8 @@ export function stillFor(scene: Scene, cast: Cast, jackpot = 0): { key: string; 
         return show(
           group,
           (t) => {
-            left.group.position.y = Math.abs(Math.sin(t * 2.6)) * 0.16;
-            right.group.position.y = Math.abs(Math.sin(t * 2.6 + 1.2)) * 0.16;
+            left.play("wait", t);
+            right.play("wait", t + 1.2);
           },
           { eye: [4.6, 12.2, 1.5], veil: 0.76, table: true },
         );
@@ -811,9 +813,9 @@ export function stillFor(scene: Scene, cast: Cast, jackpot = 0): { key: string; 
           who.group.position.set(x, 0, -0.6);
           group.add(who.group);
           closed(group, x, scene.counts[id] ?? 0, 0.74);
-          return who.group;
+          return who;
         });
-        return show(group, (t) => list.forEach((g, i) => (g.position.y = Math.abs(Math.sin(t * 2.6 + i)) * 0.16)), { eye: [6, 12, 1.2], veil: 0.74, table: true });
+        return show(group, (t) => list.forEach((who, i) => who.play("wait", t + i)), { eye: [6, 12, 1.2], veil: 0.74, table: true });
       },
     };
   return null;

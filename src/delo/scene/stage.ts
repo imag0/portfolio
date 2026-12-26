@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { CELLS, RING_SIZE, SPOTS, behind, isAsset } from "../board";
-import { COLORS } from "../content";
+import { COLORS, type PieceId } from "../content";
 import type { Log } from "../types";
 import type { PublicView } from "../view";
 import { City, type AssetLook } from "./city";
 import { Build, canvas, dispose, ease, fontOf, mix, part, setFont, signboard } from "./kit";
+import { GAITS, STILL, cryOf, strike, type Mood } from "./gaits";
 import { makePiece, makeStand } from "./pieces";
 import { Puffs, makePig, makeVan } from "./props";
 import { finalShow, showFor, stillFor, type Cast, type Show } from "./shows";
@@ -19,13 +20,18 @@ export type StageEvents = {
   onLog: (log: Log | null) => void;
   /** очередь пуста: можно показать новые балансы */
   onSettled: () => void;
-  onStep: () => void;
+  onStep: (piece: PieceId) => void;
+  /** фигурка подаёт голос */
+  onVoice: (piece: PieceId, mood: Mood) => void;
 };
 
 type Token = {
   root: THREE.Group;
   body: THREE.Object3D;
-  piece: string;
+  /** сама фигурка внутри: её корёжит походка */
+  figure: THREE.Group;
+  steps: number;
+  piece: PieceId;
   name: string;
   at: number;
   from: THREE.Vector3;
@@ -89,7 +95,7 @@ export class Stage {
   private view: PublicView | null = null;
   private queue: { log: Log; due: number }[] = [];
   private seen = 0;
-  private playing: { log: Log; start: number; length: number; show: Show | null; path: number[]; step: number; /** откуда идёт */ from?: number } | null = null;
+  private playing: { log: Log; start: number; length: number; show: Show | null; path: number[]; step: number; said: boolean; /** откуда идёт */ from?: number } | null = null;
   private still: { key: string; show: Show; start: number } | null = null;
   private pigs = new Map<number, THREE.Object3D>();
   /** стрелки над клетками, куда может пойти игрок */
@@ -463,7 +469,9 @@ export class Stage {
     }
     if (old) this.drop(id, old);
     const root = new THREE.Group();
-    const body = makePiece(piece as never, color);
+    const body = new THREE.Group();
+    const figure = makePiece(piece as never, color);
+    body.add(figure);
     body.position.y = 0.16;
     body.scale.setScalar(1.3);
     const stand = makeStand(color);
@@ -486,7 +494,7 @@ export class Stage {
     this.scene.add(tag);
     const spot = this.city.stand(at, 0, 1);
     root.position.copy(spot);
-    this.tokens.set(id, { root, body, piece, name, at, from: spot.clone(), to: spot.clone(), hop: 1, time: 0.28, height: 0.75, yaw: 0, landed: 1, tag, wide, beam, slot: 0 });
+    this.tokens.set(id, { root, body, figure, steps: 0, piece: piece as PieceId, name, at, from: spot.clone(), to: spot.clone(), hop: 1, time: 0.28, height: 0.75, yaw: 0, landed: 1, tag, wide, beam, slot: 0 });
   }
 
   /** Показать, где стоит игрок: его просят карточкой на планшете. */
@@ -499,6 +507,7 @@ export class Stage {
     token.from.copy(token.root.position);
     token.to.copy(to);
     token.hop = 0;
+    token.steps++;
     token.time = Math.max(0.05, time);
     token.height = height;
     const [dx, dz] = [to.x - token.from.x, to.z - token.from.z];
@@ -538,7 +547,7 @@ export class Stage {
       console.error("сцена", log.kind, error);
     }
     if (show) this.mount(show);
-    this.playing = { log, start: this.clock, length, show, path: (log.data.path as number[]) ?? [], step: 0, from: log.pid === null ? undefined : this.tokens.get(log.pid)?.at };
+    this.playing = { log, start: this.clock, length, show, path: (log.data.path as number[]) ?? [], step: 0, said: false, from: log.pid === null ? undefined : this.tokens.get(log.pid)?.at };
     this.seek = null;
     const cell = log.data.cell as number | undefined;
     if (cell !== undefined && ["buy", "build", "sell", "steal", "card"].includes(log.kind) && this.view!.assets[cell]) this.city.dress(cell, this.look3(cell), true);
@@ -638,6 +647,12 @@ export class Stage {
       const t = this.clock - play.start;
       play.show?.update(t, play.length);
       focus = this.act(play, t);
+      const cry = !play.said && t > play.length * 0.6 ? cryOf(play.log) : null;
+      if (cry) {
+        play.said = true;
+        const who = this.view?.players.find((p) => p.id === cry.pid);
+        if (who) this.events.onVoice(who.piece, cry.mood);
+      }
       if (t >= play.length) this.finish();
     } else if (this.view) {
       this.setStill(this.view.phase === "final" ? { key: "final", make: () => finalShow(this.cast(), this.view!.result!.ranking.map((r) => r.pid)) } : stillFor(this.view.scene, this.cast(), this.view.jackpot));
@@ -667,25 +682,25 @@ export class Stage {
       const was = token.hop;
       token.hop = Math.min(1, token.hop + dt / token.time);
       const { root, body } = token;
-      root.position.lerpVectors(token.from, token.to, ease(token.hop));
+      const gait = GAITS[token.piece];
+      const flying = token.height > 2;
+      root.position.lerpVectors(token.from, token.to, gait.flat && !flying ? token.hop : ease(token.hop));
       const air = Math.sin(token.hop * Math.PI);
-      root.position.y = 0.18 + air * token.height;
+      root.position.y = 0.18 + (flying ? air * token.height : 0);
       if (was < 1 && token.hop >= 1) {
         token.landed = 0;
-        this.puffs.puff(root.position, token.height > 2 ? 9 : 3);
+        this.puffs.puff(root.position, flying ? 9 : gait.dust);
       }
       token.landed = Math.min(1, token.landed + dt / 0.22);
-      // чья очередь, та фигурка подпрыгивает
+      // у каждой фигурки своя походка, а чья очередь, та дурачится на месте
       const mine = waiting.includes(id);
-      const bob = mine && token.hop >= 1 ? Math.abs(Math.sin(this.clock * 3.2)) : 0;
-      root.position.y += bob * 0.45;
-      // в полёте вытягивается, на земле пружинит
-      const squash = token.hop < 1 ? air * 0.16 : -Math.sin(token.landed * Math.PI) * 0.2 + bob * 0.05;
+      const moving = token.hop < 1;
+      strike(token.figure, moving ? (flying ? gait.glad(this.clock) : gait.step(token.hop, token.steps)) : mine ? gait.wait(this.clock + id) : STILL, moving ? 1 : 1 - Math.exp(-dt * 14));
+      const squash = moving ? 0 : -Math.sin(token.landed * Math.PI) * gait.splat;
       body.scale.set(1.3 * (1 - squash * 0.5), 1.3 * (1 + squash), 1.3 * (1 - squash * 0.5));
       if (token.hop >= 1 && token.landed >= 1 && !play) token.yaw = 0;
       const turn = Math.atan2(Math.sin(token.yaw - body.rotation.y), Math.cos(token.yaw - body.rotation.y));
       body.rotation.y += turn * (1 - Math.exp(-dt * 12));
-      body.rotation.x = token.hop < 1 ? Math.cos(token.hop * Math.PI) * -0.14 : 0;
 
       // когда ждут всех, лучи только мешали бы
       const lit = (mine && waiting.length === 1) || acting === id || (!!sought && this.seek!.id === id);
@@ -785,7 +800,8 @@ export class Stage {
         token.slot = 0;
         this.hopTo(token, this.city.stand(token.at, 0, 1), Math.min(0.28, pace * 0.94));
         token.root.scale.setScalar(1);
-        this.events.onStep();
+        this.events.onStep(token.piece);
+        if (play.step === 1) this.events.onVoice(token.piece, "go");
       }
       // видно и фигурку, и клетку, куда она едет
       return this.span([play.step ? path[play.step - 1] : (play.from ?? path[0]), path[path.length - 1]], 18);

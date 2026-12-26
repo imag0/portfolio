@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { COLORS, type PieceId } from "../content";
 import type { BetResult, PlayingCard } from "../types";
 import type { PublicPlayer } from "../view";
-import { Build, ease, out, part, pop, signboard } from "./kit";
+import { Build, out, part, pop, signboard } from "./kit";
+import { GAITS, strike } from "./gaits";
 import { makePiece, makeStand } from "./pieces";
 import { bounce, makeCard, makeDie, tumble } from "./props";
 
@@ -26,11 +27,16 @@ export type Cast = Map<number, PublicPlayer>;
 export const actor = (p: PublicPlayer | undefined, scale = 1) => {
   const group = new THREE.Group();
   const color = COLORS[p?.color ?? 0];
-  const body = makePiece((p?.piece ?? "duck") as PieceId, color);
+  const piece = (p?.piece ?? "duck") as PieceId;
+  const figure = makePiece(piece, color);
+  const body = new THREE.Group();
+  body.add(figure);
   body.position.y = 0.18;
   group.add(makeStand(color), body);
   group.scale.setScalar(scale);
-  return { group, body };
+  /** дурачится по-своему: ждёт, радуется, горюет или бежит */
+  const play = (mood: "wait" | "glad" | "sad" | "run", t: number, k = 0.3) => (mood === "run" ? strike(figure, GAITS[piece].step((t * 3.4) % 1, Math.floor(t * 3.4))) : strike(figure, GAITS[piece][mood](t), k));
+  return { group, body, play };
 };
 
 export const show = (group: THREE.Group, update: Show["update"], more: Partial<Show> = {}): Show => ({ group, update, ...more });
@@ -102,8 +108,7 @@ export function winners(group: THREE.Group, cast: Cast, results: BetResult[], z 
     list.forEach(({ who, board, good, bad }, i) => {
       board.visible = k > 0;
       board.scale.setScalar(Math.max(0.001, pop(k)));
-      who.group.position.y = k <= 0 ? Math.abs(Math.sin(t * 3 + i)) * 0.12 : good ? Math.abs(Math.sin(t * 6 + i)) * 0.7 : 0;
-      who.group.rotation.x = bad ? -ease(k) * 0.55 : 0;
+      who.play(k > 0 && good ? "glad" : k > 0 && bad ? "sad" : "wait", t + i);
     });
 }
 

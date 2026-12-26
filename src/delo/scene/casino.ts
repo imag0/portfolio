@@ -298,7 +298,7 @@ export function tableStill(cast: Cast, game: CasinoGame | null, bets: Bet[], cou
       stack.position.set(x + 1.15, 0.02, 1.3);
       group.add(who.group, stack);
       closed(group, x, counts[bet.pid] ?? 0, 0.74);
-      moves.push((t) => (who.group.position.y = Math.abs(Math.sin(t * 3 + i)) * 0.14));
+      moves.push((t) => who.play("wait", t + i));
     });
     const high = new THREE.Group();
     high.position.set(0, 2.9, -4.5);
@@ -405,12 +405,12 @@ export function liftShow(cast: Cast, riders: number[], level: number, data?: Rec
     const who = actor(cast.get(id), 0.95);
     who.group.position.set((i - (riders.length - 1) / 2) * gap, 0, 0.1);
     cabin.add(who.group);
-    return who.group;
+    return who;
   });
   const gone = left.map((id, i) => {
     const who = actor(cast.get(id), 0.95);
     group.add(who.group);
-    return { g: who.group, i };
+    return { who, i };
   });
   const floor = signboard(crash ? "ОЙ" : `×${String(LIFT[level]).replace(".", ",")}`, 2.6, 1.15, crash ? "#c01f33" : "#14161a", "#ffd23e", "#ffd23e");
   floor.position.set(-5, 3.6, 0);
@@ -427,15 +427,18 @@ export function liftShow(cast: Cast, riders: number[], level: number, data?: Rec
       rope.visible = !crash || fall <= 0;
       // едет не кабина, а стена за ней: камера всегда видит пассажиров
       back.position.y = data && !over ? -((1 - ride) * -4.5) % 1.5 : 0;
-      people.forEach((g, i) => {
-        g.position.y = crash ? fall * (1 - fall) * 5 : Math.abs(Math.sin(t * 3 + i)) * (data && !over ? 0.05 : 0.14);
+      people.forEach((who, i) => {
+        const g = who.group;
+        who.play(crash ? "sad" : over ? "glad" : "wait", t + i);
+        g.position.y = crash ? fall * (1 - fall) * 5 : 0;
         g.rotation.z = crash ? Math.sin(t * 30 + i) * 0.08 * (fall < 1 ? 1 : 0) : 0;
         g.rotation.x = crash && fall >= 1 ? -1.1 : 0;
       });
-      gone.forEach(({ g, i }) => {
+      gone.forEach(({ who, i }) => {
         const k = out(part(t, 0.1, 0.9));
-        g.position.set(mix(2.4, 5.1 + i * 1.5, k), Math.abs(Math.sin(k * Math.PI * 3)) * 0.5, 1.2 + i * 0.4);
-        g.rotation.y = k < 1 ? 1 : -0.3;
+        who.group.position.set(mix(2.4, 5.1 + i * 1.5, k), 0, 1.2 + i * 0.4);
+        who.group.rotation.y = k < 1 ? 1 : -0.3;
+        who.play(k < 1 ? "run" : "glad", t + i);
       });
       floor.scale.setScalar(data && !crash ? 0.7 + 0.3 * pop(part(t, 1.1, 1.5)) : 1 + Math.sin(t * 5) * 0.02);
       dust.burst(t - total * 0.4 - 0.4, 0, -1);

@@ -106,8 +106,7 @@ export function lawShow(cast: Cast, data: Record<string, unknown>): Show {
         tag.visible = open > 0;
         tag.scale.setScalar(Math.max(0.001, pop(open)));
         tag.position.set(x, 2.35, 2.9);
-        who.group.position.y = end > 0 && on === won ? Math.abs(Math.sin(t * 6 + i)) * 0.6 : 0;
-        who.group.rotation.x = end > 0 && on !== won ? -ease(end) * 0.5 : 0;
+        who.play(end <= 0 ? "wait" : on === won ? "glad" : "sad", t + i);
       });
       totals.forEach((b) => b.scale.setScalar(Math.max(0.001, pop(open))));
       const lose = sides[1 - won].group;
