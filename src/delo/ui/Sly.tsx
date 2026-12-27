@@ -47,7 +47,7 @@ export function Sly({ menu, send, onClose }: { menu: Menu; send: Send; onClose: 
         ) : (
           <div className="stack">
             {act.pick.options!.map((o) => (
-              <button key={o.id} type="button" className="btn danger" onClick={() => run(act, o.id)}>
+              <button key={o.id} type="button" className={`btn ${o.tone ?? ""}`} onClick={() => run(act, o.id)}>
                 {o.label}
                 {o.sub && <small>{o.sub}</small>}
               </button>

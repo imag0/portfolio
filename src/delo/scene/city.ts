@@ -25,7 +25,7 @@ const ROADS = [RING_PATH, ...ALLEY_PATHS];
 const HOMES = CELLS.filter((c) => c.id < RING_SIZE).map((c) => {
   const [x, z] = SPOTS[c.id];
   const [nx, nz] = behind(c.id);
-  const far = c.kind === "transport" && c.id === 5 ? 3.3 : 2.75;
+  const far = c.kind === "transport" ? 3.3 : 2.75;
   return [x + nx * far, z + nz * far] as XZ;
 });
 const INSIDE = (x: number, z: number) => {
@@ -74,7 +74,7 @@ const inkOn = (hex: string) => {
 const LABELS: Record<string, [string, string, string]> = {
   start: ["СТАРТ", "#14161a", "#ffd23e"],
   event: ["?", "#ffffff", "#2f7fd0"],
-  transport: ["ЕДЕМ", "#ffffff", "#3d4650"],
+  transport: ["ПАРОМ", "#ffffff", "#3d4650"],
   shark: ["ДОЛГ", "#ffffff", "#2c6b3c"],
   fbi: ["ФБР", "#ffffff", "#1d2f45"],
   casino: ["КАЗИНО", "#14161a", "#ffd23e"],
@@ -109,8 +109,7 @@ function tileTexture(id: number, look: AssetLook | null) {
     const [text, ink, back] = LABELS[cell.kind];
     disc(128, "#ffffff");
     disc(116, back);
-    if (cell.kind === "casino" && look?.owner) disc(98, look.owner);
-    line(c, text, 128, 130, text.length === 1 ? 190 : 100, 206, cell.kind === "casino" && look?.owner ? inkOn(look.owner) : ink);
+    line(c, text, 128, 130, text.length === 1 ? 190 : 100, 206, ink);
   });
 }
 
@@ -418,7 +417,7 @@ export class City {
     add(lane(highway, 0.65), ["#d7263d", "#ffffff", "#f2b705", "#2f7fd0", "#333942", "#3f8f6b", "#ff8a5c"], 5);
     add(lane([...highway].reverse(), 0.65), ["#ffffff", "#7a1f3d", "#4aa7e0", "#ffd23e", "#8d949b", "#d7263d"], 4.4);
     // лодки
-    for (const [i, [x, z, way, color]] of ([[-24, 23.5, 1, "#d7263d"], [10, 22, -1, "#ffffff"], [32, 6, 0, "#ffd23e"], [34, -8, 0, "#2f7fd0"], [-4.9, 3, 0, "#ffffff"]] as [number, number, number, string][]).entries()) {
+    for (const [i, [x, z, way, color]] of ([[-24, 23.5, 1, "#d7263d"], [10, 22, -1, "#ffffff"], [32, 6, 0, "#ffd23e"], [34, -8, 0, "#2f7fd0"], [16, 23.5, 1, "#ffffff"]] as [number, number, number, string][]).entries()) {
       const b = new Build().ball(0.6, 0, 0, 0, color, { s: [2.1, 0.7, 0.8] }).box(2, 0.1, 0.8, 0, 0.12, 0, "#fff3d6");
       if (i % 2) b.box(0.8, 0.5, 0.5, -0.2, 0.2, 0, "#ffffff").cyl(0.12, 0.12, 0.4, -0.3, 0.7, 0, "#d7263d", 10);
       else b.cyl(0.04, 0.04, 1.9, 0, 0.2, 0, "#7a5230", 6).add(new THREE.ConeGeometry(0.75, 1.5, 3), 0.1, 1.2, 0, "#ffffff", { s: [1, 1, 0.08] });

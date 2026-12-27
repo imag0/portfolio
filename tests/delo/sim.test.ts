@@ -17,7 +17,12 @@ function healthy(g: Game) {
   // сервер читает партию через upgrade: у новой партии он не должен ничего менять
   const stored = JSON.stringify(g);
   assert.equal(JSON.stringify(upgrade(JSON.parse(stored) as Game)), stored, `upgrade портит партию на вопросе ${g.stack.at(-1)?.t}`);
-  if (g.phase === "play") for (const p of publicView(g, 0).players) assert.ok(!("dirty" in p));
+  // на планшет и чужие телефоны слово «dirty» не уходит нигде: ни в игроках, ни в журнале, ни в ставках
+  if (g.phase === "play") {
+    const seen = JSON.stringify(publicView(g, 0));
+    const leak = seen.indexOf('"dirty"');
+    assert.ok(leak < 0, `утечка грязных в общий вид: ${seen.slice(leak - 80, leak + 20)}`);
+  }
 }
 
 /** Личная книжка сходится с кошельком до доллара: ни одно списание не остаётся без объяснения. */
@@ -44,7 +49,8 @@ it("1000 партий: каждая доходит до конца, банкро
   const longest = Math.max(...all.map((r) => r.steps));
   console.log(`партий: ${all.length}, доиграно: ${all.filter((r) => r.ok).length}, с банкротством: ${withBroke}, самое раннее: ${broke.length ? Math.min(...broke).toFixed(1) : "нет"} мин, решений в партии до ${longest}, длительность до ${Math.max(...all.map((r) => r.minutes)).toFixed(0)} мин`);
   assert.ok(all.every((r) => r.ok), "все партии закончились");
-  assert.ok(withBroke <= 60, "карта не превращается в минное поле");
+  // дорогу не выбирают, поэтому дорогую точку уже не обойти: банкротство случается чаще, чем раньше
+  assert.ok(withBroke <= 100, "карта не превращается в минное поле");
   assert.ok(broke.every((t) => t > 15), "не в первые 15 минут");
   assert.ok(Math.max(...all.map((r) => r.minutes)) < 60, "быстрая партия не растягивается");
 });

@@ -285,6 +285,8 @@ export function makeHand(pose: "rock" | "scissors" | "paper", sleeve: string) {
 
 // ---------- лошадь ----------
 
+/** Середина жокея в седле: вокруг неё он и кувыркается. */
+export const SEAT = [0.25, 2.15, 0] as const;
 /** Скакун с жокеем и номером на вальтрапе. Бежит вправо, вдоль +x. */
 export function makeHorse(coat: string, shirt: string, number = 1, dark = "#2b1c14") {
   const group = new THREE.Group();
@@ -310,15 +312,23 @@ export function makeHorse(coat: string, shirt: string, number = 1, dark = "#2b1c
   // вальтрап, седло, жокей в посадке
   b.rbox(0.78, 0.5, 0.86, 0.08, -0.02, 1.36, 0, "#ffffff").rbox(0.8, 0.09, 0.88, 0.04, -0.02, 1.34, 0, shirt);
   b.rbox(0.5, 0.1, 0.34, 0.05, 0.0, 1.8, 0, "#5b2d18");
-  b.pill(0.2, 0.36, 0.14, 2.24, 0, shirt, { rz: -0.95, s: [1, 1, 1.05] });
-  b.ball(0.17, 0.46, 2.55, 0, "#eab98f").spin([[0.2, 0], [0.2, 0.05], [0.165, 0.15], [0.07, 0.2], [0, 0.2]], 0.44, 2.6, 0, shirt, { rz: -0.18 }).rbox(0.17, 0.03, 0.24, 0.012, 0.62, 2.58, 0, shirt, { rz: -0.25 });
+  // жокей отдельно: он умеет выпадать из седла
+  const j = new Build();
+  j.pill(0.2, 0.36, 0.14, 2.24, 0, shirt, { rz: -0.95, s: [1, 1, 1.05] });
+  j.ball(0.17, 0.46, 2.55, 0, "#eab98f").spin([[0.2, 0], [0.2, 0.05], [0.165, 0.15], [0.07, 0.2], [0, 0.2]], 0.44, 2.6, 0, shirt, { rz: -0.18 }).rbox(0.17, 0.03, 0.24, 0.012, 0.62, 2.58, 0, shirt, { rz: -0.25 });
   for (const s of [-1, 1]) {
-    b.pill(0.085, 0.34, 0.12, 1.93, s * 0.3, "#ffffff", { rz: -1.0 }).pill(0.075, 0.3, 0.1, 1.68, s * 0.4, "#23262b", { rz: 0.55 });
-    b.pill(0.065, 0.34, 0.48, 2.2, s * 0.24, shirt, { rz: -1.35 }).ball(0.07, 0.68, 2.12, s * 0.2, "#eab98f");
+    j.pill(0.085, 0.34, 0.12, 1.93, s * 0.3, "#ffffff", { rz: -1.0 }).pill(0.075, 0.3, 0.1, 1.68, s * 0.4, "#23262b", { rz: 0.55 });
+    j.pill(0.065, 0.34, 0.48, 2.2, s * 0.24, shirt, { rz: -1.35 }).ball(0.07, 0.68, 2.12, s * 0.2, "#eab98f");
   }
+  const rider = j.mesh();
+  rider.position.set(...SEAT).negate();
+  const jockey = new THREE.Group();
+  jockey.position.set(...SEAT);
+  jockey.add(rider);
+  lean.add(jockey);
   lean.add(b.mesh());
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, map: canvas(96, 96, (c) => line(c, String(number), 48, 50, 92, 90, "#14161a")) }));
-  plate.position.set(-0.02, 1.66, 0.455);
+  plate.position.set(-0.22, 1.6, 0.5);
   lean.add(plate);
   const tail = new THREE.Group();
   tail.position.set(-0.96, 1.6, 0);
@@ -339,6 +349,8 @@ export function makeHorse(coat: string, shirt: string, number = 1, dark = "#2b1c
   });
   return {
     group,
+    lean,
+    jockey,
     /** phase — фаза галопа, amount — от шага на месте до карьера */
     run(phase: number, amount: number) {
       legs.forEach(({ leg, knee, back }, i) => {
@@ -389,37 +401,20 @@ export function makeEnvelope(color: string) {
   return group;
 }
 
-/** Инкассаторский фургон. Едет вдоль +z; doors раскрываются от 0 до 1. */
-export function makeVan() {
-  const group = new THREE.Group();
-  const steel = "#3f6f5c";
+/** Паром «Авось»: круглая палуба под фигурку, рубка и труба. */
+export function makeFerry() {
   const b = new Build();
-  b.rbox(1.5, 1.35, 2.1, 0.1, 0, 0.42, -0.35, steel).rbox(1.44, 0.95, 0.95, 0.16, 0, 0.42, 1.05, steel).rbox(1.56, 0.16, 3.2, 0.05, 0, 0.36, 0.1, "#23282b");
-  b.rbox(1.54, 0.26, 2.14, 0.03, 0, 0.98, -0.35, "#ffd23e");
-  b.rbox(1.24, 0.42, 0.1, 0.04, 0, 0.86, 1.52, "#bfe3f2", { rx: -0.12 });
-  for (const s of [-1, 1]) {
-    b.rbox(0.08, 0.36, 0.5, 0.03, s * 0.71, 0.88, 1.08, "#bfe3f2").ball(0.11, s * 0.5, 0.62, 1.53, "#fff6c8").rbox(0.2, 0.1, 0.08, 0.02, s * 0.28, 1.86, 0.55, s < 0 ? "#ff4a4a" : "#4a8cff");
-    for (const z of [-0.95, 1.0]) b.cyl(0.33, 0.33, 0.24, s * 0.68, 0.18, z, "#1b1d20", 24, { rz: Math.PI / 2 }).cyl(0.17, 0.17, 0.27, s * 0.69, 0.17, z, "#c9d2d8", 18, { rz: Math.PI / 2 });
-  }
-  b.rbox(1.5, 0.2, 0.14, 0.05, 0, 0.36, 1.56, "#c9d2d8");
-  group.add(b.mesh());
-  for (const s of [-1, 1]) {
-    const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.72), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, map: canvas(128, 128, (c) => { c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fillStyle = "#ffffff"; c.fill(); line(c, "$", 64, 66, 108, 90, "#1f5a3c"); }) }));
-    mark.position.set(s * 0.79, 1.12, -0.35);
-    mark.rotation.y = (s * Math.PI) / 2;
-    group.add(mark);
-  }
-  const doors = [-1, 1].map((s) => {
-    const hinge = new THREE.Group();
-    hinge.position.set(s * 0.72, 0.5, -1.41);
-    hinge.add(new Build().rbox(0.7, 1.18, 0.09, 0.03, -s * 0.355, 0, 0, "#578a75").cyl(0.1, 0.1, 0.07, -s * 0.6, 0.55, -0.05, "#ffd23e", 16, { rx: Math.PI / 2 }).mesh());
-    group.add(hinge);
-    return { hinge, s };
-  });
-  return { group, open: (k: number) => doors.forEach(({ hinge, s }) => (hinge.rotation.y = s * k * -2)) };
+  b.ball(1, 0, -0.32, 0, "#d7263d", { s: [1.15, 0.5, 2] }).cyl(1.05, 1.05, 0.12, 0, 0, 0, "#fff3d6", 28, { s: [1, 1, 1.7] });
+  b.rbox(1.1, 0.55, 0.6, 0.08, 0, 0.35, -1.25, "#ffffff").box(0.9, 0.2, 0.62, 0, 0.42, -1.25, "#3d6f8f");
+  b.cyl(0.15, 0.17, 0.55, 0, 0.7, -1.4, "#f0b429").cyl(0.16, 0.16, 0.13, 0, 1.12, -1.4, "#25272b");
+  for (const s of [-1, 1]) b.tube([[s * 0.95, 0.4, -0.8], [s * 1.12, 0.42, 0.2], [s * 0.7, 0.44, 1.5]], 0.04, "#ffffff", 14);
+  const mesh = b.mesh();
+  mesh.castShadow = false;
+  mesh.scale.setScalar(1.25);
+  const group = new THREE.Group();
+  group.add(mesh);
+  return group;
 }
-
-// ---------- штаны ----------
 
 export function makeTrousers() {
   const b = new Build();

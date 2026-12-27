@@ -203,15 +203,6 @@ async function answer(phone: Phone): Promise<boolean> {
       await ask.locator("button:has-text('Дела')").click({ timeout: 800 });
     } else if (kind === "roll" && Math.random() < 0.3 && (await ask.locator("button:has-text('В крысу')").count())) {
       await ask.locator("button:has-text('В крысу')").click({ timeout: 800 });
-    } else if (kind === "go") {
-      const tabs = ask.locator(".tabs button");
-      const n = await tabs.count();
-      if (n && Math.random() < 0.5) {
-        await tabs.nth(Math.floor(Math.random() * n)).click({ timeout: 500 });
-        await shot(page, `phone-go-${await ask.locator(".tabs [aria-selected=true]").innerText({ timeout: 500 })}`.replace(/[^\p{L}\- ]/gu, ""));
-      }
-      const ways = ask.locator(".way:enabled");
-      await ways.nth(Math.floor(Math.random() * (await ways.count()))).click({ timeout: 800 });
     } else if (kind === "build") {
       await ask.locator("button:has-text('На все деньги')").click({ timeout: 800 });
       await shot(page, "phone-build-all");

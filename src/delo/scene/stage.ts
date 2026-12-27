@@ -1,14 +1,14 @@
 import * as THREE from "three";
-import { CELLS, RING_SIZE, SPOTS, behind, isAsset } from "../board";
+import { CELLS, RING_SIZE, SPOTS, isAsset } from "../board";
 import { COLORS, type PieceId } from "../content";
 import type { Log } from "../types";
 import type { PublicView } from "../view";
-import { City, type AssetLook } from "./city";
-import { Build, canvas, dispose, ease, fontOf, mix, part, setFont, signboard } from "./kit";
+import { City, riverX, type AssetLook } from "./city";
+import { Build, canvas, dispose, ease, fontOf, mix, part, setFont } from "./kit";
 import { GAITS, STILL, cryOf, strike, type Mood } from "./gaits";
 import { makePiece, makeStand } from "./pieces";
 import { closeStudio, lightStudio } from "./sculpt";
-import { Puffs, makePig, makeVan } from "./props";
+import { Puffs, makeFerry, makePig } from "./props";
 import { finalShow, showFor, stillFor, type Cast, type Show } from "./shows";
 
 /**
@@ -99,8 +99,6 @@ export class Stage {
   private playing: { log: Log; start: number; length: number; show: Show | null; path: number[]; step: number; said: boolean; /** откуда идёт */ from?: number } | null = null;
   private still: { key: string; show: Show; start: number } | null = null;
   private pigs = new Map<number, THREE.Object3D>();
-  /** стрелки над клетками, куда может пойти игрок */
-  private signs: { key: string; root: THREE.Group } | null = null;
   private frame = 0;
   private last = 0;
   private clock = 0;
@@ -125,8 +123,8 @@ export class Stage {
   private clear = false;
   private low = 170;
   private framed: { key: string; shot: { eye: THREE.Vector3; look: THREE.Vector3 } } | null = null;
-  /** фургон с деньгами на карте */
-  private van: { root: THREE.Group; cash: number; sign: THREE.Mesh | null; at: number; path: number[]; k: number } | null = null;
+  /** паром: появляется, пока кого-то везёт */
+  private boat: THREE.Object3D | null = null;
   /** куда едет фигурка: кольцо и стрелка над клеткой */
   private goal: THREE.Group | null = null;
   private gone = false;
@@ -192,7 +190,6 @@ export class Stage {
     cancelAnimationFrame(this.frame);
     window.removeEventListener("resize", this.resize);
     for (const token of [...this.tokens]) this.drop(...token);
-    this.driveVan(null);
     for (const scene of [this.scene, this.front, this.veilScene]) [...scene.children].forEach((c) => dispose(c));
     closeStudio();
     this.backdrop.dispose();
@@ -256,7 +253,7 @@ export class Stage {
   /** Подбирает общий план: всё кольцо с домами видно между табличками. */
   private fit(h: number) {
     const cam = this.lens(this.margins.bottom);
-    const points = CELLS.filter((c) => c.id < 40).flatMap((c) => {
+    const points = CELLS.slice(0, RING_SIZE).flatMap((c) => {
       const [x, z] = SPOTS[c.id];
       const home = this.city.home(c.id);
       return [new THREE.Vector3(x, 0, z + 1.4), new THREE.Vector3(home.x - 1.4, 2.6, home.z), new THREE.Vector3(home.x + 1.4, 2.6, home.z)];
@@ -341,7 +338,6 @@ export class Stage {
       this.pigs.delete(cell);
     }
     for (const cell of view.pigs) this.pig(cell);
-    this.driveVan(view.van);
     this.events.onSettled();
   }
 
@@ -354,68 +350,6 @@ export class Stage {
     pig.scale.setScalar(0.85);
     this.scene.add(pig);
     this.pigs.set(cell, pig);
-  }
-
-  /** Место фургона: у дальнего края клетки, чтобы не стоять на фигурках. */
-  private park(cell: number) {
-    const [x, z] = SPOTS[cell];
-    const [nx, nz] = behind(cell);
-    return new THREE.Vector3(x + nx * 0.72, 0.24, z + nz * 0.72);
-  }
-  private driveVan(next: { at: number; cash: number } | null) {
-    if (!next) {
-      if (this.van) dispose(this.van.root);
-      this.van = null;
-      return;
-    }
-    if (!this.van) {
-      const root = new THREE.Group();
-      const body = makeVan().group;
-      body.scale.setScalar(0.62);
-      root.add(body);
-      root.traverse((o) => (o.castShadow = false));
-      root.position.copy(this.park(next.at));
-      root.rotation.y = this.heading(next.at);
-      this.scene.add(root);
-      this.puffs.puff(root.position, 9);
-      this.van = { root, cash: 0, sign: null, at: next.at, path: [], k: 1 };
-    }
-    const van = this.van;
-    if (van.at !== next.at) {
-      // едет навстречу фигуркам, клетка за клеткой
-      for (let c = van.at; c !== next.at && van.path.length < RING_SIZE; ) van.path.push((c = (c + RING_SIZE - 1) % RING_SIZE));
-      van.at = next.at;
-    }
-    if (van.cash === next.cash) return;
-    van.cash = next.cash;
-    if (van.sign) dispose(van.sign);
-    van.sign = signboard(`$${next.cash}`, 2.1, 0.86, "#0b6b3a", "#ffffff", "#ffd23e");
-    van.sign.castShadow = false;
-    // табличка смотрит на зрителя, куда бы ни ехал фургон
-    this.scene.add(van.sign);
-  }
-  private heading(cell: number) {
-    const [x, z] = SPOTS[cell];
-    const [a, b] = SPOTS[(cell + RING_SIZE - 1) % RING_SIZE];
-    return Math.atan2(a - x, b - z);
-  }
-  private moveVan(dt: number) {
-    const van = this.van;
-    if (!van) return;
-    if (van.path.length) {
-      const to = this.park(van.path[0]);
-      const step = 7.5 * dt;
-      const left = to.clone().sub(van.root.position);
-      const turn = Math.atan2(left.x, left.z) - van.root.rotation.y;
-      van.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 10));
-      if (left.length() <= step) {
-        van.root.position.copy(to);
-        van.path.shift();
-      } else van.root.position.add(left.setLength(step));
-    }
-    van.root.position.y = 0.24 + Math.abs(Math.sin(this.clock * (van.path.length ? 18 : 3))) * 0.05;
-    van.sign?.position.set(van.root.position.x, 2.85, van.root.position.z);
-    if (van.sign) van.sign.rotation.x = -0.5;
   }
 
   /** Отметка на клетке, куда едет фигурка. */
@@ -438,29 +372,29 @@ export class Stage {
     this.goal = root;
   }
 
-  private setSigns(ways: { sum: number; cell: number; alley?: boolean }[], color: string) {
-    const key = ways.length ? `${color}${JSON.stringify(ways)}` : "";
-    if ((this.signs?.key ?? "") === key) return;
-    if (this.signs) dispose(this.signs.root);
-    this.signs = null;
-    if (!key) return;
-    const root = new THREE.Group();
-    for (const { sum, cell, alley } of ways) {
-      const paint = alley ? "#5a5f66" : color;
-      const at = this.city.stand(cell, 0, 1);
-      const sign = new THREE.Group();
-      // на клетке уже кто-то стоит: цифру поднимаем над его табличкой
-      sign.userData.up = this.view!.players.filter((p) => p.at === cell).length ? 3.4 : 0;
-      const board = signboard(String(sum), sum > 9 ? 2.3 : 1.9, 1.9, paint, paint === COLORS[2] ? "#14161a" : "#ffffff");
-      board.position.y = 2.5;
-      board.rotation.x = -0.55;
-      const arrow = new Build().add(new THREE.ConeGeometry(0.62, 1, 4), 0, 1.05, 0, paint, { rx: Math.PI }).mesh();
-      sign.add(board, arrow);
-      sign.position.set(at.x, 0, at.z);
-      root.add(sign);
+  /** Паром идёт по реке от причала к причалу и везёт фигурку. */
+  private sail(token: Token, from: number, to: number, k: number) {
+    if (!this.boat) {
+      this.boat = makeFerry();
+      this.scene.add(this.boat);
     }
-    this.scene.add(root);
-    this.signs = { key, root };
+    const at = (q: number) => {
+      const z = mix(SPOTS[from][1], SPOTS[to][1], q);
+      // у берегов съезжаем с причала на воду и обратно
+      const wet = Math.min(1, q * 7, (1 - q) * 7);
+      return new THREE.Vector3(mix(SPOTS[q < 0.5 ? from : to][0], riverX(z), wet), 0.2, z);
+    };
+    const here = at(k);
+    const next = at(Math.min(1, k + 0.02));
+    token.from.copy(here);
+    token.to.copy(here);
+    token.hop = token.landed = 1;
+    token.slot = 0;
+    token.root.scale.setScalar(1);
+    if (k < 0.98) token.yaw = Math.atan2(next.x - here.x, next.z - here.z);
+    this.boat.position.set(here.x, 0.02 + Math.sin(this.clock * 3) * 0.05, here.z);
+    this.boat.rotation.y = token.yaw;
+    this.boat.visible = k > 0.01 && k < 0.99;
   }
 
   private drop(id: number, token: Token) {
@@ -677,13 +611,8 @@ export class Stage {
       if (this.still) this.still.show.update(this.clock - this.still.start, 6);
       const scene = this.view.scene;
       if (scene.t === "auction") focus = this.shot(this.city.home(scene.cell), 14, 2.3);
-      if (scene.t === "choose") focus = this.span([...scene.ways.map((w) => w.cell), this.view.players.find((p) => p.id === scene.pid)?.at ?? 0]);
       if (sought) focus = this.shot(sought.root.position, 17, 1.4);
     }
-    const choosing = !play && this.view?.scene.t === "choose" ? this.view.scene : null;
-    this.setSigns(choosing?.ways ?? [], choosing ? COLORS[this.view!.players.find((p) => p.id === choosing.pid)?.color ?? 0] : "");
-    this.signs?.root.children.forEach((sign, i) => (sign.position.y = sign.userData.up + Math.abs(Math.sin(this.clock * 2.6 + i * 0.7)) * 0.5));
-
     const route = play?.path.length ? play.path : null;
     this.setGoal(route && play!.step < route.length ? route[route.length - 1] : null, COLORS[this.view?.players.find((p) => p.id === play?.log.pid)?.color ?? 0]);
     if (this.goal) {
@@ -691,7 +620,7 @@ export class Stage {
       this.goal.children[0].scale.setScalar(1 + beat * 0.08);
       this.goal.children[1].position.y = 3.3 + beat * 0.35;
     }
-    this.moveVan(dt);
+    if (this.boat && play?.log.kind !== "ride") this.boat.visible = false;
 
     const waiting = !play && this.view?.phase === "play" ? this.view.wait.ids : [];
     const acting = play ? play.log.pid : null;
@@ -810,8 +739,13 @@ export class Stage {
   private act(play: NonNullable<Stage["playing"]>, t: number) {
     const { log, path } = play;
     const token = log.pid === null ? undefined : this.tokens.get(log.pid);
+    if (log.kind === "ride" && token) {
+      token.at = Number(log.data.to);
+      this.sail(token, Number(log.data.from), token.at, ease(part(t, 0.3, play.length - 0.35)));
+      return this.shot(token.root.position, 21, 1.6);
+    }
     if (path.length && token) {
-      const start = log.kind === "ride" ? 0.25 : 0.12;
+      const start = 0.12;
       const pace = Math.max(0.03, Math.min(0.3, (play.length - start - 0.2) / path.length));
       while (play.step < path.length && t > start + play.step * pace) {
         token.at = path[play.step++];

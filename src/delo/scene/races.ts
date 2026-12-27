@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { COLORS, HORSES } from "../content";
-import type { BetResult, Bets, RaceMove } from "../types";
+import { COLORS, HORSES, HORSE_PAYS, MISHAPS, type MishapKind } from "../content";
+import type { BetResult, Bets, Mishap, RaceMove } from "../types";
 import { once, show, winners, type Cast, type Show } from "./acts";
 import { Build, canvas, clamp, ease, line, mix, noise, out, part, signboard } from "./kit";
-import { Confetti, makeBanana, makeCarrot, makeHorse } from "./props";
+import { Confetti, SEAT, makeBanana, makeCarrot, makeHorse } from "./props";
 
 /**
  * Ипподром «Подкова». Лошади бегут вдоль длинной дорожки, а мир едет им навстречу.
@@ -16,7 +16,11 @@ const TURN = 44;
 const FINISH = 97;
 const LANE = 2.05;
 const laneZ = (i: number) => (i - 1.5) * LANE;
-const HORSE_LOOK: [string, string, string][] = [["#8f5228", "#d7263d", "#2b1c14"], ["#efe8d8", "#1f6fd1", "#b9ab92"], ["#4d3b34", "#e0a100", "#1d1512"], ["#c98a4c", "#16915c", "#6b4020"]];
+/** Цвет жокея по дорожкам: по нему и следят за своей. */
+const SHIRTS = ["#d7263d", "#1f6fd1", "#e0a100", "#16915c"];
+/** Грива темнее шерсти. */
+const mane = (coat: string) => `#${new THREE.Color(coat).multiplyScalar(0.42).getHexString()}`;
+const PAYS = `×${String(HORSE_PAYS).replace(".", ",")}`;
 /** На сколько лошадь впереди середины кадра, если бежит такой по счёту. */
 const LEAD = [3.9, 1.9, -0.1, -2.1];
 
@@ -97,9 +101,9 @@ const track = once(() => {
 });
 
 /** Табличка скакуна на газоне перед дорожкой: номер, имя, шанс и те, кто на него поставил. */
-function plate(horse: number, right: string, bets: Bets, cast: Cast) {
+function plate(horse: number, name: string, right: string, bets: Bets, cast: Cast) {
   const [w, h] = [3.25, 1.62];
-  const color = HORSE_LOOK[horse][1];
+  const color = SHIRTS[horse];
   const fans = Object.entries(bets).filter(([, b]) => Number(b.on) === horse);
   const map = canvas(w * 170, h * 170, (c) => {
     const { width: W, height: H } = c.canvas;
@@ -115,7 +119,7 @@ function plate(horse: number, right: string, bets: Bets, cast: Cast) {
     c.fillStyle = color;
     c.fill();
     line(c, String(horse + 1), 62, H * 0.28, 66, 60, color === COLORS[2] ? "#14161a" : "#ffffff");
-    line(c, HORSES[horse].name.toUpperCase(), (W + 104) / 2, H * 0.28, 72, W - 140, "#14161a");
+    line(c, name.toUpperCase(), (W + 104) / 2, H * 0.28, 72, W - 140, "#14161a");
     const left = fans.length ? W * 0.32 : W;
     if (right) line(c, right, left / 2 + 6, H * 0.7, 104, left - 30, color === COLORS[2] ? "#8a6200" : color);
     const from = right ? left : 22;
@@ -140,20 +144,21 @@ function plate(horse: number, right: string, bets: Bets, cast: Cast) {
 }
 
 type Field = { group: THREE.Group; world: THREE.Group; horses: ReturnType<typeof makeHorse>[]; plates: THREE.Mesh[]; focus: (x: number) => void; cheer: (t: number, k: number) => void };
-function field(cast: Cast, bets: Bets, right: (i: number) => string): Field {
+function field(cast: Cast, ids: number[], bets: Bets, right: (i: number) => string): Field {
   const group = new THREE.Group();
   const world = new THREE.Group();
   world.add(track());
   group.add(world);
-  const horses = HORSE_LOOK.map(([coat, shirt, dark], i) => {
-    const h = makeHorse(coat, shirt, i + 1, dark);
+  const horses = ids.map((id, i) => {
+    const { coat } = HORSES[id];
+    const h = makeHorse(coat, SHIRTS[i], i + 1, mane(coat));
     h.group.position.z = laneZ(i);
     h.group.scale.setScalar(1.06);
     group.add(h.group);
     return h;
   });
-  const plates = HORSES.map((_, i) => {
-    const p = plate(i, right(i), bets, cast);
+  const plates = ids.map((id, i) => {
+    const p = plate(i, HORSES[id].name, right(i), bets, cast);
     group.add(p);
     return p;
   });
@@ -171,8 +176,8 @@ const EYE: [number, number, number, number] = [7.6, 14.4, -0.5, 9];
 const BASE = { veil: 1, back: SKY };
 
 /** Ставки: лошади переминаются в стойлах, на табличках появляются имена. */
-function gateShow(cast: Cast, bets: Bets): Show {
-  const f = field(cast, bets, (i) => `×${String(HORSES[i].pays).replace(".", ",")}`);
+function gateShow(cast: Cast, ids: number[], bets: Bets): Show {
+  const f = field(cast, ids, bets, () => PAYS);
   return show(
     f.group,
     (t) => {
@@ -188,8 +193,8 @@ function gateShow(cast: Cast, bets: Bets): Show {
 }
 
 /** На повороте: гонка бежит на месте, пока решают. */
-function halfStill(cast: Cast, bets: Bets, order: number[], chances: number[]): Show {
-  const f = field(cast, bets, (i) => `${chances[i]}%`);
+function halfStill(cast: Cast, ids: number[], bets: Bets, order: number[], chances: number[]): Show {
+  const f = field(cast, ids, bets, (i) => `${chances[i]}%`);
   return show(
     f.group,
     (t) => {
@@ -208,7 +213,7 @@ function halfStill(cast: Cast, bets: Bets, order: number[], chances: number[]): 
 /** Первая половина: ворота открываются, и до поворота. */
 function startShow(cast: Cast, data: Record<string, unknown>): Show {
   const order = data.order as number[];
-  const f = field(cast, data.bets as Bets, (i) => `×${String(HORSES[i].pays).replace(".", ",")}`);
+  const f = field(cast, data.field as number[], data.bets as Bets, () => PAYS);
   return show(
     f.group,
     (t, total) => {
@@ -233,7 +238,9 @@ function finishShow(cast: Cast, data: Record<string, unknown>): Show {
   const from = data.from as number[];
   const results = data.results as BetResult[];
   const tricks = (data.tricks as { pid: number; kind: RaceMove; horse: number }[]) ?? [];
-  const f = field(cast, data.bets as Bets, () => "");
+  const f = field(cast, data.field as number[], data.bets as Bets, () => "");
+  const mishaps = (data.mishaps as Mishap[]) ?? [];
+  for (const m of mishaps) settleMishap(f, m);
   const bananas = tricks.filter((x) => x.kind === "banana").map((x, i) => ({ mesh: makeBanana(), horse: x.horse, i }));
   const carrots = tricks.filter((x) => x.kind === "whip").map((x) => ({ mesh: makeCarrot(), horse: x.horse }));
   for (const x of [...bananas, ...carrots]) f.group.add(x.mesh);
@@ -297,8 +304,123 @@ function finishShow(cast: Cast, data: Record<string, unknown>): Show {
   );
 }
 
-export const raceShow = (cast: Cast, data: Record<string, unknown>) => (data.stage === "half" ? startShow(cast, data) : finishShow(cast, data));
-export function raceStill(cast: Cast, stage: "bet" | "half", bets: { pid: number; stake: number; on: string }[], order: number[], chances: number[]): Show {
+/** Как выглядит лошадь после своего происшествия: выбывшей на дорожке нет, без жокея бежит налегке. */
+function settleMishap(f: Field, { lane, kind }: Mishap) {
+  const h = f.horses[lane];
+  if (MISHAPS[kind].out) h.group.visible = false;
+  else if (kind === "jockey") h.jockey.visible = false;
+  else drag(h, 1, 0);
+}
+/** Жокей сполз и волочится за хвостом. */
+function drag(h: ReturnType<typeof makeHorse>, k: number, t: number) {
+  h.jockey.position.set(mix(SEAT[0], -1.95, k), mix(SEAT[1], 0.5, k) + Math.abs(Math.sin(t * 13)) * 0.28 * k, 0);
+  h.jockey.rotation.z = mix(0, -1.2, k) + Math.sin(t * 11) * 0.25 * k;
+}
+
+/** Происшествие крупно и помедленнее: всё едет дальше, а с одной лошадью беда. */
+function mishapShow(cast: Cast, data: Record<string, unknown>): Show {
+  const from = data.from as number[];
+  const lane = Number(data.lane);
+  const kind = data.kind as MishapKind;
+  const f = field(cast, data.field as number[], data.bets as Bets, () => "");
+  for (const m of data.gone as Mishap[]) settleMishap(f, m);
+  const hero = f.horses[lane];
+  const start = 0.95;
+  const speed = [11, 2.4];
+  const path = (t: number) => TURN + 14 + speed[0] * Math.min(t, start) + speed[1] * Math.max(0, t - start);
+  const flying = kind === "jockey" || kind === "fall";
+  if (flying) f.group.attach(hero.jockey);
+  const extra = new THREE.Group();
+  f.group.add(extra);
+  if (kind === "flower") {
+    const b = new Build().cyl(0.04, 0.05, 0.75, 0, 0, 0, "#3f8f4b", 8).ball(0.12, 0, 0.8, 0, "#ffd23e");
+    for (let i = 0; i < 9; i++) b.ball(0.11, Math.cos((i / 9) * 6.283) * 0.2, 0.8 + Math.sin((i / 9) * 6.283) * 0.2, 0, "#ffffff", { s: [1, 1, 0.5] });
+    extra.add(b.mesh());
+  }
+  const signs = (kind === "sleep" ? ["Z", "Z", "Z"] : kind === "dance" ? ["♪", "♫", "♪"] : kind === "back" ? ["УТЮГ!"] : kind === "fall" ? ["БАХ!"] : kind === "jockey" ? ["ОЙ!"] : []).map((text, i) => {
+    const board = signboard(text, text.length > 1 ? 2.3 : 0.9, 0.9, "#ffffff", "#14161a", SHIRTS[lane]);
+    extra.add(board);
+    return { board, i };
+  });
+  return show(
+    f.group,
+    (t) => {
+      const at = path(t);
+      const s = Math.max(0, t - start);
+      const drift = at - path(start);
+      f.focus(at);
+      f.cheer(t, 0.5 + Math.min(0.5, s));
+      f.plates.forEach((p) => (p.visible = false));
+      f.horses.forEach((h, i) => {
+        setHorse(f, i, LEAD[from.indexOf(i)] * 0.8 + Math.sin(t * 1.4 + i * 2) * 0.2 + (i === lane ? 0 : s * 0.7));
+        h.run(at * 1.7 + i * 1.7, 1);
+      });
+      const x0 = LEAD[from.indexOf(lane)] * 0.8 + 0.6;
+      const z = laneZ(lane);
+      const g = hero.group;
+      const k = ease(part(s, 0, 0.7));
+      const stay = (x = 0) => (g.position.x = mix(g.position.x, x0 - drift + x, Math.min(1, s * 6)));
+      if (kind === "tail") drag(hero, k, t);
+      if (flying) {
+        const fly = part(s, 0.02, 0.85);
+        const j = hero.jockey;
+        const roll = part(s, 0.85, 1.4);
+        const sx = s > 0 ? x0 + 0.3 - drift : g.position.x + SEAT[0];
+        j.position.set(sx - fly * 1.6 - roll * 0.7, s > 0 ? mix(SEAT[1], 0.42, fly * fly) + Math.sin(fly * Math.PI) * 2.3 : SEAT[1] + g.position.y, z + fly * 1.3);
+        j.rotation.set(0, 0, fly * 9.4 + roll * 3.15);
+      }
+      if (kind === "fall" && s > 0) {
+        const over = ease(part(s, 0, 1));
+        const sit = ease(part(s, 1, 1.35));
+        const turn = -over * Math.PI * 2;
+        stay(over * 2.6);
+        // кувырок вокруг середины туловища, потом садится как собака
+        g.rotation.z = turn + sit * 0.62;
+        g.position.x += Math.sin(turn) * 1.35;
+        g.position.y = 1.35 * (1 - Math.cos(turn)) * 0.95 - sit * 0.12;
+        hero.run(sit ? 0.6 : t * 20, sit ? 0.25 : 1);
+      }
+      if (kind === "flower" && s > 0) {
+        stay();
+        hero.run(0, 1 - k);
+        hero.lean.rotation.z = -0.62 * k + Math.sin(t * 3) * 0.04;
+        hero.lean.position.y = -0.1 * k;
+      }
+      extra.children[0]?.position.set(x0 - drift + 2.35, 0, z + 0.35);
+      if (kind === "back" && s > 0) {
+        stay();
+        g.rotation.y = Math.PI * ease(part(s, 0.1, 0.6));
+        g.position.x -= Math.max(0, s - 0.5) * 4.2;
+        hero.run(t * 17, 1);
+      }
+      if (kind === "sleep" && s > 0) {
+        stay();
+        const down = ease(part(s, 0.45, 1.05));
+        g.rotation.x = -1.42 * down;
+        g.position.y = 0.42 * down;
+        hero.run(0, (1 - k) * 0.6);
+      }
+      if (kind === "dance" && s > 0) {
+        stay();
+        const up = ease(part(s, 0.1, 0.55));
+        g.rotation.set(0, Math.sin(t * 4) * 0.9 * up, 0.95 * up);
+        g.position.y = (0.35 + Math.abs(Math.sin(t * 8)) * 0.35) * up;
+        hero.run(t * 11, 0.55);
+      }
+      for (const { board, i } of signs) {
+        const life = kind === "sleep" || kind === "dance" ? (s * 0.8 + i / 3) % 1 : 0.4;
+        const pop = s > 0.35 ? Math.min(1, (s - 0.35) * 5) : 0.001;
+        const spot = flying && kind === "jockey" ? hero.jockey.position : g.position;
+        board.position.set(spot.x + 0.6 + i * 0.75 * (signs.length > 1 ? 1 : 0), (kind === "sleep" ? 1.4 : 3.3) + life * 1.6, z + 0.6);
+        board.scale.setScalar(pop * (signs.length > 1 ? 0.5 + life * 0.6 : 1));
+      }
+    },
+    { eye: [6.6, 12.6, 0.3, 8.6], ...BASE },
+  );
+}
+
+export const raceShow = (cast: Cast, data: Record<string, unknown>) => (data.stage === "half" ? startShow(cast, data) : data.stage === "mishap" ? mishapShow(cast, data) : finishShow(cast, data));
+export function raceStill(cast: Cast, ids: number[], stage: "bet" | "half", bets: { pid: number; stake: number; on: string }[], order: number[], chances: number[]): Show {
   const map: Bets = Object.fromEntries(bets.map((b) => [b.pid, { stake: b.stake, on: b.on }]));
-  return stage === "bet" ? gateShow(cast, map) : halfStill(cast, map, order, chances);
+  return stage === "bet" ? gateShow(cast, ids, map) : halfStill(cast, ids, map, order, chances);
 }

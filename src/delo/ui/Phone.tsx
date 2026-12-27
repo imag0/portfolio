@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CASINO, CELLS, DISTRICTS, pointsOf } from "../board";
+import { CELLS, DISTRICTS, pointsOf } from "../board";
 import { CARDS, COLORS, DISTRICT_PERKS, PIECES, type CardKind, type PieceId } from "../content";
 import type { Errands as List } from "../types";
 import type { PhoneView, PublicPlayer } from "../view";
@@ -318,7 +318,7 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
         ) : menu ? (
           <Sly menu={menu} send={act} onClose={() => setPlotting(false)} />
         ) : prompt ? (
-          <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} view={view} id={id} onSly={openSly} />
+          <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} onSly={openSly} />
         ) : (
           <Errands view={view} id={id} watching={watching} list={held ?? me.errands} send={act} onHold={setHeld} onSly={openSly} />
         )}
@@ -390,7 +390,7 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
                 return (
                   <li key={c} style={{ "--c": district >= 0 ? DISTRICTS[district].color : "#ffd23e" } as React.CSSProperties}>
                     <b>{CELLS[c].name}</b>
-                    <span>{c === CASINO ? "проигрыши твои" : view.assets[c].shut ? "закрыто санэпидстанцией" : `дань ${money(view.assets[c].rent)}${view.assets[c].level ? `, уровень ${view.assets[c].level}` : ""}`}</span>
+                    <span>{view.assets[c].shut ? "закрыто санэпидстанцией" : `дань ${money(view.assets[c].rent)}${view.assets[c].level ? `, уровень ${view.assets[c].level}` : ""}`}</span>
                     {whole && c === pointsOf(district)[0] && <span className="whole-perk">Район твой: {DISTRICT_PERKS[district]}</span>}
                   </li>
                 );

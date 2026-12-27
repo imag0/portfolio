@@ -1,6 +1,6 @@
 import { CELLS } from "./board";
 import { LAWS, NEWS, PIECES, type PieceId } from "./content";
-import { errandsFor, slyFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, priceOf, tableFor, total, shut, waiting, washOf, waysOf, worthOf, chooserOf } from "./engine";
+import { errandsFor, slyFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, priceOf, tableFor, total, shut, waiting, washOf, worthOf, chooserOf } from "./engine";
 import { canUndo } from "./tick";
 import type { Asset, CasinoGame, DuelGame, Entry, Errands, Game, Log, Mode, PlayingCard, Prompt, Result, Shown, Sly } from "./types";
 
@@ -28,12 +28,10 @@ export type PublicPlayer = {
 
 export type Scene =
   | { t: "none" }
-  | { t: "choose"; pid: number; ways: { sum: number; cell: number; alley: boolean }[] }
   | { t: "auction"; cell: number; bid: number; by: number | null; until: number; left: number[] }
   | { t: "duel"; a: number; b: number; picker: number; stage: "pick" | "bet" | "play"; game: DuelGame | null; name: string; bets: number; until: number; counts: Record<number, number>; ready: number[]; stake: string }
   | { t: "brawl"; game: string; pot: number; alive: number[]; ready: number[]; counts: Record<number, number> }
-  | { t: "races"; stage: "bet" | "half"; until: number; bets: { pid: number; stake: number; on: string }[]; ready: number[]; order: number[]; chances: number[] }
-  | { t: "van"; pid: number; cash: number; cell: number }
+  | { t: "races"; field: number[]; stage: "bet" | "half"; until: number; bets: { pid: number; stake: number; on: string }[]; ready: number[]; order: number[]; chances: number[] }
   | { t: "council"; until: number; laws: { title: string; text: string }[]; ready: number[] }
   | { t: "casino"; pid: number; game: CasinoGame | null; stage: string; name: string; until: number; by: number | null; bets: { pid: number; stake: number; on: string }[]; ready: number[]; level: number; pays: number; inside: number[]; /** в казино играют против крупье, поэтому карты открыты; у крупье видна одна (место −1) */ hands: Record<number, PlayingCard[]>; totals: Record<number, number> }
   | { t: "pay"; pid: number; amount: number; to: string; why: string };
@@ -60,7 +58,6 @@ export type PublicView = {
   /** короткая строка с действующей новостью */
   news: string | null;
   pigs: number[];
-  van: { at: number; cash: number } | null;
   jackpot: number;
   result: Result | null;
 };
@@ -75,9 +72,6 @@ function scene(g: Game): Scene {
   const f = g.stack.at(-1);
   if (g.phase !== "play" || !f) return { t: "none" };
   switch (f.t) {
-    case "choose":
-      // про грузик в кубиках стол не знает: показываем то, что выпало
-      return { t: "choose", pid: f.pid, ways: waysOf(g, pl(g, f.pid), f.dice).filter((w) => w.via !== "step").map((w) => ({ sum: w.steps, cell: w.cell, alley: w.via === "alley" })) };
     case "auction":
       return { t: "auction", cell: f.cell, bid: f.bid, by: f.by, until: f.until, left: waiting(g) };
     case "duel": {
@@ -91,9 +85,7 @@ function scene(g: Game): Scene {
     case "brawl":
       return { t: "brawl", game: f.game, pot: f.pot, alive: f.alive, ready: f.alive.filter((id) => f.rolls[id] || f.picks[id] || f.hands[id]?.done), counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])) };
     case "races":
-      return { t: "races", stage: f.stage, until: f.until, bets: Object.entries(f.bets).map(([pid, b]) => ({ pid: Number(pid), stake: b.stake, on: b.on })), ready: Object.keys(f.picks).map(Number), order: f.order, chances: f.chances };
-    case "van":
-      return { t: "van", pid: f.pid, cash: g.van?.cash ?? 0, cell: g.van?.at ?? 0 };
+      return { t: "races", field: f.field, stage: f.stage, until: f.until, bets: Object.entries(f.bets).map(([pid, b]) => ({ pid: Number(pid), stake: b.stake, on: b.on })), ready: Object.keys(f.picks).map(Number), order: f.order, chances: f.chances };
     case "council":
       // кто уже занёс конверт, видно всем; за что и сколько, узнают в конце
       return { t: "council", until: f.until, laws: f.laws.map((x) => ({ title: lawText(x), text: LAWS[x.id].text })), ready: [...Object.keys(f.bets).map(Number), ...f.out] };
@@ -140,7 +132,6 @@ export function publicView(g: Game, now: number): PublicView {
     undo: canUndo(g),
     news: g.news ? newsText(g, NEWS[g.news.id].short) : null,
     pigs: Object.keys(g.pigs).map(Number),
-    van: g.van,
     jackpot: g.jackpot,
     result: g.result,
   };

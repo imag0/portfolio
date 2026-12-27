@@ -4,7 +4,7 @@ import type { Log, PlayingCard } from "../types";
 import type { Scene } from "../view";
 import { actor, closed, colorOf, handProps, show, sumBoard, type Cast, type Show } from "./acts";
 import { casinoShow, liftShow, rouletteShow, rouletteStill, tableStill } from "./casino";
-import { councilStill, lawShow, vanShow, vanStill } from "./council";
+import { councilStill, lawShow } from "./council";
 import { Build, signboard, ease, mix, noise, out, part, pop } from "./kit";
 import { makePerson, makePiece } from "./pieces";
 import { raceShow, raceStill } from "./races";
@@ -818,8 +818,6 @@ export function showFor(log: Log, cast: Cast): Show | null {
       return d.card === "close" || d.card === "wreck" ? null : trickShow(cast, log.pid, Number(d.victim), String(d.card ?? ""));
     case "race":
       return raceShow(cast, d);
-    case "van":
-      return vanShow(cast, pid, Number(d.share));
     case "council":
       return councilStill(cast, d.laws as { title: string; text: string }[], []);
     case "law":
@@ -855,8 +853,7 @@ export function showFor(log: Log, cast: Cast): Show | null {
 
 /** Что стоит на экране, пока ждут решения: разборка, рулетка, скачки. */
 export function stillFor(scene: Scene, cast: Cast, jackpot = 0): { key: string; make: () => Show } | null {
-  if (scene.t === "races") return { key: `races${scene.stage}${JSON.stringify(scene.bets)}`, make: () => raceStill(cast, scene.stage, scene.bets, scene.order, scene.chances) };
-  if (scene.t === "van") return { key: "van", make: () => vanStill(cast, scene.pid) };
+  if (scene.t === "races") return { key: `races${scene.stage}${JSON.stringify(scene.bets)}`, make: () => raceStill(cast, scene.field, scene.stage, scene.bets, scene.order, scene.chances) };
   if (scene.t === "council") return { key: `council${scene.ready.join()}`, make: () => councilStill(cast, scene.laws, scene.ready) };
   if (scene.t === "casino" && scene.stage !== "door" && scene.stage !== "again") {
     if (scene.game === "lift" && scene.stage === "play") return { key: `lift${scene.level}${scene.inside.join()}`, make: () => liftShow(cast, scene.inside, scene.level) };

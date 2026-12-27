@@ -2,9 +2,9 @@ import * as THREE from "three";
 import { actor, colorOf, show, type Cast, type Show } from "./acts";
 import { Build, ease, mix, out, part, pop, signboard } from "./kit";
 import { makePerson } from "./pieces";
-import { Bills, Confetti, makeEnvelope, makeVan } from "./props";
+import { Confetti, makeEnvelope } from "./props";
 
-/** Семейный совет и инкассаторский фургон. */
+/** Семейный совет. */
 
 type Paper = { title: string; text: string };
 type Vote = { pid: number; on: number; stake: number };
@@ -121,60 +121,4 @@ export function lawShow(cast: Cast, data: Record<string, unknown>): Show {
     },
     { eye: [5.2, 12.8, 2.2, 8.6], veil: 0.82, table: true },
   );
-}
-
-// ---------- фургон ----------
-
-/** Замок ещё не поддался: фургон трясёт. */
-export function vanStill(cast: Cast, pid: number): Show {
-  const group = new THREE.Group();
-  const who = actor(cast.get(pid), 1.35);
-  const van = makeVan();
-  van.group.scale.setScalar(1.75);
-  group.add(who.group, van.group);
-  return show(
-    group,
-    (t) => {
-      // задом к игроку: двери там
-      van.group.position.set(1.7, 0, -0.5);
-      van.group.rotation.set(0, 2.35, Math.sin(t * 17) * 0.012);
-      who.group.position.set(-3.4, Math.abs(Math.sin(t * 7)) * 0.16, 1.2);
-      who.group.rotation.y = 1.1;
-    },
-    { eye: [4.6, 12.4, 1.8], veil: 0.76, table: true },
-  );
-}
-
-export function vanShow(cast: Cast, pid: number, share: number): Show {
-  const { group } = vanStillParts(cast, pid);
-  const bills = new Bills(Math.round(20 + share * 0.9), 1);
-  group.root.add(bills.mesh);
-  return show(
-    group.root,
-    (t, total) => {
-      const open = out(part(t, 0.25, 0.7));
-      group.van.open(open);
-      group.van.group.position.set(1.7 + ease(part(t, total * 0.72, total)) * 14, Math.abs(Math.sin(t * 20)) * 0.05 * open, -0.5);
-      group.van.group.rotation.set(0, 2.35, 0);
-      group.who.position.set(-3.4, Math.abs(Math.sin(t * 6)) * 0.7 * open, 1.2);
-      group.who.rotation.y = 1.1;
-      bills.place((i, d) => {
-        const start = 0.4 + (i / bills.count) * total * 0.4;
-        const k = part(t, start, start + 0.8);
-        if (k <= 0 || k >= 1) return void d.position.set(0, -60, 0);
-        d.position.set(mix(-0.1, -3.4, k), 1.8 + Math.sin(k * Math.PI) * (1.2 + (i % 7) * 0.35) - k * 0.8, mix(0.9, 1.2 + ((i % 5) - 2) * 0.4, k));
-        d.rotation.set(k * 7 + i, i, k * 5);
-      });
-    },
-    { eye: [4.6, 12.4, 1.8], veil: 0.76, table: true },
-  );
-}
-
-function vanStillParts(cast: Cast, pid: number) {
-  const root = new THREE.Group();
-  const who = actor(cast.get(pid), 1.35);
-  const van = makeVan();
-  van.group.scale.setScalar(1.75);
-  root.add(who.group, van.group);
-  return { group: { root, who: who.group, van } };
 }

@@ -1,6 +1,6 @@
-import { CASINO, CELLS, pointsOf } from "./board";
+import { CELLS, pointsOf } from "./board";
 import { MISSIONS, type MissionId } from "./content";
-import { canTake, hasDistrict, on, pl, priceNow, priceOf, rentOf, shut, waysOf, worthOf } from "./engine";
+import { hasDistrict, pl, priceNow, priceOf, rentOf, worthOf } from "./engine";
 import type { Action, Game, Prompt, Rng } from "./types";
 
 /** «Подсадной»: осторожный, но живой соперник. Он же играет в симуляциях и вместо отошедшего игрока. */
@@ -22,26 +22,6 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
   switch (prompt.kind) {
     case "roll":
       return prompt.affairs && chance(0.55) ? { a: "affairs" } : { a: "roll", v: 0.3 + rnd() * 0.7 };
-    case "go": {
-      const f = g.stack.at(-1);
-      if (f?.t !== "choose") return { a: "choose", v: prompt.ways[0].id };
-      const score = (cell: number) => {
-        const c = CELLS[cell];
-        const owner = g.assets[cell]?.owner ?? null;
-        const pig = (g.pigs[cell] !== undefined && g.pigs[cell] !== pid ? -250 : 0) + (g.van?.at === cell ? g.van.cash * 0.6 : 0);
-        if (c.kind === "point") {
-          if (owner === null) return pig + (p.clean >= priceNow(g, p, cell) ? (wants(cell) ? 400 : 160) : 0);
-          return pig + (owner === pid ? 20 : shut(g, cell) ? 0 : -rentOf(g, cell) + (canTake(g, p, cell) ? 260 : 0));
-        }
-        if (c.kind === "fbi") return pig - (on(g, "calm") ? 0 : p.dirty * 0.8);
-        if (c.kind === "casino") return pig + (p.dirty > 300 ? 120 * nerve : 0);
-        if (c.kind === "job") return pig + 100 * nerve;
-        if (c.kind === "shark") return pig + (p.debt && p.dirty ? 80 : 0);
-        return pig + 40;
-      };
-      const ways = waysOf(g, p, f.dice, f.loaded).map((w) => ({ id: w.id, value: score(w.cell) + (w.path.includes(0) ? 200 : 0) - w.cost + rnd() * 90 }));
-      return { a: "choose", v: ways.sort((a, b) => b.value - a.value)[0].id };
-    }
     case "build": {
       const plan: Record<number, number> = {};
       let left = p.clean - 250;
@@ -78,8 +58,6 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     }
     case "throw":
       return { a: "throw", v: rnd() };
-    case "fork":
-      return { a: "choose", v: chance(0.45) ? "1" : "0" };
     case "pay": {
       if (prompt.extra?.some((o) => o.id === "blame")) return { a: "choose", v: "blame" };
       if (prompt.extra?.some((o) => o.id === "duel") && chance(nerve * 0.6 + (prompt.amount > 250 ? 0.25 : 0))) return { a: "choose", v: "duel" };
@@ -87,9 +65,9 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     }
     case "cells": {
       const list = [...prompt.cells].sort((a, b) => priceOf(g, a.id) - priceOf(g, b.id));
-      if (g.stack.at(-1)?.t === "pay") {
+      if (["pay", "selloff"].includes(g.stack.at(-1)?.t ?? "")) {
         // продаём то, что не собирает район
-        const spare = list.find((c) => c.id !== CASINO && !hasDistrict(g, pid, c.district)) ?? list[0];
+        const spare = list.find((c) => !hasDistrict(g, pid, c.district)) ?? list[0];
         return { a: "choose", v: String(spare.id) };
       }
       return { a: "choose", v: String(list[list.length - 1].id) };
@@ -103,10 +81,10 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       }
       // меняем одиночную точку на ту, что закрывает район; доплачиваем разницу
       for (const partner of prompt.partners) {
-        const want = partner.cells.find((c) => c.id !== CASINO && pointsOf(c.district).filter((x) => g.assets[x].owner === pid).length === 2);
+        const want = partner.cells.find((c) => pointsOf(c.district).filter((x) => g.assets[x].owner === pid).length === 2);
         if (!want) continue;
         // если есть чем закрыть район партнёру, это лучшая монета
-        const lone = prompt.mine.filter((c) => c.id !== CASINO && c.district !== want.district && pointsOf(c.district).filter((x) => g.assets[x].owner === pid).length === 1);
+        const lone = prompt.mine.filter((c) => c.district !== want.district && pointsOf(c.district).filter((x) => g.assets[x].owner === pid).length === 1);
         const spare = lone.find((c) => pointsOf(c.district).some((x) => g.assets[x].owner === partner.id)) ?? lone[0];
         const gap = priceOf(g, want.id) * 1.6 - (spare ? priceOf(g, spare.id) : 0);
         const cash = Math.max(0, Math.round(gap / 50) * 50);
@@ -119,7 +97,7 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       if (f?.t !== "dealwait" || !prompt.ok) return { a: "no" };
       const held = (c: number) => pointsOf(CELLS[c].district).filter((x) => x !== c && g.assets[x].owner === pid).length;
       // третья точка района дороже второй, вторая дороже одинокой
-      const value = (cells: number[]) => cells.reduce((n, c) => n + priceOf(g, c) * (c === CASINO ? 1 : [1, 1.4, 2.2][held(c)]), 0);
+      const value = (cells: number[]) => cells.reduce((n, c) => n + priceOf(g, c) * [1, 1.4, 2.2][held(c)], 0);
       const pass = (owner: number) => 0.6 * Object.keys(g.assets).map(Number).filter((c) => g.assets[c].owner === owner).reduce((n, c) => n + rentOf(g, c), 0);
       const get = value(f.give.cells) + f.give.money + (f.give.pass ? pass(f.from) : 0);
       const lose = value(f.take.cells) + f.take.money + (f.take.pass ? pass(pid) : 0);
@@ -128,7 +106,7 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     }
     case "cards":
       if (prompt.double && prompt.total >= 9 && prompt.total <= 11 && chance(nerve)) return { a: "double" };
-      return { a: prompt.total < 16 || (prompt.total === 16 && chance(0.5)) ? "hit" : "stand" };
+      return { a: prompt.total < 17 ? "hit" : "stand" };
     case "tap":
       return { a: "score", v: 24 + Math.floor(rnd() * 16) };
     case "stop":
@@ -150,7 +128,7 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     case "shaken":
       return choose(chance(nerve * 0.7) ? "duel" : "pay");
     case "affairs":
-      return choose(...(chance(0.7) ? ["build"] : []), ...(p.debt > 500 && chance(0.6) ? ["repay"] : []), ...(chance(0.5) ? ["deal"] : []), "back");
+      return choose(...(p.dirty > 300 && chance(0.7) ? ["don"] : []), ...(chance(0.7) ? ["build"] : []), ...(p.debt > 500 && chance(0.6) ? ["repay"] : []), ...(chance(0.5) ? ["deal"] : []), "back");
     case "buy":
       return choose(...(p.clean - priceNow(g, p, f.cell) >= (wants(f.cell) ? 0 : 300 * (1 - nerve)) ? ["buy"] : []), "auction");
     case "auction": {
@@ -168,7 +146,7 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     case "brawl":
       return choose(chance(0.5) ? "heads" : "tails");
     case "casino":
-      if (f.stage === "door") return choose(...(p.clean > 1200 && chance(0.5) ? ["own"] : []), ...(chance(0.5 + nerve / 2) ? ["play"] : []), "pass");
+      if (f.stage === "door") return choose(...(chance(0.5 + nerve / 2) ? ["play"] : []), "pass");
       if (f.stage === "game") return choose(["roulette", "dice", "ochko", "lift"][Math.floor(rnd() * 4)]);
       if (f.stage === "play") return choose(chance(0.3 + f.level * 0.12) ? "exit" : "up");
       return choose(chance(nerve * 0.7) ? "more" : "pass");
@@ -189,8 +167,6 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     }
     case "takeover":
       return choose(...(chance(0.8) ? ["take"] : []), "pass");
-    case "ride":
-      return choose(chance(0.35) ? "ride" : "stay");
     case "fbi":
       return choose(...(p.dirty > 300 ? ["bribe"] : []), "open");
     case "odd":

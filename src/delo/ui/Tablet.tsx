@@ -3,7 +3,7 @@
 import { CircleHelp, Undo2, X } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
-import { CASINO, CELLS, DISTRICTS } from "../board";
+import { CELLS, DISTRICTS } from "../board";
 import { COLORS } from "../content";
 import type { Stage } from "../scene/stage";
 import type { Log } from "../types";
@@ -249,7 +249,7 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
   const final = shown.phase === "final" && calm;
   const bottom = useMargins(stage, !final);
   // бросил кости и ходит, играют в казино или на скачках: карточки уезжают, низ экрана свободен
-  const away = log ? AWAY.has(log.kind) : shown.scene.t === "choose" || shown.scene.t === "races" || (shown.scene.t === "casino" && !["door", "game", "again"].includes(shown.scene.stage));
+  const away = log ? AWAY.has(log.kind) : shown.scene.t === "races" || (shown.scene.t === "casino" && !["door", "game", "again"].includes(shown.scene.stage));
   useEffect(() => stage.current?.setClear(away && !final), [stage, away, final]);
   const waiting = shown.wait.ids.map((id) => shown.players.find((p) => p.id === id)!).filter(Boolean);
   const minutes = view.left === null ? null : Math.ceil(view.left / 60_000);
@@ -305,7 +305,7 @@ const AWAY = new Set(["roll", "triple", "toll", "move", "ride", "caught", "race"
 /** Карточка игрока. Нажал, и камера показывает, где он стоит. */
 function Card({ p, players, active, onFind }: { p: PublicPlayer; players: PublicPlayer[]; active: boolean; onFind: () => void }) {
   const cell = CELLS[p.at];
-  const note = p.broke ? "на мели, ищет подработку" : [p.cells.includes(CASINO) && "своё казино", p.debt > 0 && `долг ${money(p.debt)}`].filter(Boolean).join(", ");
+  const note = p.broke ? "на мели, ищет подработку" : p.debt > 0 ? `долг ${money(p.debt)}` : "";
   return (
     <button type="button" aria-label={`Где ${p.name}? Клетка «${cell.name}»`} onClick={onFind} className={`card ${active ? "active" : ""} ${p.broke ? "broke" : ""}`} style={{ "--p": COLORS[p.color] } as React.CSSProperties}>
       <Piece id={p.piece} color={p.color} />

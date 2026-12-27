@@ -317,27 +317,9 @@ html:has(.phone) { font-size: 13px; }
   .map-ring { transform-box: fill-box; transform-origin: center; animation: here 1.4s ease-in-out infinite; }
   @keyframes here { 50% { transform: scale(1.35); opacity: .45; } }
 
-  .kind-go { gap: .5rem; }
-  .kind-go .question { margin-block: 0; }
-  .kind-go .question h1 { font-size: 2.1rem; }
-  .kind-go .question p { margin-top: .1rem; font-size: 1.1rem; }
-  .phone:has(.kind-go) .property, .phone:has(.kind-build) .property, .phone:has(.kind-bet) .property, .phone:has(.stack.many) .mission, .phone:has(.kind-pay) .mission, .phone:has(.kind-tap) .mission, .phone:has(.kind-quick) .mission, .phone:has(.kind-stop) .mission { display: none; }
-  .phone:has(.kind-go) .decision, .phone:has(.kind-build) .decision, .phone:has(.kind-bet) .decision { padding-top: .5rem; }
-  .kind-go .map { flex: 0 1 auto; min-height: 9rem; }
-  .tabs { display: flex; gap: .4rem; }
-  .tabs button { flex: 1 1 0; min-height: 3rem; padding: .3rem .3rem .35rem; border-radius: .8rem; border: .16rem solid var(--color-line); font-size: 1.05rem; line-height: 1.1; font-weight: 700; }
-  .tabs small { display: block; font-size: .92rem; font-weight: 500; }
-  .tabs button[aria-selected="true"] { background: var(--color-ink); border-color: var(--color-ink); color: #ffffff; }
+  .phone:has(.kind-build) .property, .phone:has(.kind-bet) .property, .phone:has(.stack.many) .mission, .phone:has(.kind-pay) .mission, .phone:has(.kind-tap) .mission, .phone:has(.kind-quick) .mission, .phone:has(.kind-stop) .mission { display: none; }
+  .phone:has(.kind-build) .decision, .phone:has(.kind-bet) .decision { padding-top: .5rem; }
   .kind-bet .question em { position: absolute; right: 0; top: 0; margin: 0; }
-  .ways { display: grid; grid-auto-rows: max-content; gap: .5rem; overflow-y: auto; min-height: 9.4rem; align-content: start; flex: 1 1 0; }
-  .way { display: grid; grid-template-columns: 3.7rem 1fr; align-items: center; gap: .7rem; min-height: 4.3rem; padding: .35rem .8rem .4rem .4rem; text-align: left; border-radius: .9rem; border: .19rem solid var(--color-line); }
-  .way strong { display: grid; place-items: center; align-self: stretch; border-radius: .6rem; background: var(--color-ink); border-bottom: .55rem solid var(--c); color: #ffffff; font: 900 2.4rem/1 var(--font-display); }
-  .way b { display: block; font-size: 1.22rem; line-height: 1.12; font-weight: 800; }
-  .way small { display: block; font-size: 1.02rem; line-height: 1.2; font-weight: 500; margin-top: .1rem; }
-  .way.main { border-color: var(--color-green); background: #eaf7ea; }
-  .way.danger { border-color: var(--color-red); background: #fdeeee; }
-  .way:active:not(:disabled) { transform: scale(.985); }
-  .way:disabled { opacity: .45; }
 
   .kind-build .question, .kind-bet .question { margin-block: 0; }
   .lots-plan { display: grid; gap: .5rem; overflow-y: auto; min-height: 0; align-content: start; flex: 1 1 0; }
@@ -442,7 +424,6 @@ html:has(.phone) { font-size: 13px; }
   .hands button:disabled { opacity: .45; }
   .arrow { width: 0; height: 0; border-inline: 1.3rem solid transparent; border-bottom: 1.7rem solid currentColor; margin-bottom: .4rem; }
   .arrow.turn { transform: rotate(60deg); }
-  .kind-fork .btn { min-height: 8rem; font-size: 1.9rem; }
   .sent .btn, .sent .cells button { opacity: .45; }
 }
 
@@ -456,10 +437,6 @@ html:has(.phone) { font-size: 13px; }
   .question h1 { font-size: 2rem; }
   .here { padding-block: .25rem .3rem; font-size: 1.05rem; }
   .map { max-height: 27dvh; }
-  .kind-go .map { min-height: 7.5rem; }
-  .way { min-height: 3.6rem; }
-  .way b { font-size: 1.1rem; }
-  .way small { font-size: .95rem; }
   .chips button { width: 5rem; height: 5rem; font-size: 1.5rem; }
   .kind-bet .question p { padding-inline: 2.6rem; font-size: 1.1rem; }
   .stack.two .btn small { font-size: .95rem; }

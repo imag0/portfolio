@@ -4,18 +4,16 @@ import { ALLEY_PATHS, CELLS, DISTRICTS, RING_PATH, RING_SIZE, SPOTS } from "../b
 import { COLORS } from "../content";
 import type { PublicView } from "../view";
 
-/** Карта города на телефоне: та же форма, что на планшете. Свою фигурку видно сразу, клетки, куда можно пойти, пронумерованы. */
+/** Карта города на телефоне: та же форма, что на планшете. Свою фигурку видно сразу. */
 
 const line = (path: [number, number][], close = false) => `${path.map(([x, z], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${z.toFixed(1)}`).join("")}${close ? "Z" : ""}`;
 const RING = line(RING_PATH, true);
 const ALLEYS = ALLEY_PATHS.map((p) => line(p));
 const MARKS: Record<string, [string, string, string]> = {
-  start: ["С", "#ffd23e", "#14161a"], event: ["?", "#2f7fd0", "#ffffff"], transport: ["Т", "#3d4650", "#ffffff"], shark: ["%", "#2c6b3c", "#ffffff"], fbi: ["Ф", "#1d2f45", "#ffffff"], casino: ["К", "#ffd23e", "#14161a"], races: ["И", "#b8433a", "#ffffff"], job: ["Д", "#ff9d3c", "#14161a"],
+  start: ["С", "#ffd23e", "#14161a"], event: ["?", "#2f7fd0", "#ffffff"], transport: ["П", "#3d4650", "#ffffff"], shark: ["%", "#2c6b3c", "#ffffff"], fbi: ["Ф", "#1d2f45", "#ffffff"], casino: ["К", "#ffd23e", "#14161a"], races: ["И", "#b8433a", "#ffffff"], job: ["Д", "#ff9d3c", "#14161a"],
 };
 
-export type Target = { cell: number; label: string };
-
-export function CityMap({ view, id, targets = [] }: { view: PublicView; id: number; targets?: Target[] }) {
+export function CityMap({ view, id }: { view: PublicView; id: number }) {
   const owner = (cell: number) => view.players.find((p) => p.cells.includes(cell));
   const me = view.players.find((p) => p.id === id)!;
   const crowd = new Map<number, number>();
@@ -50,25 +48,6 @@ export function CityMap({ view, id, targets = [] }: { view: PublicView; id: numb
         const n = crowd.get(p.at) ?? 0;
         crowd.set(p.at, n + 1);
         return <image key={p.id} href={`/delo/${p.piece}-${p.color}.webp`} x={x - 1.9 + n * 1.5} y={z - 2.9} width={3.8} height={3.8} />;
-      })}
-      {view.van && (
-        <g>
-          <rect x={SPOTS[view.van.at][0] - 2.7} y={SPOTS[view.van.at][1] - 1.35} width={5.4} height={2.7} rx={0.7} fill="#0b6b3a" stroke="#ffd23e" strokeWidth={0.45} />
-          <text x={SPOTS[view.van.at][0]} y={SPOTS[view.van.at][1] + 0.72} textAnchor="middle" fontSize={2} fontWeight={900} fill="#ffffff">
-            ${view.van.cash}
-          </text>
-        </g>
-      )}
-      {targets.map((t) => {
-        const [x, z] = SPOTS[t.cell];
-        return (
-          <g key={t.label + t.cell}>
-            <circle cx={x} cy={z} r={2.05} fill="#14161a" stroke="#ffffff" strokeWidth={0.45} />
-            <text x={x} y={z + 1.02} textAnchor="middle" fontSize={t.label.length > 1 ? 2.5 : 2.9} fontWeight={900} fill="#ffffff">
-              {t.label}
-            </text>
-          </g>
-        );
       })}
       <circle className="map-ring" cx={mx} cy={mz} r={2.6} fill="none" stroke={COLORS[me.color]} strokeWidth={0.8} />
       <image href={`/delo/${me.piece}-${me.color}.webp`} x={mx - 2.7} y={mz - 3.9} width={5.4} height={5.4} />

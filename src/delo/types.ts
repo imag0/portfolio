@@ -1,4 +1,4 @@
-import type { CardKind, LawId, MissionId, NewsId, PieceId } from "./content";
+import type { CardKind, LawId, MishapKind, MissionId, NewsId, PieceId } from "./content";
 
 export type Mode = "fast" | "long";
 export type Source = "clean" | "dirty" | "mix";
@@ -11,6 +11,8 @@ export type Bets = Record<number, { stake: number; on: string; dirty?: number }>
 /** Закон на голосовании; район нужен только гуляниям. */
 export type Law = { id: LawId; district: number };
 /** Что сделать с билетом на повороте. */
+/** Что приключилось с лошадью на дорожке lane. */
+export type Mishap = { lane: number; kind: MishapKind };
 export type RaceMove = "hold" | "sell" | "whip" | "banana";
 export type PlayingCard = { rank: string; suit: string; value: number };
 
@@ -31,14 +33,14 @@ export type Player = {
   /** подлянки, о которых игроку ещё не сказали */
   fresh: CardKind[];
   /** тайное поручение Дона: видит только владелец */
-  mission: { id: MissionId; from: number; goal: number } | null;
+  mission: { id: MissionId; from: number; goal: number; /** сколько ушло на переулки: вернут вместе с наградой */ spent?: number } | null;
   /** сколько раз ещё можно отказаться платить: один отказ на круг */
   grit: number;
-  /** шаг в сторону: один на круг */
-  step: boolean;
+  /** Дон уже отмывал ему в этом ходу */
+  don: boolean;
   /** проколотые шины: следующий бросок одним кубиком */
   flat: boolean;
-  /** подменили указатели: в следующий ход дорогу выбирает случай */
+  /** подменили указатели: следующий ход пойдёт назад */
   lost: boolean;
   /** последняя доигранная раздача: чтобы человек увидел свои карты и чем кончилось */
   shown: Shown | null;
@@ -84,9 +86,8 @@ export type Sly = { key: string; acts: SlyAct[]; planned: string[]; notes: Note[
 
 /** n — номер вопроса: по нему отличают свежий ответ от старого. */
 export type Frame = { n?: number } & (
-  | { t: "turn"; pid: number; stage: "start" | "end"; collected?: boolean; /** кубики с грузиком */ loaded?: boolean }
-  | { t: "choose"; pid: number; dice: number[]; loaded?: boolean }
-  | { t: "van"; pid: number }
+  | { t: "turn"; pid: number; stage: "start" | "end"; collected?: boolean; /** кубики с грузиком: сколько на них выпадет */ loaded?: number }
+  | { t: "selloff"; pid: number }
   | { t: "council"; laws: [Law, Law]; bets: Bets; out: number[]; until: number }
   | { t: "takeover"; pid: number; cell: number }
   | { t: "target"; pid: number; what: TargetFor; cell?: number; amount?: number; job?: number }
@@ -95,7 +96,6 @@ export type Frame = { n?: number } & (
   | { t: "mission"; open: Record<number, MissionId[]> }
   | { t: "fresh"; open: Record<number, CardKind[]> }
   | { t: "shaken"; pid: number; from: number; amount: number }
-  | { t: "move"; pid: number; left: number; way?: number }
   | { t: "affairs"; pid: number }
   | { t: "dealmake"; pid: number; /** вторая сторона попросила больше: с этого продолжаем торг */ draft?: { to: number; give: Side; take: Side }; /** сколько раз уже просили добавить */ asked?: number }
   | { t: "dealwait"; from: number; to: number; give: Side; take: Side; asked?: number }
@@ -103,7 +103,7 @@ export type Frame = { n?: number } & (
   | { t: "buy"; pid: number; cell: number }
   | { t: "auction"; cell: number; bid: number; by: number | null; out: number[]; until: number }
   | { t: "rent"; pid: number; cell: number; amount: number }
-  | { t: "pay"; pid: number; to: number | "each" | null; /** кто получит тайком, например за свинью */ secret?: number; amount: number; why: string; /** из-за чего это случилось, если по названию не понять */ about?: string; selling?: boolean; /** платёж гасит долг ростовщику */ debt?: boolean }
+  | { t: "pay"; /** дань: хозяину придёт чистыми */ rent?: boolean; pid: number; to: number | "each" | null; /** кто получит тайком, например за свинью */ secret?: number; amount: number; why: string; /** из-за чего это случилось, если по названию не понять */ about?: string; selling?: boolean; /** платёж гасит долг ростовщику */ debt?: boolean }
   | { t: "note"; pid: number; title: string; text: string; /** что видит стол вместо «прячет что-то в карман» */ wait?: string }
   | {
       t: "duel";
@@ -144,11 +144,10 @@ export type Frame = { n?: number } & (
       /** кто бросает за весь стол: самая большая ставка */
       by?: number;
     }
-  | { t: "races"; stage: "bet" | "half"; bets: Bets; out: number[]; until: number; /** порядок на повороте, первый впереди */ order: number[]; /** шанс каждой лошади после поворота, % */ chances: number[]; picks: Record<number, RaceMove> }
+  | { t: "races"; /** четыре лошади из двадцати; ставят на номер дорожки */ field: number[]; stage: "bet" | "half"; bets: Bets; out: number[]; until: number; /** порядок на повороте, первый впереди */ order: number[]; /** шанс каждой лошади после поворота, % */ chances: number[]; picks: Record<number, RaceMove> }
   | { t: "shark"; pid: number }
   | { t: "repay"; pid: number }
   | { t: "job"; pid: number; job: number; /** уже звал и получил отказ */ alone?: boolean }
-  | { t: "ride"; pid: number; to: number }
   | { t: "fbi"; pid: number; bribe: number }
   | { t: "odd"; pid: number; boss: number | null; job: number }
 );
@@ -200,10 +199,8 @@ export type Game = {
   closed: Record<number, number>;
   /** чьи точки сейчас не отжать: недавно уже пробовали. Игрок и ход, до которого он в покое */
   guard: Record<number, number>;
-  /** инкассаторский фургон: едет навстречу игрокам и копит деньги */
-  van: { at: number; cash: number } | null;
-  /** на каком ходу появится следующий */
-  vanAt: number;
+  /** версия карты: партии со старой переезжают в upgrade */
+  map: number;
   /** общий джекпот казино */
   jackpot: number;
   /** до какого круга действует нынешняя новость или закон совета */
@@ -224,9 +221,6 @@ export type Action = { a: string; v?: unknown };
 
 export type Option = { id: string; label: string; sub?: string; tone?: "main" | "quiet" | "danger" | "dirty" | "black" };
 export type CellChoice = { id: number; name: string; sub: string; district: number };
-/** Куда можно прийти: прямо, на шаг в сторону за деньги или через переулок. */
-export type Way = { id: string; via: "main" | "step" | "alley"; steps: number; cell: number; path: number[]; cost: number; tolls: { to: number; sum: number }[] };
-export type WayChoice = { id: string; via: Way["via"]; steps: number; cell: number; district: number; name: string; sub: string; cost: number; tone?: Option["tone"] };
 /** rents — дань на каждом уровне, начиная с нынешнего. */
 export type Lot = { id: number; name: string; district: number; level: number; max: number; cost: number; rents: number[] };
 
@@ -235,11 +229,9 @@ type Base = { key: string; title: string; text?: string; until?: number; wait: s
 export type Prompt = Base &
   (
     | { kind: "roll"; affairs: boolean }
-    | { kind: "go"; at: number; ways: WayChoice[]; stepCost: number }
     | { kind: "build"; lots: Lot[]; clean: number }
     | { kind: "bet"; stakes: number[]; spots: Option[]; pot: string; /** подпись отказа */ pass?: string }
     | { kind: "throw"; label?: string }
-    | { kind: "fork"; ways: { id: string; label: string; sub: string }[] }
     | { kind: "choice"; options: Option[] }
     | { kind: "cells"; cells: CellChoice[]; back: boolean }
     | { kind: "pay"; /** из чего сложилась сумма */ parts?: { name: string; sum: string }[]; amount: number; to: string; clean: boolean; dirty: boolean; mix: boolean; extra?: Option[] }

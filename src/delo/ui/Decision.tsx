@@ -2,16 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DISTRICTS } from "../board";
-import type { CellChoice, PlayingCard, Prompt, Source, Way } from "../types";
-import type { PublicView } from "../view";
+import type { CellChoice, PlayingCard, Prompt, Source } from "../types";
 import { money, useSeconds } from "./common";
-import { CityMap } from "./Map";
 
 type Send = (move: { key?: string; a: string; v?: unknown }) => Promise<{ data: { ok: true } } | { error: string }>;
 type Answer = (a: string, v?: unknown) => void;
 
 /** Один вопрос на экране. После ответа кнопки гаснут, чтобы второе нажатие ничего не значило; если ответ потерялся, оживают. */
-export function Decision({ prompt, offset, send, view, id, onSly }: { prompt: Prompt; offset: number; send: Send; view: PublicView; id: number; onSly?: () => void }) {
+export function Decision({ prompt, offset, send, onSly }: { prompt: Prompt; offset: number; send: Send; onSly?: () => void }) {
   const [sent, setSent] = useState(false);
   const locked = useRef(false);
   const seconds = useSeconds(prompt.until, offset);
@@ -41,12 +39,12 @@ export function Decision({ prompt, offset, send, view, id, onSly }: { prompt: Pr
         {prompt.text && <p>{prompt.text}</p>}
         {seconds !== null && <em>{seconds}</em>}
       </div>
-      <Body prompt={prompt} answer={answer} sent={sent} view={view} id={id} onSly={onSly} />
+      <Body prompt={prompt} answer={answer} sent={sent} onSly={onSly} />
     </div>
   );
 }
 
-function Body({ prompt, answer, sent, view, id, onSly }: { prompt: Prompt; answer: Answer; sent: boolean; view: PublicView; id: number; onSly?: () => void }) {
+function Body({ prompt, answer, sent, onSly }: { prompt: Prompt; answer: Answer; sent: boolean; onSly?: () => void }) {
   switch (prompt.kind) {
     case "roll":
       return (
@@ -56,7 +54,7 @@ function Body({ prompt, answer, sent, view, id, onSly }: { prompt: Prompt; answe
             <div className={`stack ${prompt.affairs && onSly ? "two" : ""}`}>
               {prompt.affairs && (
                 <button type="button" className="btn" disabled={sent} onClick={() => answer("affairs")}>
-                  Дела<small>стройка, сделки, долг</small>
+                  Дела<small>стройка, сделки, отмыв</small>
                 </button>
               )}
               {onSly && (
@@ -68,8 +66,6 @@ function Body({ prompt, answer, sent, view, id, onSly }: { prompt: Prompt; answe
           )}
         </>
       );
-    case "go":
-      return <Go prompt={prompt} answer={answer} sent={sent} view={view} id={id} />;
     case "build":
       return <Building prompt={prompt} answer={answer} sent={sent} />;
     case "bet":
@@ -78,18 +74,6 @@ function Body({ prompt, answer, sent, view, id, onSly }: { prompt: Prompt; answe
       return <Stopper sent={sent} onDone={(miss) => answer("score", miss)} />;
     case "throw":
       return <Throw label={prompt.label ?? "Зажми и отпусти"} sent={sent} onThrow={(power) => answer("throw", power)} />;
-    case "fork":
-      return (
-        <div className="stack">
-          {prompt.ways.map((w, i) => (
-            <button key={w.id} type="button" className={`btn ${i ? "dirty" : "main"}`} disabled={sent} onClick={() => answer("choose", w.id)}>
-              <span className={`arrow ${i ? "turn" : ""}`} aria-hidden="true" />
-              {w.label}
-              <small>{w.sub}</small>
-            </button>
-          ))}
-        </div>
-      );
     case "choice":
       return (
         <div className={`stack ${prompt.options.length > 3 ? "many" : ""}`}>
@@ -195,43 +179,6 @@ function Body({ prompt, answer, sent, view, id, onSly }: { prompt: Prompt; answe
         </div>
       );
   }
-}
-
-const TABS: Record<Way["via"], string> = { main: "Прямо", step: "±1 шаг", alley: "Переулком" };
-/** Куда идти: карта с номерами и крупные кнопки под ней. Способы, кроме прямого, спрятаны во вкладках. */
-function Go({ prompt, answer, sent, view, id }: { prompt: Extract<Prompt, { kind: "go" }>; answer: Answer; sent: boolean; view: PublicView; id: number }) {
-  const [tab, setTab] = useState<Way["via"]>("main");
-  const tabs = (["main", "step", "alley"] as const).filter((t) => prompt.ways.some((w) => w.via === t));
-  const list = prompt.ways.filter((w) => w.via === tab);
-  return (
-    <>
-      <CityMap view={view} id={id} targets={list.map((w) => ({ cell: w.cell, label: String(w.steps) }))} />
-      {tabs.length > 1 && (
-        <div className="tabs" role="tablist">
-          {tabs.map((t) => (
-            <button key={t} type="button" role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>
-              {TABS[t]}
-              {t === "step" && prompt.stepCost > 0 && <small>за {money(prompt.stepCost)}</small>}
-              {t === "step" && !prompt.stepCost && <small>бесплатно</small>}
-              {t === "alley" && <small>короче</small>}
-              {t === "main" && <small>бесплатно</small>}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="ways">
-        {list.map((w) => (
-          <button key={w.id} type="button" className={`way ${w.tone ?? ""}`} disabled={sent} style={{ "--c": w.district >= 0 ? DISTRICTS[w.district].color : "#14161a" } as React.CSSProperties} onClick={() => answer("choose", w.id)}>
-            <strong>{w.steps}</strong>
-            <span>
-              <b>{w.name}</b>
-              <small>{w.sub}</small>
-            </span>
-          </button>
-        ))}
-      </div>
-    </>
-  );
 }
 
 /** Стройка: набрать сколько угодно уровней в разных местах и заплатить один раз. */
