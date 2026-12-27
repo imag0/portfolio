@@ -12,8 +12,8 @@ export type Cell = {
   /** короткая вывеска для 3D-города */
   sign: string;
   district: number;
+  /** цена для колоды: какая из них достанется этой точке, решает раздача в начале партии (см. dealPrices) */
   price: number;
-  rent: number;
   next: number[];
 };
 
@@ -93,14 +93,13 @@ function build(): Cell[] {
     sign,
     district,
     price,
-    rent: Math.round((price * 0.4) / 10) * 10,
     next: [(id + 1) % RING_SIZE],
   }));
   for (const alley of ALLEYS) {
     const first = cells.length;
     cells[alley.from].next.push(first);
     for (let i = 0; i < alley.length; i++) {
-      cells.push({ id: first + i, kind: "alley", name: alley.name, sign: "", district: -1, price: 0, rent: 0, next: [i + 1 < alley.length ? first + i + 1 : alley.to] });
+      cells.push({ id: first + i, kind: "alley", name: alley.name, sign: "", district: -1, price: 0, next: [i + 1 < alley.length ? first + i + 1 : alley.to] });
     }
   }
   return cells;
@@ -118,8 +117,8 @@ export const bypassed = (alley: number) => CELLS.filter((c) => c.kind === "point
 /** Какой переулок начинается на этой клетке; -1, если никакого. */
 export const alleyAt = (cell: number) => ALLEYS.findIndex((a) => a.from === cell);
 export const isAsset = (id: number) => CELLS[id].kind === "point" || id === CASINO;
-export const priceOf = (id: number) => (id === CASINO ? CASINO_PRICE : CELLS[id].price);
-export const buildCost = (id: number) => Math.round((CELLS[id].price * 0.4) / 10) * 10;
+/** Все точки кольца. */
+export const POINTS = CELLS.filter((c) => c.kind === "point").map((c) => c.id);
 
 // ---------- форма на плоскости ----------
 

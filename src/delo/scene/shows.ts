@@ -1,14 +1,14 @@
 import * as THREE from "three";
-import { scoreText } from "../engine";
+import { scoreText, total } from "../engine";
 import type { Log, PlayingCard } from "../types";
 import type { Scene } from "../view";
-import { actor, closed, colorOf, handProps, show, type Cast, type Show } from "./acts";
+import { actor, closed, colorOf, handProps, show, sumBoard, type Cast, type Show } from "./acts";
 import { casinoShow, liftShow, rouletteShow, rouletteStill, tableStill } from "./casino";
 import { councilStill, lawShow, vanShow, vanStill } from "./council";
 import { Build, signboard, ease, mix, noise, out, part, pop } from "./kit";
-import { makePerson } from "./pieces";
+import { makePerson, makePiece } from "./pieces";
 import { raceShow, raceStill } from "./races";
-import { Bills, Confetti, bounce, makeBag, makeBoxers, makeCoin, makeDie, makeGavel, makeGrid, makeBooth, makeHand, makeNail, makeTrousers, makeTyre, makeUmbrella, tumble } from "./props";
+import { Bills, Confetti, bounce, makeBag, makeBoxers, makeCoin, makeDie, makeGavel, makeBooth, makeCard, makeHand, makeNail, makeTrousers, makeTyre, makeUmbrella, tumble } from "./props";
 
 export type { Cast, Show };
 
@@ -99,6 +99,15 @@ function scoreProp(group: THREE.Group, x: number, color: string, text: string, s
   };
 }
 
+/** Сумма под раскрытыми картами: появляется, когда они легли. */
+function handSum(group: THREE.Group, x: number, cards: PlayingCard[]) {
+  const board = sumBoard(x, total(cards));
+  group.add(board);
+  return (t: number) => {
+    board.visible = t > 0.9;
+  };
+}
+
 export function winShow(cast: Cast, data: Record<string, unknown>, finish: boolean): Show {
   const group = new THREE.Group();
   const game = data.game as string;
@@ -121,7 +130,8 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
       const x = (i - (ids.length - 1) / 2) * gap;
       const who = actor(cast.get(id), 1.05);
       group.add(who.group);
-      moves.push(handProps(group, x, colorOf(cast, id), rolls?.[id], hands?.[id], scale));
+      moves.push(handProps(group, x, colorOf(cast, id), rolls?.[id], hands?.[id], scale, "closed"));
+      if (hands?.[id]) moves.push(handSum(group, x, hands[id]));
       if (scores) moves.push(scoreProp(group, x, colorOf(cast, id), scoreText(game, scores[id]), scale));
       const left = data.left as number[] | undefined;
       moves.push((t, total) => {
@@ -144,7 +154,8 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
   const b = data.b as number;
   const { left, right } = pair(cast, group, { a, b });
   if (game === "dice" || game === "ochko") {
-    moves.push(handProps(group, -2.35, colorOf(cast, a), rolls?.[a], hands?.[a]), handProps(group, 2.35, colorOf(cast, b), rolls?.[b], hands?.[b]));
+    moves.push(handProps(group, -2.35, colorOf(cast, a), rolls?.[a], hands?.[a], 1, "closed"), handProps(group, 2.35, colorOf(cast, b), rolls?.[b], hands?.[b], 1, "closed"));
+    if (hands) moves.push(handSum(group, -2.35, hands[a]), handSum(group, 2.35, hands[b]));
   } else if (game === "tap" || game === "quick" || game === "stop") {
     const scores = data.scores as Record<string, number>;
     moves.push(scoreProp(group, -2.35, colorOf(cast, a), scoreText(game, scores[a])), scoreProp(group, 2.35, colorOf(cast, b), scoreText(game, scores[b])));
@@ -166,13 +177,6 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
       l.scale.setScalar(1.05);
       r.scale.setScalar(1.05);
     });
-  } else if (game === "ttt") {
-    const grid = makeGrid();
-    grid.group.rotation.x = 0.35;
-    grid.group.position.set(0, 1.1, 0.8);
-    grid.group.scale.setScalar(0.95);
-    grid.set(String(data.board), [colorOf(cast, a), colorOf(cast, b)]);
-    group.add(grid.group);
   }
   moves.push((t, total) => {
     const end = winner === null ? 0 : part(t, total * 0.55, total * 0.55 + 0.6);
@@ -675,7 +679,80 @@ export function trickShow(cast: Cast, pid: number | null, victim: number, card: 
       agent.position.set(mix(0, 2.2, ease(part(t, 0.6, 1.7))), Math.abs(Math.sin(t * 8)) * 0.15, 0.6);
       agent.rotation.y = 0.9;
     });
-  } else if (card === "hang") {
+  } else if (card === "birds") {
+    // стая проходит над жертвой, и небо становится белым
+    const flock = Array.from({ length: 5 }, (_, i) => {
+      const bird = makePiece("pigeon", "#54606b", true);
+      bird.scale.setScalar(0.62);
+      group.add(bird);
+      return { bird, i };
+    });
+    const drops = Array.from({ length: 16 }, (_, i) => {
+      const blob = new THREE.Mesh(new THREE.SphereGeometry(0.13 + noise(i) * 0.09, 10, 8), new THREE.MeshBasicMaterial({ color: "#fbfbf4", toneMapped: false }));
+      group.add(blob);
+      return { blob, i };
+    });
+    more.push((t) => {
+      flock.forEach(({ bird, i }) => {
+        bird.position.set(mix(-9, 11, part(t, 0.1 + i * 0.12, 1.9 + i * 0.12)), 4.4 + noise(i) * 1.1 + Math.sin(t * 9 + i) * 0.18, 0.6 - i * 0.35);
+        bird.rotation.set(0, Math.PI / 2, Math.sin(t * 16 + i) * 0.25);
+      });
+      drops.forEach(({ blob, i }) => {
+        const k = part(t, 0.75 + noise(i + 3) * 0.8, 1.15 + noise(i + 3) * 0.8);
+        blob.visible = k > 0;
+        blob.position.set(3.7 + (noise(i + 7) - 0.5) * 2.2, mix(4.4, k < 1 ? 0.3 : 0.08, k * k), 0.9 + (noise(i + 11) - 0.5) * 1.2);
+        blob.scale.set(1, k < 1 ? 1.5 : 0.3, 1);
+      });
+    });
+  } else if (card === "signs") {
+    const post = new THREE.Group();
+    const pole = new Build().cyl(0.09, 0.11, 3.6, 0, 0, 0, "#8f5528", 16).mesh();
+    const arrows = ["ТУДА", "СЮДА", "ОБРАТНО"].map((text, i) => {
+      const arrow = signboard(text, 2, 0.62, ["#d7263d", "#1f6fd1", "#16915c"][i], "#ffffff", "#ffffff");
+      arrow.position.y = 3.1 - i * 0.78;
+      post.add(arrow);
+      return arrow;
+    });
+    post.add(pole);
+    group.add(post);
+    more.push((t) => {
+      post.position.set(0, 0, 0.6);
+      arrows.forEach((x, i) => (x.rotation.y = Math.sin(ease(part(t, 0.3, 1.7)) * Math.PI * (2 + i)) * 0.9 + (i - 1) * 0.12));
+    });
+  } else if (card === "fake") {
+    const bills = new Bills(26, 0.8);
+    group.add(bills.mesh);
+    more.push((t) =>
+      bills.place((i, d) => {
+        const k = ease(part(t, 0.25 + i * 0.035, 0.95 + i * 0.035));
+        d.position.set(mix(-3, 3.6, k), 1.4 + Math.sin(k * Math.PI) * (1.6 + noise(i) * 1.4), 1 + (noise(i + 2) - 0.5));
+        d.rotation.set(t * 3 + i, i, t * 2);
+        d.scale.setScalar(k > 0 && k < 1 ? 1 : 0.001);
+      }),
+    );
+  } else if (card === "banquet") {
+    const bill = signboard("СЧЁТ", 2.6, 1.5, "#ffffff", "#c01f33", "#c01f33");
+    const plates = new Build();
+    for (let i = 0; i < 7; i++) plates.cyl(0.75, 0.5, 0.13, Math.sin(i * 2) * 0.08, i * 0.15, 0, i % 2 ? "#ffffff" : "#dfe7ee", 26);
+    const pile = plates.mesh();
+    group.add(bill, pile);
+    more.push((t) => {
+      pile.position.set(0, 0, 1);
+      pile.rotation.z = Math.sin(t * 7) * 0.05;
+      const k = part(t, 0.5, 0.85);
+      bill.position.set(3.7, mix(9, 4.1, k * k), 0.4);
+      bill.rotation.z = Math.sin(t * 20) * 0.08 * (1 - part(t, 0.85, 1.3));
+    });
+  } else if (card === "snatch") {
+    const loot = makeCard(null);
+    loot.scale.setScalar(1.3);
+    group.add(loot);
+    more.push((t) => {
+      const k = ease(part(t, 0.45, 1.3));
+      loot.position.set(mix(3.4, -2.9, k), 1.5 + Math.sin(k * Math.PI) * 1.8, 1.3);
+      loot.rotation.set(-0.2, k * Math.PI * 2, -0.2);
+    });
+  } else if (card === "hang" || card === "credit") {
     const bag = makeBag("%");
     bag.scale.setScalar(1.25);
     group.add(bag);
@@ -785,21 +862,14 @@ export function stillFor(scene: Scene, cast: Cast, jackpot = 0): { key: string; 
     if (scene.game === "lift" && scene.stage === "play") return { key: `lift${scene.level}${scene.inside.join()}`, make: () => liftShow(cast, scene.inside, scene.level) };
     const bets = JSON.stringify(scene.bets);
     if (scene.game === "roulette") return { key: `wheel${bets}`, make: () => rouletteStill(cast, scene.bets, jackpot) };
-    return { key: `table${scene.game}${bets}${JSON.stringify(scene.counts)}`, make: () => tableStill(cast, scene.game, scene.bets, scene.counts, jackpot) };
+    return { key: `table${scene.game}${bets}${JSON.stringify(scene.hands)}`, make: () => tableStill(cast, scene.game, scene.bets, scene.hands, scene.totals, jackpot) };
   }
   if (scene.t === "duel")
     return {
-      key: `duel${scene.a}${scene.b}${scene.game}${scene.board}${JSON.stringify(scene.counts)}`,
+      key: `duel${scene.a}${scene.b}${scene.game}${JSON.stringify(scene.counts)}`,
       make: () => {
         const group = new THREE.Group();
         const { left, right } = pair(cast, group, scene);
-        if (scene.game === "ttt" && scene.board) {
-          const grid = makeGrid();
-          grid.group.rotation.x = 0.35;
-          grid.group.position.set(0, 1.1, 0.8);
-          grid.set(scene.board, [colorOf(cast, scene.a), colorOf(cast, scene.b)]);
-          group.add(grid.group);
-        }
         for (const [id, x] of [[scene.a, -2.3], [scene.b, 2.3]] as const) closed(group, x, scene.counts[id] ?? 0);
         return show(
           group,

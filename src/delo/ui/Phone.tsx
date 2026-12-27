@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CASINO, CELLS, DISTRICTS, pointsOf } from "../board";
 import { CARDS, COLORS, DISTRICT_PERKS, PIECES, type CardKind, type PieceId } from "../content";
 import type { Errands as List } from "../types";
@@ -8,6 +8,7 @@ import type { PhoneView, PublicPlayer } from "../view";
 import { Decision } from "./Decision";
 import { Errands } from "./Errands";
 import { Sly } from "./Sly";
+import { Table } from "./Table";
 import { CityMap, Here } from "./Map";
 import { Districts, Piece, money, useWakeLock } from "./common";
 import { call, lastGame, messageFor, newToken, phoneToken, rememberGame, store, useAfterShow, useMounted, usePlayer } from "./net";
@@ -232,12 +233,19 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
   const me = view?.me ?? null;
   // посреди короткой игры вопрос ждёт пару секунд: иначе кнопка выскочит под палец
   const [held, setHeld] = useState<List | null>(null);
-  const prompt = watching || held ? null : (me?.prompt ?? null);
+  // карты показываем сразу, не дожидаясь планшета: человек должен увидеть, что вытянул и чем кончилось
+  const dealt = fresh?.me?.table ?? null;
+  const [closed, setClosed] = useState<number | null>(null);
+  // раздача, которая кончилась ещё до того, как мы сели за телефон, уже не новость
+  if (closed === null && fresh?.me) setClosed(dealt && dealt.verdict !== "wait" ? dealt.n : 0);
+  const table = dealt && closed !== null && (dealt.verdict === "wait" || dealt.n > closed) ? dealt : null;
+  const closeTable = useCallback(() => setClosed((x) => Math.max(x ?? 0, dealt?.n ?? 0)), [dealt?.n]);
+  const prompt = watching || held || table ? null : (me?.prompt ?? null);
   const key = prompt?.key;
   /** открыты тайные дела; любой другой вопрос их закрывает */
   const [plotting, setPlotting] = useState(false);
   if (plotting && prompt && prompt.kind !== "roll") setPlotting(false);
-  const menu = plotting ? (me?.sly ?? null) : null;
+  const menu = plotting && !table ? (me?.sly ?? null) : null;
   const openSly = me?.sly ? () => setPlotting(true) : undefined;
 
   // нас сменил другой телефон или убрали с планшета
@@ -289,7 +297,8 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
 
   const mine = view.players.find((p) => p.id === id)!;
   return (
-    <main className={`phone play ${prompt || menu ? "asked" : ""}`} onContextMenu={(e) => e.preventDefault()}>
+    <main className={`phone play ${prompt || menu || table ? "asked" : ""}`} onContextMenu={(e) => e.preventDefault()}>
+      <Income entries={me.book} />
       <header className="balances" style={{ "--p": COLORS[mine.color] } as React.CSSProperties}>
         <div className="clean">
           <span>Чистые</span>
@@ -301,10 +310,12 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
         </div>
       </header>
       <Here view={view} id={id} />
-      <Property view={view} mine={mine} me={me} short={!!prompt || !!menu} />
+      <Property view={view} mine={mine} me={me} short={!!prompt || !!menu || !!table} />
       {error && error !== "stale" && <p className="offline" role="status">{messageFor(error === "room" ? "net" : error)}</p>}
       <section className="decision" aria-live="polite">
-        {menu ? (
+        {table ? (
+          <Table table={table} onClose={closeTable} />
+        ) : menu ? (
           <Sly menu={menu} send={act} onClose={() => setPlotting(false)} />
         ) : prompt ? (
           <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} view={view} id={id} onSly={openSly} />
@@ -313,6 +324,33 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
         )}
       </section>
     </main>
+  );
+}
+
+/** Пришли деньги: экран один раз вспыхивает и показывает, сколько. */
+function Income({ entries }: { entries: NonNullable<PhoneView["me"]>["book"] }) {
+  const newest = entries[0]?.n ?? 0;
+  const [seen, setSeen] = useState(newest);
+  const [flash, setFlash] = useState<{ n: number; sum: number } | null>(null);
+  if (newest !== seen) {
+    const sum = entries.filter((e) => e.n > seen && e.sum > 0).reduce((n, e) => n + e.sum, 0);
+    setSeen(newest);
+    if (sum > 0) setFlash({ n: newest, sum });
+  }
+  const at = flash?.n;
+  const buzzed = useRef(0);
+  useEffect(() => {
+    if (!at || buzzed.current === at) return;
+    buzzed.current = at;
+    navigator.vibrate?.(60);
+    const timer = setTimeout(() => setFlash((x) => (x?.n === at ? null : x)), 1600);
+    return () => clearTimeout(timer);
+  }, [at]);
+  if (!flash) return null;
+  return (
+    <div key={flash.n} className="income" role="status">
+      <b>+{money(flash.sum)}</b>
+    </div>
   );
 }
 
@@ -325,6 +363,12 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
       <p className="facts">
         {me.debt > 0 && <b className="debt">Долг {money(me.debt)}</b>}
         {!short && <span>{me.grit > 0 ? "Можешь один раз отказаться платить" : "Отказ потрачен, новый на старте"}</span>}
+        {!short &&
+          me.passes.map((x) => (
+            <span key={`${x.mine}${x.name}`}>
+              {x.mine ? `Ты не берёшь дань: ${x.name}` : `${x.name} не берёт с тебя дань`}, {x.left > 0 ? `ещё кругов: ${x.left}` : "до конца круга"}
+            </span>
+          ))}
         {!short && me.wash > 0 && <span>Отмоешь за круг: до {money(me.wash)}</span>}
       </p>
       {me.mission && (

@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { LIFT, diceBack, rouletteBack } from "../engine";
+import { LIFT, diceBack, rouletteBack, total } from "../engine";
 import type { BetResult, CasinoGame, PlayingCard } from "../types";
-import { actor, closed, colorOf, gain, handProps, once, show, slab, winners, type Cast, type Show } from "./acts";
+import { actor, closed, colorOf, gain, handProps, once, show, slab, sumBoard, winners, type Cast, type Show } from "./acts";
 import { Build, canvas, ease, line, mix, out, part, pop, signboard } from "./kit";
 import { makePerson } from "./pieces";
 import { Bills, Confetti, bounce, makeChips, makeDie, makeLift, makeWheel, tumble } from "./props";
@@ -269,7 +269,7 @@ export function rouletteShow(cast: Cast, data: Record<string, unknown>): Show {
 const LOW: Eye = [6.2, 12, 1.1, 8.8];
 
 /** Стол ждёт: крупье за ним, фишки на сукне, у карт свои хозяева. */
-export function tableStill(cast: Cast, game: CasinoGame | null, bets: Bet[], counts: Record<number, number>, jackpot: number): Show {
+export function tableStill(cast: Cast, game: CasinoGame | null, bets: Bet[], hands: Record<number, PlayingCard[]>, totals: Record<number, number>, jackpot: number): Show {
   const { group, man } = room(15, 7.6, jackpot);
   const moves: ((t: number) => void)[] = [];
   man.position.set(0, -1.5, -5.2);
@@ -297,13 +297,23 @@ export function tableStill(cast: Cast, game: CasinoGame | null, bets: Bet[], cou
       const stack = makeChips(colorOf(cast, bet.pid), bet.stake);
       stack.position.set(x + 1.15, 0.02, 1.3);
       group.add(who.group, stack);
-      closed(group, x, counts[bet.pid] ?? 0, 0.74);
+      const cards = hands[bet.pid] ?? [];
+      if (cards.length) {
+        // против крупье играют в открытую: весь стол видит, кто что вытянул
+        const lay = handProps(group, x, "#ffffff", undefined, cards, 0.74);
+        lay(9);
+        group.add(sumBoard(x, totals[bet.pid]));
+      }
       moves.push((t) => who.play("wait", t + i));
     });
     const high = new THREE.Group();
     high.position.set(0, 2.9, -4.5);
     group.add(high);
-    closed(high, 0, counts[-1] ?? 0, 0.8);
+    const bank = hands[-1] ?? [];
+    if (bank.length) {
+      handProps(high, -0.55, "#ffffff", undefined, bank, 0.8)(9);
+      closed(high, 0.55, 1, 0.8);
+    }
   }
   return show(group, (t) => moves.forEach((m) => m(t)), { eye: LOW, veil: 1, back: WALL });
 }
@@ -356,12 +366,14 @@ export function casinoShow(cast: Cast, data: Record<string, unknown>): Show {
     const cheer = winners(group, cast, results, 0, 0.92, gap);
     results.forEach((r, i) => {
       const x = (i - (results.length - 1) / 2) * gap;
-      const hand = handProps(group, x, "#ffffff", undefined, hands[r.pid], results.length > 2 ? 0.74 : 0.9);
+      const hand = handProps(group, x, "#ffffff", undefined, hands[r.pid], 0.74, "open");
       const stack = makeChips(colorOf(cast, r.pid), r.stake);
       stack.position.set(x + 1.3, 0.02, 1.2);
-      group.add(stack);
+      const sum = sumBoard(x, total(hands[r.pid]));
+      group.add(stack, sum);
       moves.push((t, k) => {
         hand(t);
+        sum.visible = t > 0.9;
         // проигранные фишки уезжают к крупье
         if (gain(r) < 0) stack.position.set(mix(x + 1.3, (i - 1.5) * 0.95, ease(k)), 0.02, mix(1.2, -4.4, ease(k)));
       });
@@ -370,7 +382,11 @@ export function casinoShow(cast: Cast, data: Record<string, unknown>): Show {
     high.position.set(0, 3.1, -4.6);
     group.add(high);
     const bank = handProps(high, 0, "#ffffff", undefined, data.dealer as PlayingCard[], 1);
+    const mark = sumBoard(0, total(data.dealer as PlayingCard[]), 3.3);
+    mark.position.y = -0.1;
+    high.add(mark);
     moves.push((t, k) => {
+      mark.visible = t > 1.5;
       bank(t - 0.5);
       cheer(t, k);
     });

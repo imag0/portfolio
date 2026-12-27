@@ -120,13 +120,25 @@ function Body({ prompt, answer, sent, view, id, onSly }: { prompt: Prompt; answe
       return (
         <>
           <div className="sides">
-            <Side title="Получаешь" lines={prompt.give} />
-            <Side title="Отдаёшь" lines={prompt.take} />
+            <Side title="Получаешь" lines={prompt.get} />
+            <Side title="Отдаёшь" lines={prompt.lose} />
           </div>
-          <div className="stack two">
+          <ul className="deal-facts">
+            {prompt.facts.map((x) => (
+              <li key={x.text} className={x.good ? "good" : "bad"}>
+                {x.text}
+              </li>
+            ))}
+          </ul>
+          <div className={`stack ${prompt.more ? "three" : "two"}`}>
             <button type="button" className="btn" disabled={sent} onClick={() => answer("no")}>
               Нет
             </button>
+            {prompt.more && (
+              <button type="button" className="btn dirty" disabled={sent} onClick={() => answer("more")}>
+                Добавь!
+              </button>
+            )}
             <button type="button" className="btn main" disabled={sent || !prompt.ok} onClick={() => answer("yes")}>
               Согласен
             </button>
@@ -147,7 +159,7 @@ function Body({ prompt, answer, sent, view, id, onSly }: { prompt: Prompt; answe
           )}
           <div className="hand">
             {prompt.hand.map((c, i) => (
-              <PlayCard key={i} card={c} />
+              <PlayCard key={i} card={c} last={i > 1 && i === prompt.hand.length - 1} />
             ))}
             <strong>{prompt.total}</strong>
           </div>
@@ -178,16 +190,6 @@ function Body({ prompt, answer, sent, view, id, onSly }: { prompt: Prompt; answe
               {/* eslint-disable-next-line @next/next/no-img-element -- готовая картинка */}
               <img src={`/delo/${id}.webp`} alt="" width={240} height={240} draggable={false} />
               {{ rock: "Камень", scissors: "Ножницы", paper: "Бумага" }[id]}
-            </button>
-          ))}
-        </div>
-      );
-    case "ttt":
-      return (
-        <div className="grid3">
-          {[...prompt.board].map((mark, i) => (
-            <button key={i} type="button" disabled={sent || mark !== "."} aria-label={mark === "." ? `Клетка ${i + 1}` : mark === "X" ? "Крестик" : "Нолик"} className={mark === "X" ? "x" : mark === "O" ? "o" : ""} onClick={() => answer("choose", i)}>
-              {mark === "X" ? "×" : mark === "O" ? "○" : ""}
             </button>
           ))}
         </div>
@@ -590,12 +592,17 @@ function Side({ title, lines }: { title: string; lines: string[] }) {
   );
 }
 
+/** Одна сторона сделки: точки, деньги и обещание не брать дань. */
+type Trade = { cells: number[]; money: number; pass?: boolean };
+
 /** Сделка в четыре шага, на каждом одно решение: с кем, что беру, что даю, предложить. */
 function Deal({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "deal" }>; answer: Answer; sent: boolean }) {
-  const [step, setStep] = useState(prompt.partners.length === 1 ? 1 : 0);
-  const [to, setTo] = useState(prompt.partners.length === 1 ? prompt.partners[0].id : -1);
-  const [take, setTake] = useState<{ cells: number[]; money: number }>({ cells: [], money: 0 });
-  const [give, setGive] = useState<{ cells: number[]; money: number }>({ cells: [], money: 0 });
+  // после «Добавь!» начинаем с того, что даём, а не с чистого листа
+  const draft = prompt.draft && prompt.partners.some((p) => p.id === prompt.draft!.to) ? prompt.draft : null;
+  const [step, setStep] = useState(draft ? 2 : prompt.partners.length === 1 ? 1 : 0);
+  const [to, setTo] = useState(draft ? draft.to : prompt.partners.length === 1 ? prompt.partners[0].id : -1);
+  const [take, setTake] = useState<Trade>(draft?.take ?? { cells: [], money: 0 });
+  const [give, setGive] = useState<Trade>(draft?.give ?? { cells: [], money: 0 });
   const partner = prompt.partners.find((p) => p.id === to);
   const back = () => (step === 0 || (step === 1 && prompt.partners.length === 1) ? answer("back") : setStep(step - 1));
   const quit = (
@@ -638,6 +645,9 @@ function Deal({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "deal"
             +
           </button>
         </div>
+        <button type="button" className="promise" aria-pressed={!!side.pass} onClick={() => set({ ...side, pass: !side.pass })}>
+          <b>{step === 1 ? "С меня не берут дань 3 круга" : `Не беру дань 3 круга: ${partner.name}`}</b>
+        </button>
         <div className="stack two">
           {quit}
           <button type="button" className="btn main" onClick={() => setStep(step + 1)}>
@@ -646,8 +656,8 @@ function Deal({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "deal"
         </div>
       </>
     );
-  const lines = (s: typeof take, cells: CellChoice[]) => [...s.cells.map((id) => cells.find((c) => c.id === id)!.name), ...(s.money ? [`${money(s.money)} чистыми`] : [])];
-  const empty = !take.cells.length && !take.money && !give.cells.length && !give.money;
+  const lines = (s: typeof take, cells: CellChoice[]) => [...s.cells.map((id) => cells.find((c) => c.id === id)!.name), ...(s.money ? [`${money(s.money)} чистыми`] : []), ...(s.pass ? ["Проход без дани: 3 круга"] : [])];
+  const empty = !take.cells.length && !take.money && !take.pass && !give.cells.length && !give.money && !give.pass;
   return (
     <>
       <div className="sides">
@@ -664,11 +674,11 @@ function Deal({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "deal"
   );
 }
 
-function PlayCard({ card }: { card: PlayingCard | null }) {
+export function PlayCard({ card, last = false }: { card: PlayingCard | null; last?: boolean }) {
   if (!card) return <span className="playcard closed" aria-label="Закрытая карта" />;
   const red = card.suit === "♥" || card.suit === "♦";
   return (
-    <span className={`playcard ${red ? "red" : ""}`}>
+    <span className={`playcard ${red ? "red" : ""} ${last ? "last" : ""}`}>
       {card.rank}
       <small>{`${card.suit}\uFE0E`}</small>
     </span>

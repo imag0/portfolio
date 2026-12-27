@@ -44,7 +44,7 @@ export function captionFor(log: Log, view: PublicView): Caption | null {
     case "caught":
       return { title: log.text, tone: "bad" };
     case "swap":
-      return { title: log.text, sub: CARDS.swap.title, tone: "bad" };
+      return { title: log.text, sub: CARDS[(d.card as CardKind) ?? "swap"].title, tone: "bad" };
     case "split":
       return { title: log.text, amount: money(Number(d.amount)), tone: log.pid === null && Object.values(d.picks as object).every((x) => x === "share") ? "good" : "bad", after: 0.5 };
     case "lift":
@@ -59,7 +59,7 @@ export function captionFor(log: Log, view: PublicView): Caption | null {
       return { title: "Облава!", sub: log.text, amount: d.amount ? `−${money(Number(d.amount))}` : undefined, tone: "bad" };
     case "duel": {
       const reason = d.reason as { kind: string; amount?: number; cell?: number };
-      return { title: `${name(d.a)} против ${name(d.b)}`, sub: reason.kind === "rent" ? `Спорят из-за дани ${money(reason.amount!)}` : reason.kind === "steal" ? `${name(d.b)} защищает точку: ${CELLS[reason.cell!].name}` : reason.kind === "shake" ? `Спорят из-за долга ${money(reason.amount!)}, которого не было` : "Не разойтись на тротуаре" };
+      return { title: `${name(d.a)} против ${name(d.b)}`, sub: reason.kind === "rent" ? `Спорят из-за дани ${money(reason.amount!)}` : reason.kind === "steal" ? `${name(d.b)} защищает точку: ${CELLS[reason.cell!].name}` : `Спорят из-за долга ${money(reason.amount!)}, которого не было` };
     }
     case "duelwin":
       return { title: log.text, tone: "good", after: 0.55 };
@@ -226,7 +226,7 @@ export function sceneText(view: PublicView): { title: string; sub: string; until
       if (s.stage === "game") return { title: `${name(s.pid)} зовёт всех за стол`, sub: "Выбирает, во что играть", until: 0 };
       if (s.stage === "bet") return { title: `${s.name}: делайте ставки`, sub: s.bets.length ? s.bets.map((b) => `${name(b.pid)} ${money(b.stake)}${SPOT_NAMES[b.on] ? ` на ${SPOT_NAMES[b.on]}` : ""}`).join(", ") : "Ставят все, каждый на своём телефоне", until: s.until };
       if (s.stage === "throw") return { title: `${name(s.by)} ${s.game === "dice" ? "кидает за весь стол" : "крутит колесо"}`, sub: "Кто больше поставил, тот и бросает", until: s.until };
-      return s.game === "lift" ? { title: `Этаж ${s.level}: выигрыш ×${String(s.pays).replace(".", ",")}`, sub: `В кабине: ${s.inside.map(name).join(", ")}`, until: s.until } : { title: s.name, sub: "Карты на руках, считают до 21", until: s.until };
+      return s.game === "lift" ? { title: `Этаж ${s.level}: выигрыш ×${String(s.pays).replace(".", ",")}`, sub: `В кабине: ${s.inside.map(name).join(", ")}`, until: s.until } : { title: s.name, sub: Object.entries(s.totals).map(([id, n]) => `${name(Number(id))} ${n > 21 ? "перебор" : n}`).join(", ") || "Карты на руках, считают до 21", until: s.until };
     }
     case "pay":
       return { title: `${name(s.pid)} платит ${money(s.amount)}`, sub: [s.why, s.to === "всем" ? "Делят все остальные" : s.to && `Получает ${s.to}`].filter(Boolean).join(". "), until: 0 };

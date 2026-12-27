@@ -299,7 +299,10 @@ export class Stage {
   setView(view: PublicView) {
     const first = !this.view;
     if (this.view && this.view.phase !== view.phase && view.phase === "lobby") this.queue = [];
+    // цены раздали только что: показываем их сразу, а хозяева появятся по ходу рассказа о наследстве
+    const dealt = view.phase === "play" && (first || this.view?.phase === "lobby");
     this.view = view;
+    if (dealt) for (const id of Object.keys(view.assets)) this.city.dress(Number(id), { ...this.look3(Number(id)), owner: null, level: 0 });
     if (first) {
       // после обновления страницы старые анимации не повторяем
       this.seen = view.log.filter((l) => l.at + l.ms < view.now).at(-1)?.n ?? 0;
@@ -319,7 +322,7 @@ export class Stage {
   private look3(id: number): AssetLook {
     const a = this.view!.assets[id];
     const owner = this.view!.players.find((p) => p.id === a.owner);
-    return { owner: owner ? COLORS[owner.color] : null, level: a.level, rent: a.rent, price: CELLS[id].price, shut: a.shut };
+    return { owner: owner ? COLORS[owner.color] : null, level: a.level, rent: a.rent, price: a.price, shut: a.shut };
   }
 
   /** Сцена совпадает с партией. */

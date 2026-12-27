@@ -184,6 +184,13 @@ let lastLog = 0;
 async function answer(phone: Phone): Promise<boolean> {
   const { page } = phone;
   if (await page.locator(".ask.sly").count()) return sneak(page).catch(() => false);
+  const table = page.locator(".ask.table-cards");
+  if (await table.count()) {
+    // карты на столе: пока ждём, смотреть можно, а итог закрывают сами
+    const wait = await table.evaluate((el) => el.classList.contains("wait")).catch(() => true);
+    await shot(page, wait ? "phone-cards-wait" : "phone-cards-over", 3);
+    return wait ? false : table.locator(".btn").click({ timeout: 600 }).then(() => true, () => false);
+  }
   const ask = page.locator(".ask:not(.sent):not(.errand)");
   if (!(await ask.count())) return errands(page).catch(() => false);
   try {

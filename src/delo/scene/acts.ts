@@ -43,7 +43,7 @@ export const show = (group: THREE.Group, update: Show["update"], more: Partial<S
 export const colorOf = (cast: Cast, id: number) => COLORS[cast.get(id)?.color ?? 0];
 
 /** Реквизит одной руки: кубики или карты перед участником. */
-export function handProps(group: THREE.Group, x: number, color: string, rolls?: [number, number], cards?: PlayingCard[], scale = 1) {
+export function handProps(group: THREE.Group, x: number, color: string, rolls?: [number, number], cards?: PlayingCard[], scale = 1, /** карты уже лежат на столе: open — лицом, closed — рубашкой, и их только переворачивают */ laid?: "open" | "closed") {
   if (rolls) {
     const dice = rolls.map((value, i) => {
       const die = makeDie(color, color === COLORS[2] ? "#14161a" : "#ffffff");
@@ -68,14 +68,22 @@ export function handProps(group: THREE.Group, x: number, color: string, rolls?: 
     });
     return (t: number) => {
       for (const { mesh, i } of list) {
-        const k = out(part(t, i * 0.12, 0.5 + i * 0.12));
+        const k = laid === "open" ? 1 : out(part(t, i * 0.12, 0.5 + i * 0.12));
         const spread = Math.min(0.82, 2.6 / cards.length) * scale;
-        mesh.position.set(x + (i - (cards.length - 1) / 2) * spread, 1.05 * scale + (1 - k) * 3, 2.1 + i * 0.05);
+        mesh.position.set(x + (i - (cards.length - 1) / 2) * spread, 1.05 * scale + (laid ? Math.sin(k * Math.PI) * 0.35 : (1 - k) * 3), 2.1 + i * 0.05);
         mesh.rotation.set(-0.35, (1 - k) * Math.PI, (i - (cards.length - 1) / 2) * -0.06);
       }
     };
   }
   return () => {};
+}
+
+/** Табличка с суммой под картами. */
+export function sumBoard(x: number, sum: number, z = 3.1) {
+  const board = signboard(sum > 21 ? "ПЕРЕБОР" : String(sum), sum > 21 ? 1.9 : 1.05, 0.62, sum > 21 ? "#c01f33" : "#14161a", "#ffffff", "#ffffff");
+  board.position.set(x, 0.16, z);
+  board.rotation.x = -0.75;
+  return board;
 }
 
 /** Закрытые карты: столу видно, сколько их, но не какие. */

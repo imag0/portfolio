@@ -77,10 +77,12 @@ export function makeCard(card: PlayingCard | null): THREE.Mesh {
         c.strokeStyle = "#c9c4b4";
         c.lineWidth = 5;
         c.strokeRect(3, 3, 174, 254);
-        line(c, card.rank, 90, 88, 150, 150, ink);
-        c.font = `100px "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", ${fontOf(100).split("px ")[1]}`;
+        // номинал в углу виден, даже когда карты лежат веером внахлёст
+        line(c, card.rank, 37, 40, 66, 60, ink);
+        line(c, card.rank, 100, 178, 140, 126, ink);
+        c.font = `52px "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", ${fontOf(100).split("px ")[1]}`;
         c.fillStyle = ink;
-        c.fillText(`${card.suit}\uFE0E`, 90, 200);
+        c.fillText(`${card.suit}\uFE0E`, 37, 92);
       })
     : back;
   const edge = new THREE.MeshBasicMaterial({ color: "#eeeeee" });
@@ -475,32 +477,6 @@ export function makeGavel() {
   const group = new THREE.Group();
   group.add(new Build().cyl(0.1, 0.12, 2.2, 0, 0, 0, "#8f5528", 14, { rz: Math.PI / 2 }).cyl(0.42, 0.42, 1.3, 1.2, -0.65, 0, "#7a4520", 24).cyl(0.46, 0.46, 0.14, 1.2, 0.3, 0, "#f3c84a", 24).cyl(0.46, 0.46, 0.14, 1.2, -0.44, 0, "#f3c84a", 24).mesh());
   return group;
-}
-
-/** Большое поле 3×3 с крестами и нулями. */
-export function makeGrid() {
-  const group = new THREE.Group();
-  group.add(new Build().box(4.4, 0.24, 4.4, 0, -0.24, 0, "#fff8e6").box(0.12, 0.08, 4.2, -0.7, 0, 0, "#14161a").box(0.12, 0.08, 4.2, 0.7, 0, 0, "#14161a").box(4.2, 0.08, 0.12, 0, 0, -0.7, "#14161a").box(4.2, 0.08, 0.12, 0, 0, 0.7, "#14161a").mesh());
-  const marks: THREE.Object3D[] = [];
-  let shown = ".........";
-  return {
-    group,
-    set(board: string, colors: [string, string]) {
-      if (board === shown) return;
-      shown = board;
-      marks.splice(0).forEach((m) => m.removeFromParent());
-      [...board].forEach((mark, i) => {
-        if (mark === ".") return;
-        const b = new Build();
-        if (mark === "X") b.box(1.15, 0.26, 0.26, 0, 0, 0, colors[0], { ry: Math.PI / 4 }).box(1.15, 0.26, 0.26, 0, 0, 0, colors[0], { ry: -Math.PI / 4 });
-        else b.ring(0.4, 0.14, 0, 0.14, 0, colors[1], { rx: Math.PI / 2 });
-        const m = b.mesh();
-        m.position.set((i % 3) * 1.4 - 1.4, 0.02, Math.floor(i / 3) * 1.4 - 1.4);
-        group.add(m);
-        marks.push(m);
-      });
-    },
-  };
 }
 
 export class Confetti {

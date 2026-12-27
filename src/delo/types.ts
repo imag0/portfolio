@@ -2,7 +2,7 @@ import type { CardKind, LawId, MissionId, NewsId, PieceId } from "./content";
 
 export type Mode = "fast" | "long";
 export type Source = "clean" | "dirty" | "mix";
-export type DuelGame = "dice" | "ochko" | "rps" | "ttt" | "coin" | "stop" | "tap" | "quick";
+export type DuelGame = "dice" | "ochko" | "rps" | "coin" | "stop" | "tap" | "quick";
 export type CasinoGame = "roulette" | "dice" | "ochko" | "lift";
 /** Итог одной ставки за общим столом. */
 export type BetResult = { pid: number; stake: number; on: string; back: number; /** доля джекпота */ jack?: number };
@@ -38,6 +38,10 @@ export type Player = {
   step: boolean;
   /** проколотые шины: следующий бросок одним кубиком */
   flat: boolean;
+  /** подменили указатели: в следующий ход дорогу выбирает случай */
+  lost: boolean;
+  /** последняя доигранная раздача: чтобы человек увидел свои карты и чем кончилось */
+  shown: Shown | null;
   /** что вытащили из заначки, пока хозяин не знает; due — с какого хода он может хватиться */
   thefts: { by: number; amount: number; due: number }[];
   /** тайные дела между своими ходами: одно крысиное и одна покупка. n растёт с каждым: второе нажатие не засчитается */
@@ -54,12 +58,18 @@ export type Player = {
 };
 
 export type Asset = { owner: number | null; level: number };
-export type Side = { cells: number[]; money: number };
+/** pass — уступка: три круга не брать дань со второй стороны. */
+export type Side = { cells: number[]; money: number; pass?: boolean };
+/** Уговор о бесплатном проходе: from не берёт дань с to до конца круга until. */
+export type Pass = { from: number; to: number; until: number };
+
+/** Карты на столе глазами одного игрока. verdict: wait — его рука сыграна, остальные ещё играют. */
+export type Shown = { n: number; title: string; cards: PlayingCard[]; total: number; foes: { name: string; cards: PlayingCard[]; total: number }[]; verdict: "wait" | "win" | "lose" | "draw"; text: string };
 
 /** Строчка в личной книжке: сколько пришло или ушло, за что, от кого или кому. */
 export type Entry = { n: number; sum: number; why: string; who: number | null; round: number };
 
-export type Reason = { kind: "rent"; cell: number; amount: number } | { kind: "clash"; stake: number } | { kind: "steal"; cell: number } | { kind: "shake"; amount: number };
+export type Reason = { kind: "rent"; cell: number; amount: number } | { kind: "steal"; cell: number } | { kind: "shake"; amount: number };
 
 export type Hands = Record<number, { cards: PlayingCard[]; done: boolean }>;
 
@@ -87,8 +97,8 @@ export type Frame = { n?: number } & (
   | { t: "shaken"; pid: number; from: number; amount: number }
   | { t: "move"; pid: number; left: number; way?: number }
   | { t: "affairs"; pid: number }
-  | { t: "dealmake"; pid: number }
-  | { t: "dealwait"; from: number; to: number; give: Side; take: Side }
+  | { t: "dealmake"; pid: number; /** вторая сторона попросила больше: с этого продолжаем торг */ draft?: { to: number; give: Side; take: Side }; /** сколько раз уже просили добавить */ asked?: number }
+  | { t: "dealwait"; from: number; to: number; give: Side; take: Side; asked?: number }
   | { t: "build"; pid: number }
   | { t: "buy"; pid: number; cell: number }
   | { t: "auction"; cell: number; bid: number; by: number | null; out: number[]; until: number }
@@ -110,8 +120,6 @@ export type Frame = { n?: number } & (
       picks: Record<number, string>;
       hands: Hands;
       deck: PlayingCard[];
-      board: string;
-      mover: number;
       /** сколько раз подряд нападающий уже выиграл, когда на кону точка */
       wins: number;
     }
@@ -164,6 +172,10 @@ export type Game = {
   mode: Mode;
   players: Player[];
   assets: Record<number, Asset>;
+  /** цены точек: в каждой партии раздаются заново */
+  prices: Record<number, number>;
+  /** кто с кого не берёт дань по уговору */
+  passes: Pass[];
   round: number;
   turnNo: number;
   /** время игры без пауз, мс */
@@ -231,14 +243,13 @@ export type Prompt = Base &
     | { kind: "choice"; options: Option[] }
     | { kind: "cells"; cells: CellChoice[]; back: boolean }
     | { kind: "pay"; /** из чего сложилась сумма */ parts?: { name: string; sum: string }[]; amount: number; to: string; clean: boolean; dirty: boolean; mix: boolean; extra?: Option[] }
-    | { kind: "deal"; partners: { id: number; name: string; clean: number; cells: CellChoice[] }[]; mine: CellChoice[]; clean: number }
-    | { kind: "offer"; from: string; give: string[]; take: string[]; ok: boolean }
+    | { kind: "deal"; partners: { id: number; name: string; clean: number; cells: CellChoice[] }[]; mine: CellChoice[]; clean: number; /** прошлое предложение, если просили добавить */ draft?: { to: number; give: Side; take: Side } }
+    | { kind: "offer"; from: string; /** что достанется тому, кого спрашивают */ get: string[]; /** и что он отдаст */ lose: string[]; ok: boolean; /** что изменится, если согласиться */ facts: { text: string; good: boolean }[]; /** можно ли попросить добавить */ more: boolean }
     | { kind: "cards"; hand: PlayingCard[]; total: number; dealer?: PlayingCard[]; /** сколько доплатить, чтобы удвоить ставку */ double?: number }
     | { kind: "rps" }
     | { kind: "tap"; seconds: number }
     | { kind: "quick" }
     | { kind: "stop" }
-    | { kind: "ttt"; board: string; mark: string }
   );
 
 export type ErrandGame = "stop" | "quick" | "tap" | "cups";

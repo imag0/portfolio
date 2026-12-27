@@ -100,6 +100,8 @@ function tileTexture(id: number, look: AssetLook | null) {
       disc(96, look.owner ?? "#ffffff");
       const ink = look.owner ? inkOn(look.owner) : "#14161a";
       if (look.shut) return line(c, "ЗАКРЫТО", 128, 130, 70, 172, ink);
+      // до начала партии цены ещё не розданы
+      if (!look.owner && !look.price) return line(c, "$", 128, 134, 150, 150, ink);
       line(c, look.owner ? "ДАНЬ" : "ЦЕНА", 128, 82, 42, 120, ink, 800);
       line(c, String(look.owner ? look.rent : look.price), 128, 142, 104, 172, ink);
       return;
@@ -173,7 +175,7 @@ export class City {
   dress(id: number, look: AssetLook | null, hop = false) {
     const lot = this.lots.get(id)!;
     const cell = CELLS[id];
-    const full: AssetLook | null = isAsset(id) ? (look ?? { owner: null, level: 0, rent: cell.rent, price: cell.price }) : null;
+    const full: AssetLook | null = isAsset(id) ? (look ?? { owner: null, level: 0, rent: 0, price: 0 }) : null;
     const key = JSON.stringify(full);
     if (hop) lot.hop = 1;
     if (key === lot.key) return;
