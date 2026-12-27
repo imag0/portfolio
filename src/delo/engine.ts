@@ -24,7 +24,7 @@ export const LOAN_FEE = 0.2;
 export const INTEREST = 0.2;
 export const COMEBACK = 300;
 export const BRAWL_EVERY = 3;
-/** Каждые столько кругов дань растёт. */
+/** После стольких кругов дань поднимается. */
 export const HEAT_EVERY = 4;
 export const BET = 100;
 /** Новости приходят в начале каждого второго круга. */
@@ -55,8 +55,9 @@ export const PASS_FOR = 3;
 const HAGGLE = 3;
 /** Переулок: цена за каждую чужую точку, которую он обходит. По улице мимо чужих точек едут даром. */
 export const TOLL = 50;
-/** Больше этого за одну остановку не берут никогда: ни с домами, ни с новостями, ни с засадой. */
-export const RENT_MAX = 1000;
+/** Потолок дани за остановку у каждой точки свой: во сколько раз больше её цены. Дорогая всегда берёт больше дешёвой. */
+export const RENT_CAP = 4;
+export const rentMax = (g: Game, cell: number) => priceOf(g, cell) * RENT_CAP;
 /** На сколько кругов закрывает санэпидстанция. */
 export const CLOSED_FOR = 1;
 /** Во сколько раз дороже цены предлагают за чужую точку. Решает всё равно хозяин. */
@@ -121,7 +122,7 @@ const roofOf = (g: Game, id: number, cell: number) => (hasDistrict(g, id, CELLS[
 export const priceOf = (g: Game, cell: number) => g.prices[cell];
 export const buildCost = (g: Game, cell: number) => tens(priceOf(g, cell) * 0.4);
 /** Обычная дань точки, без домов и новостей. */
-export const baseRent = (g: Game, cell: number) => tens(priceOf(g, cell) * 0.4);
+export const baseRent = (g: Game, cell: number) => Math.round((priceOf(g, cell) * 0.4) / 5) * 5;
 /** Цены как в старых партиях: по порядку вдоль дороги. */
 export const plainPrices = () => Object.fromEntries(POINTS.map((c) => [c, CELLS[c].price]));
 /** Те же цены, но вразнобой: соседние точки и точки одного района стоят по-разному, а весь город столько же. */
@@ -151,11 +152,11 @@ export function rentOf(g: Game, cell: number): number {
   const full = baseRent(g, cell) * levelRent(g, owner, cell, level);
   const mood = on(g, "hot") ? 1.5 : on(g, "fest", CELLS[cell].district) ? 2 : 1;
   // жаба жадная: с её точек берут больше
-  return Math.min(RENT_MAX, tens(full * heat(g) * mood * (is(pl(g, owner), "toad") ? TOAD : 1)));
+  return Math.min(rentMax(g, cell), tens(full * heat(g) * mood * (is(pl(g, owner), "toad") ? TOAD : 1)));
 }
 /** Во сколько раз больше обычной дань при таком числе домов у этого хозяина. */
 const levelRent = (g: Game, owner: number, cell: number, level: number) => (hasDistrict(g, owner, CELLS[cell].district) ? RENT_LEVEL[level] : PART_LEVEL[Math.min(level, PART_MAX)]);
-const rentAt = (g: Game, owner: number, cell: number, level: number) => Math.min(RENT_MAX, tens(baseRent(g, cell) * levelRent(g, owner, cell, level) * heat(g)));
+const rentAt = (g: Game, owner: number, cell: number, level: number) => Math.min(rentMax(g, cell), tens(baseRent(g, cell) * levelRent(g, owner, cell, level) * heat(g)));
 const mult = (k: number) => `×${String(Math.round(k * 100) / 100).replace(".", ",")}`;
 /** Точку теперь не обойти, дань платят чаще, поэтому и надбавка жабы, и скидка капибары скромные. */
 export const TOAD = 1.2;
@@ -175,7 +176,7 @@ export function rentParts(g: Game, p: Player, cell: number, amount: number): { n
   if (is(p, "capybara")) parts.push({ name: "Капибаре скидка", sum: "на четверть меньше" });
   // остальное добавила засада: она уже сработала и снята
   if (amount > rentFor(g, p, cell)) parts.push({ name: "Ты попал в засаду", sum: mult(AMBUSH) });
-  if (amount >= RENT_MAX) parts.push({ name: "Больше за одну остановку не берут", sum: money(RENT_MAX) });
+  if (amount >= rentMax(g, cell)) parts.push({ name: "Больше четырёх цен точки не берут", sum: money(rentMax(g, cell)) });
   return parts.length > 1 ? parts : [];
 }
 /** Сколько эта точка возьмёт с этого гостя: капибаре все скидывают, а по уговору не берут вовсе. */
@@ -198,8 +199,8 @@ const wageNow = (g: Game, p: Player) => (is(p, "pigeon") ? 2 : 1) * (hasDistrict
 const chanceNow = (g: Game, p: Player, job: number, crew = false) => Math.min(95, JOBS[job].chance + (hasDistrict(g, p.id, 9) ? 15 : 0) + (on(g, "luck") ? 15 : 0) + (crew ? CREW_BONUS : 0));
 const count = (p: Player, key: string, n = 1) => (p.done[key] = (p.done[key] ?? 0) + n);
 
-/** Город накаляется: каждые четыре круга дань растёт на половину от начальной, но не больше чем вдвое. */
-export const heat = (g: Game) => Math.min(2, 1 + 0.5 * Math.floor(Math.max(0, g.round - 1) / HEAT_EVERY));
+/** Город накаляется: с пятого круга дань в полтора раза выше. */
+export const heat = (g: Game) => (g.round > HEAT_EVERY ? 1.5 : 1);
 
 export const assetValue = (g: Game, cell: number) => priceOf(g, cell) + g.assets[cell].level * buildCost(g, cell);
 export const propertyOf = (g: Game, id: number) => ownedBy(g, id).reduce((n, c) => n + assetValue(g, c), 0);
@@ -890,7 +891,7 @@ function arrive(g: Game, p: Player, rnd: Rng) {
         return;
       }
       const trap = host.idle.trap === cell.id && !host.broke;
-      const rent = Math.min(RENT_MAX, rentFor(g, p, cell.id) * (trap ? AMBUSH : 1));
+      const rent = Math.min(rentMax(g, cell.id), rentFor(g, p, cell.id) * (trap ? AMBUSH : 1));
       if (trap) {
         host.idle.trap = null;
         host.idle.note = `Засада сработала: ${cell.name}`;

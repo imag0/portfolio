@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { ALLEYS, CASINO, CELLS, FERRY, before, moved, DISTRICTS, RING_PATH, RING_SIZE, POINTS, bypassed, pointsOf } from "../../src/delo/board";
 import { HORSE_PAYS, MISHAPS, ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, DISTRICT_PERKS, EVENTS, HORSES, JOBS, LAWS, MISSIONS, PIECES, type LawId, type PieceId } from "../../src/delo/content";
 import {
-  AMBUSH, BANANA, BET, CHEAT_FINE, ERRAND, errand, errandsFor, wage, COLLECT, COUNCIL_EVERY, JACK, TICKET, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, RENT_MAX, rentParts, POCKET, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentFor, rentOf, sellPrice, settle, startGame, total,
+  AMBUSH, BANANA, BET, CHEAT_FINE, ERRAND, errand, errandsFor, wage, COLLECT, COUNCIL_EVERY, JACK, TICKET, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, rentMax, rentParts, POCKET, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentFor, rentOf, sellPrice, settle, startGame, total,
   waiting, washOf, worthOf, sly, slyFor, runPlots, routeOf, rewardOf, donDeal, DON, DOUBLE, FERRY_CUT, baseRent, buildCost, dealPrices, plainPrices, priceOf, tableFor, letsPass, dealFacts, DEAL_EVERY, PASS_FOR, BIRDS, FAKE, CREDIT, BANQUET,
 } from "../../src/delo/engine";
 import { hash, newKey, seal, unseal } from "../../src/delo/seal";
@@ -340,10 +340,10 @@ describe("7. Ход", () => {
       assert.deepEqual([a.clean, b.clean], [money[0] - paid, money[1] + paid]);
     }
   });
-  it("дань растёт каждые четыре круга, но не больше чем вдвое", () => {
+  it("с пятого круга дань в полтора раза выше, и больше не растёт", () => {
     const { g } = table();
     const at = (round: number) => heat({ ...g, round });
-    assert.deepEqual([at(1), at(4), at(5), at(9), at(17), at(99)], [1, 1, 1.5, 2, 2, 2]);
+    assert.deepEqual([at(1), at(4), at(5), at(9), at(17), at(99)], [1, 1, 1.5, 1.5, 1.5, 1.5]);
   });
   it("нечем платить: продажа имущества", () => {
     const { g, a, b } = table();
@@ -1288,6 +1288,21 @@ describe("Третья версия: глубже и честнее", () => {
     for (const alley of [0, 1, 2]) for (const t of tollsOf(g, a, alley)) assert.ok(t.sum <= 5 * TOLL);
   });
 
+  it("дорогая точка всегда берёт больше дешёвой, и каждый этаж поднимает дань, на любом круге", () => {
+    for (const round of [1, 5, 9, 40]) {
+      const { g, b } = table();
+      own(g, b.id, ...POINTS);
+      g.round = round;
+      const rents = (level: number) => [...POINTS].sort((x, y) => priceOf(g, x) - priceOf(g, y)).map((c) => {
+        g.assets[c].level = level;
+        return { price: priceOf(g, c), rent: rentOf(g, c) };
+      });
+      const all = [0, 1, 2, 3].map(rents);
+      for (const list of all) for (let i = 1; i < list.length; i++) if (list[i].price > list[i - 1].price) assert.ok(list[i].rent >= list[i - 1].rent && (list[i].price - list[i - 1].price < 20 || list[i].rent > list[i - 1].rent), `круг ${round}: ${JSON.stringify(list.slice(i - 1, i + 1))}`);
+      for (let i = 0; i < POINTS.length; i++) for (let l = 1; l < 4; l++) assert.ok(all[l][i].rent > all[l - 1][i].rent, "этаж не зря");
+      assert.ok(all[3].at(-1)!.rent <= 1500, "но не минное поле");
+    }
+  });
   it("дань не выше потолка, что бы ни совпало, и видно, из чего она сложилась", () => {
     const { g, a, b } = table();
     const cells = pointsOf(7);
@@ -1302,7 +1317,8 @@ describe("Третья версия: глубже и честнее", () => {
     const ask1 = ask(g, a.id);
     assert.ok(ask1.kind === "pay" || ask1.kind === "choice");
     const f = g.stack.find((x) => x.t === "rent") as Extract<Frame, { t: "rent" }>;
-    assert.equal(f.amount, RENT_MAX);
+    assert.equal(f.amount, rentMax(g, cells[2]));
+    assert.equal(rentMax(g, cells[2]), priceOf(g, cells[2]) * 4);
     const parts = rentParts(g, a, cells[2], f.amount);
     assert.ok(parts.length >= 4);
     assert.match(parts.at(-1)!.name, /Больше .* не берут/);
