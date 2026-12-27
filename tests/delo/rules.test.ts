@@ -4,11 +4,12 @@ import { ALLEYS, CASINO, CELLS, FERRY, before, moved, DISTRICTS, RING_PATH, RING
 import { HORSE_PAYS, MISHAPS, ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, DISTRICT_PERKS, EVENTS, HORSES, JOBS, LAWS, MISSIONS, PIECES, type LawId, type PieceId } from "../../src/delo/content";
 import {
   AMBUSH, BANANA, BET, CHEAT_FINE, ERRAND, errand, errandsFor, wage, COLLECT, COUNCIL_EVERY, JACK, TICKET, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, rentMax, rentParts, POCKET, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentFor, rentOf, sellPrice, settle, startGame, total,
-  waiting, washOf, worthOf, sly, slyFor, runPlots, routeOf, rewardOf, donDeal, DON, DOUBLE, FERRY_CUT, baseRent, buildCost, dealPrices, plainPrices, priceOf, siren, SAFES, SIRENS, ENVELOPES, tableFor, letsPass, dealFacts, DEAL_EVERY, PASS_FOR, BIRDS, FAKE, CREDIT, BANQUET,
+  log, waiting, washOf, worthOf, sly, slyFor, runPlots, routeOf, rewardOf, donDeal, DON, DOUBLE, FERRY_CUT, baseRent, buildCost, dealPrices, plainPrices, priceOf, siren, SAFES, SIRENS, ENVELOPES, tableFor, letsPass, dealFacts, DEAL_EVERY, PASS_FOR, BIRDS, FAKE, CREDIT, BANQUET,
 } from "../../src/delo/engine";
 import { hash, newKey, seal, unseal } from "../../src/delo/seal";
 import { canUndo, listening, tick, type Inbox } from "../../src/delo/tick";
 import { QUIZ } from "../../src/delo/quiz";
+import { lettersSince, markOf } from "../../src/delo/ui/mail";
 import type { DuelGame, Frame, Game, PlayingCard, Prompt, Rng } from "../../src/delo/types";
 import { phoneView, publicView } from "../../src/delo/view";
 import { newGame, seeded } from "./sim";
@@ -2392,5 +2393,63 @@ describe("Пятая версия: цены вразнобой, торг, кар
       assert.deepEqual([a.clean, a.dirty], [1500 + SALARY + washed, dirty - washed]);
       assert.equal(a.book.find((e) => e.why.startsWith("Зарплата"))!.sum, SALARY);
     }
+  });
+});
+
+describe("Письма: что случилось с игроком, висит до кнопки «Понятно»", () => {
+  const look = (g: Game, id: number) => phoneView(g, id, pl(g, id).tok, 0);
+  /** Что придёт этому игроку после хода событий. */
+  const mail = (g: Game, id: number, run: () => void) => {
+    const mark = markOf(look(g, id));
+    run();
+    return lettersSince(look(g, id), id, mark);
+  };
+  it("чужая подлянка, новость и деньги приходят, а свои траты и чужие дела нет", () => {
+    const { g, a, b } = table();
+    own(g, b.id, 3);
+    b.cards = ["tires"];
+    const all = [a, b].map((p) => markOf(look(g, p.id)));
+    put(g, { t: "buy", pid: a.id, cell: 1 });
+    say(g, a.id, "buy");
+    assert.deepEqual(lettersSince(look(g, a.id), a.id, all[0]), [], "свою покупку игрок и так видел");
+    assert.deepEqual(lettersSince(look(g, b.id), b.id, all[1]), []);
+    const paid = mail(g, b.id, () => {
+      put(g, { t: "pay", pid: a.id, to: b.id, amount: 100, why: "Дань", rent: true });
+      say(g, a.id, "clean", rnd, "pay");
+    });
+    assert.deepEqual(paid.map((x) => [x.title, x.sum]), [["+$100", 100]]);
+    assert.ok(paid[0].text.includes(a.name));
+  });
+  it("прочитанное второй раз не приходит, и в письме нет чужих грязных", () => {
+    const { g, a, b } = table();
+    b.dirty = 777;
+    a.dirty = 300;
+    const mark = markOf(look(g, a.id));
+    lap(g, a.id);
+    const first = lettersSince(look(g, a.id), a.id, mark);
+    assert.ok(first.some((x) => x.text.startsWith("Зарплата за круг")));
+    assert.ok(!JSON.stringify(first).includes("777"));
+    assert.deepEqual(lettersSince(look(g, a.id), a.id, markOf(look(g, a.id))), []);
+  });
+  it("выполненное поручение приходит письмом только исполнителю", () => {
+    const { g, a, b } = table();
+    a.mission = { id: "buy", from: 0, goal: 1 };
+    const other = markOf(look(g, b.id));
+    const mine = mail(g, a.id, () => {
+      put(g, { t: "buy", pid: a.id, cell: 1 });
+      say(g, a.id, "buy");
+    });
+    assert.ok(mine.some((x) => x.title.startsWith("Поручение выполнено") && x.text.startsWith("Новое:")));
+    assert.ok(!JSON.stringify(lettersSince(look(g, b.id), b.id, other)).includes("оручени"));
+  });
+  it("надпись на планшете висит тем дольше, чем она длиннее, а выбор по событию ждёт игрока", () => {
+    const { g, a } = table();
+    log(g, "note", null, "Коротко", {}, 1200);
+    const short = g.log.at(-1)!.ms;
+    log(g, "note", null, "Кто-то прокалывает шины. Тётя Зина пойдёт на одном кубике до самого дома", {}, 1200);
+    assert.ok(short >= 1200 && g.log.at(-1)!.ms > 5000);
+    put(g, { t: "fate", pid: a.id, deck: "events", event: 0 });
+    const scene = publicView(g, 0).scene;
+    assert.ok(scene.t === "fate" && scene.text === EVENTS[0].text);
   });
 });

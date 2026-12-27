@@ -1,0 +1,56 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { Prompt } from "../types";
+import { useSeconds } from "./common";
+import type { Letter } from "./mail";
+
+/** Сколько секунд до конца показываем счётчик: раньше он только торопит. */
+export const HURRY = 20;
+
+/** Почта: сама не закрывается. Новое встаёт снизу, прочитанное не двигается. */
+export function Letters({ list, next, offset, onClose }: { list: Letter[]; next: Prompt | null; offset: number; onClose: () => void }) {
+  const box = useRef<HTMLUListElement>(null);
+  /** внизу есть ещё, и его пока не видно */
+  const [more, setMore] = useState(false);
+  const look = () => {
+    const el = box.current;
+    if (el) setMore(el.scrollTop + el.clientHeight < el.scrollHeight - 12);
+  };
+  useEffect(() => {
+    const timer = setTimeout(look, 50);
+    return () => clearTimeout(timer);
+  }, [list.length]);
+  const page = () => box.current?.scrollBy({ top: box.current.clientHeight * 0.75, behavior: "smooth" });
+  return (
+    <div className="ask letters">
+      <ul ref={box} onScroll={look}>
+        {list.map((x) => (
+          <li key={x.key} className={`${x.sum ? "coins" : ""} ${x.bad ? "bad" : ""}`}>
+            <b>{x.title}</b>
+            {x.text && <span>{x.text}</span>}
+          </li>
+        ))}
+      </ul>
+      <button type="button" className={`btn ${more ? "" : "main"}`} onClick={more ? page : onClose}>
+        {more ? "Читать дальше" : "Понятно"}
+        {next && !more && <Next prompt={next} offset={offset} />}
+      </button>
+    </div>
+  );
+}
+
+function Next({ prompt, offset }: { prompt: Prompt; offset: number }) {
+  const seconds = useSeconds(prompt.until, offset);
+  return <small>{`Дальше: ${prompt.title}${seconds !== null && seconds <= HURRY ? `, ${seconds} с` : ""}`}</small>;
+}
+
+/** Открыт свой экран, а стол уже ждёт: напоминаем, но не выгоняем. */
+export function Called({ prompt, offset }: { prompt: Prompt; offset: number }) {
+  const seconds = useSeconds(prompt.until, offset);
+  return (
+    <p className="called" role="status">
+      {`Тебя ждут: ${prompt.title}${seconds !== null && seconds <= HURRY ? `, ${seconds} с` : ""}`}
+    </p>
+  );
+}

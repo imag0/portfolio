@@ -51,7 +51,7 @@ export type Player = {
   /** что вытащили из заначки, пока хозяин не знает; due — с какого хода он может хватиться */
   thefts: { by: number; amount: number; due: number }[];
   /** тайные дела между своими ходами: одно крысиное и одна покупка. n растёт с каждым: второе нажатие не засчитается */
-  sly: { n: number; used: boolean; bought: boolean; notes: Note[] };
+  sly: { n: number; used: boolean; bought: boolean; notes: Note[]; /** счётчик записок */ told?: number };
   /** чем занят, пока ходят другие: одно дело между своими ходами. n растёт с каждым делом: второе нажатие не засчитается */
   idle: { n: number; free: boolean; job: number; /** своя точка, где ждут ребята */ trap: number | null; note: string };
   /** счётчики для поручений */
@@ -73,13 +73,13 @@ export type Pass = { from: number; to: number; until: number };
 export type Shown = { n: number; title: string; cards: PlayingCard[]; total: number; foes: { name: string; cards: PlayingCard[]; total: number }[]; verdict: "wait" | "win" | "lose" | "draw"; text: string };
 
 /** Строчка в личной книжке: сколько пришло или ушло, за что, от кого или кому. */
-export type Entry = { n: number; sum: number; why: string; who: number | null; round: number };
+export type Entry = { n: number; sum: number; why: string; who: number | null; round: number; /** забрали без спроса */ hit?: boolean };
 
 export type Reason = { kind: "rent"; cell: number; amount: number } | { kind: "steal"; cell: number } | { kind: "shake"; amount: number };
 
 export type Hands = Record<number, { cards: PlayingCard[]; done: boolean }>;
 
-export type Note = { title: string; text: string };
+export type Note = { n?: number; title: string; text: string };
 
 /** Подлянка, заказанная тайком или вне своего хода. Случится в начале хода с номером due или позже. */
 export type Plot = { by: number; card: CardKind | "caught"; due: number; victim?: number; cell?: number; amount?: number };

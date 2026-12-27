@@ -19,7 +19,9 @@ export function Sly({ menu, send, onClose }: { menu: Menu; send: Send; onClose: 
     setChosen(null);
     navigator.vibrate?.(30);
     void send({ key: menu.key, a: "sly", v: { do: a.id, on } }).then((answer) => {
-      if ("error" in answer && answer.error !== "late") setUsed("");
+      // сделано: закрываемся, а чем кончилось, расскажет письмо
+      if (!("error" in answer) || answer.error === "late") onClose();
+      else setUsed("");
     });
   };
 

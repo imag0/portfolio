@@ -1,5 +1,5 @@
 import { CELLS } from "./board";
-import { LAWS, NEWS, PIECES, type PieceId } from "./content";
+import { ALLEY_EVENTS, EVENTS, LAWS, NEWS, PIECES, type PieceId } from "./content";
 import { errandsFor, slyFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, priceOf, readyIn, tableFor, total, shut, waiting, washOf, worthOf, chooserOf } from "./engine";
 import { QUIZ } from "./quiz";
 import { canUndo } from "./tick";
@@ -35,7 +35,8 @@ export type Scene =
   | { t: "races"; field: number[]; stage: "bet" | "half"; until: number; bets: { pid: number; stake: number; on: string }[]; ready: number[]; order: number[]; chances: number[] }
   | { t: "council"; until: number; laws: { title: string; text: string }[]; ready: number[] }
   | { t: "casino"; pid: number; game: CasinoGame | null; stage: string; name: string; until: number; by: number | null; bets: { pid: number; stake: number; on: string }[]; ready: number[]; level: number; pays: number; inside: number[]; /** в казино играют против крупье, поэтому карты открыты; у крупье видна одна (место −1) */ hands: Record<number, PlayingCard[]>; totals: Record<number, number> }
-  | { t: "pay"; pid: number; amount: number; to: string; why: string };
+  | { t: "pay"; pid: number; amount: number; to: string; why: string }
+  | { t: "fate"; pid: number; title: string; text: string };
 
 export type PublicView = {
   v: number;
@@ -97,6 +98,10 @@ function scene(g: Game): Scene {
         level: f.level, pays: LIFT[f.level], inside: Object.keys(f.bets).map(Number).filter((id) => f.gone[id] === undefined),
         hands: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, id === "-1" ? h.cards.slice(0, 1) : h.cards])), totals: Object.fromEntries(Object.entries(f.hands).filter(([id]) => id !== "-1").map(([id, h]) => [id, total(h.cards)])),
       };
+    case "fate": {
+      const { title, text } = (f.deck === "events" ? EVENTS : ALLEY_EVENTS)[f.event];
+      return { t: "fate", pid: f.pid, title, text };
+    }
     case "pay":
       return { t: "pay", pid: f.pid, amount: f.amount, to: f.to === null ? "" : f.to === "each" ? "всем" : pl(g, f.to).name, why: f.why };
     case "rent":

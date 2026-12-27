@@ -88,6 +88,9 @@ const MS: Record<string, number> = {
   auction: 1200, sold: 2200, card: 2400, toll: 2000, caught: 2800, split: 4200, crew: 1600, lift: 2200, swap: 2400, ride: 1700, van: 3600, ambush: 3000, council: 3000, law: 6200, note: 600, sell: 1500, final: 3000,
 };
 
+/** Записи, в которых главное слова: им время даём по длине текста. */
+const READ = new Set(["note", "card", "news", "event", "raid", "caught", "swap", "sell", "split", "job", "step", "duelwin", "steal", "deal", "loan", "pig", "broke", "ambush", "gift", "brawl"]);
+
 /** Ускорение партии для автотеста: анимации короче, часы быстрее. В обычной игре всегда 1. */
 export const pace = { k: 1 };
 
@@ -218,14 +221,17 @@ const funds = (p: Player) => p.clean + p.dirty;
 
 const BOOK = 14;
 /** Записывает приход (плюс) или расход (минус): игрок всегда может посмотреть, куда делись деньги. */
-function book(g: Game, p: Player, sum: number, why: string, who: number | null = null) {
-  if (sum) p.book = [...p.book, { n: (p.book.at(-1)?.n ?? 0) + 1, sum: Math.round(sum), why, who, round: g.round }].slice(-BOOK);
+/** hit: деньги забрали без спроса, телефон об этом расскажет. */
+function book(g: Game, p: Player, sum: number, why: string, who: number | null = null, hit = false) {
+  if (sum) p.book = [...p.book, { n: (p.book.at(-1)?.n ?? 0) + 1, sum: Math.round(sum), why, who, round: g.round, ...(hit ? { hit } : {}) }].slice(-BOOK);
 }
 
 // ---------- запись для планшета ----------
 
 export function log(g: Game, kind: string, pid: number | null, text: string, data: Log["data"] = {}, ms = MS[kind] ?? 1200) {
   const at = Math.max(g.lastTick, g.busy);
+  // надпись висит столько, сколько её читают вслух не торопясь; ставки на торгах мелькают, их повторяет экран торгов
+  if (READ.has(kind) && ms >= 700 && !data.choice) ms = Math.max(ms, Math.min(9000, 1400 + 60 * (text.length + String(data.text ?? data.ask ?? "").length)));
   ms = Math.round(ms / pace.k);
   g.log = [...g.log, { n: ++g.logN, kind, at, ms, pid, text, data }].slice(-24);
   g.busy = at + ms;
@@ -252,7 +258,7 @@ export const cleanName = (name: unknown) => String(name ?? "").replace(/[\p{C}|{
 
 /** Крысиные дела на следующий круг снова доступны. */
 const slyOf = (n: number): Player["sly"] => ({ n, used: false, bought: false, notes: [] });
-const note = (p: Player, title: string, text: string) => (p.sly.notes = [...p.sly.notes, { title, text }].slice(-3));
+const note = (p: Player, title: string, text: string) => (p.sly.notes = [...p.sly.notes, { n: (p.sly.told = (p.sly.told ?? 0) + 1), title, text }].slice(-3));
 
 /** Новое дело на время ожидания. */
 const restOf = (n: number, job: number): Player["idle"] => ({ n, free: true, job: job % ERRANDS.length, trap: null, note: "" });
@@ -534,7 +540,7 @@ function nextTurn(g: Game, pid: number, rnd: Rng) {
   const done = pl(g, pid);
   done.idle = restOf(done.idle.n + 1, done.idle.job + 1 + Math.floor(rnd() * (ERRANDS.length - 1)));
   // что нашептали за ход, игрок дочитает, пока ходят другие
-  done.sly = { ...slyOf(done.sly.n + 1), notes: done.sly.notes };
+  done.sly = { ...slyOf(done.sly.n + 1), notes: done.sly.notes, told: done.sly.told };
   done.don = false;
   const index = g.players.findIndex((p) => p.id === pid) + 1;
   if (index < g.players.length) return beginTurn(g, index, rnd);
@@ -601,7 +607,7 @@ function startCouncil(g: Game, rnd: Rng) {
   const second = any(all.filter((x) => x !== first), rnd);
   const laws: [Law, Law] = [first, second];
   log(g, "council", null, "Семейный совет", { laws: laws.map((x) => ({ title: lawText(x), text: LAWS[x.id].text })) });
-  push(g, { t: "council", laws, bets: {}, out: [], until: deadline(g, 45) });
+  push(g, { t: "council", laws, bets: {}, out: [], until: deadline(g, 120) });
 }
 
 /** Конверты вскрыты: побеждает сторона, которая занесла больше. Деньги остаются у Дона в любом случае. */
@@ -713,8 +719,8 @@ function bankrupt(g: Game, p: Player, creditor: number | "each" | null) {
 }
 
 function raid(g: Game, p: Player, why: string) {
-  if (on(g, "calm")) return log(g, "note", p.id, "ФБР в отпуске: облава отменяется", {}, 1600);
-  if (hasDistrict(g, p.id, 7)) return log(g, "note", p.id, `${p.name} живёт на Холме: Сухарев извиняется и уходит`, {}, 1800);
+  if (on(g, "calm")) return log(g, "note", p.id, "ФБР в отпуске: облава отменяется", { tell: true }, 1600);
+  if (hasDistrict(g, p.id, 7)) return log(g, "note", p.id, `${p.name} живёт на Холме: Сухарев извиняется и уходит`, { tell: true }, 1800);
   // у туфли заначка в цементе: не выковырять
   const found = is(p, "shoe") ? 0 : p.dirty;
   p.dirty -= Math.min(p.dirty, found);
@@ -838,7 +844,7 @@ function go(g: Game, p: Player, steps: number, rnd: Rng, back = false) {
       const boss = pl(g, t.to);
       boss.dirty += t.sum;
       book(g, boss, t.sum, "Объезд твоих точек переулком", p.id);
-      book(g, p, -t.sum, "Переулок: объезд чужих точек", t.to);
+      book(g, p, -t.sum, "Переулок: объезд чужих точек", t.to, true);
     }
     log(g, "toll", p.id, `${p.name} срезает переулком`, { tolls, amount: fees });
   }
@@ -891,13 +897,13 @@ function arrive(g: Game, p: Player, rnd: Rng) {
       if (owner === null) return void push(g, { t: "buy", pid: p.id, cell: cell.id });
       if (owner === p.id) return;
       if (shut(g, cell.id)) {
-        log(g, "note", p.id, "Закрыто санэпидстанцией. Дань не берут", {}, 1500);
+        log(g, "note", p.id, "Закрыто санэпидстанцией. Дань не берут", { tell: true }, 1500);
         if (canTake(g, p, cell.id)) push(g, { t: "takeover", pid: p.id, cell: cell.id });
         return;
       }
       const host = pl(g, owner);
       if (letsPass(g, owner, p.id)) {
-        log(g, "note", p.id, `Уговор есть уговор: ${host.name} дань не берёт`, {}, 1700);
+        log(g, "note", p.id, `Уговор есть уговор: ${host.name} дань не берёт`, { tell: true }, 1700);
         if (canTake(g, p, cell.id)) push(g, { t: "takeover", pid: p.id, cell: cell.id });
         return;
       }
@@ -930,7 +936,7 @@ function arrive(g: Game, p: Player, rnd: Rng) {
     case "transport":
       return ferry(g, p, rnd);
     case "fbi":
-      if (on(g, "calm")) return log(g, "note", p.id, "ФБР в отпуске. На двери записка: «Не шалите»", {}, 1800);
+      if (on(g, "calm")) return log(g, "note", p.id, "ФБР в отпуске. На двери записка: «Не шалите»", { tell: true }, 1800);
       return void push(g, { t: "fbi", pid: p.id, bribe: bribeNow(g) });
     default:
       return;
@@ -1049,7 +1055,8 @@ function runEvent(g: Game, p: Player, deck: "events" | "alleys", rnd: Rng) {
   const index = drawEvent(g, p, deck, rnd);
   const event = LISTS[deck][index];
   const { effect } = readCode(event.code);
-  log(g, "event", p.id, event.title, { text: event.text, choice: event.ways.length > 0, good: event.ways.length > 0 || /^(cards|go|job)/.test(effect) }, 1500 + event.text.length * 38);
+  // событие с выбором остаётся на планшете, пока игрок решает, поэтому сам показ короткий
+  log(g, "event", p.id, event.title, { text: event.text, choice: event.ways.length > 0, good: event.ways.length > 0 || /^(cards|go|job)/.test(effect) });
   if (event.ways.length) push(g, { t: "fate", pid: p.id, deck, event: index });
   else effectOf(g, p, event, event.code, rnd);
 }
@@ -1092,7 +1099,7 @@ function applyEffect(g: Game, p: Player, event: Pick<GameEvent, "title" | "text"
         const sum = Math.min(value, x.clean);
         x.clean -= sum;
         p.clean += sum;
-        book(g, x, -sum, told, p.id);
+        book(g, x, -sum, told, p.id, true);
         book(g, p, sum, told, x.id);
       }
       break;
@@ -1158,13 +1165,13 @@ function applyEffect(g: Game, p: Player, event: Pick<GameEvent, "title" | "text"
     case "half": {
       const lost = tens(p.dirty / 2);
       p.dirty -= lost;
-      book(g, p, -lost, told);
+      book(g, p, -lost, told, null, true);
       break;
     }
     case "tax": {
       const lost = tens((p.clean * value) / 100);
       p.clean -= lost;
-      book(g, p, -lost, told);
+      book(g, p, -lost, told, null, true);
       break;
     }
     case "point-":
@@ -1217,7 +1224,7 @@ function applyEffect(g: Game, p: Player, event: Pick<GameEvent, "title" | "text"
       const sum = Math.min(value, rich.clean);
       rich.clean -= sum;
       p.clean += sum;
-      book(g, rich, -sum, told, p.id);
+      book(g, rich, -sum, told, p.id, true);
       book(g, p, sum, told, rich.id);
       log(g, "note", p.id, `${rich.name} отдаёт деньги игроку ${p.name}`, {}, 1800);
       break;
@@ -1479,7 +1486,7 @@ function endDuel(g: Game, d: Duel, winner: number, text: string, data: Log["data
     g.assets[reason.cell].owner = d.a;
     w.stats.rat += 3;
     g.betrayals.push({ pid: d.a, victim: d.b, score: priceOf(g, reason.cell), text: `${w.name} отжимает точку «${CELLS[reason.cell].sign}» у игрока ${loser.name}` });
-    log(g, "steal", d.a, `${CELLS[reason.cell].name} меняет хозяина`, { cell: reason.cell });
+    log(g, "steal", d.a, `${CELLS[reason.cell].name} меняет хозяина`, { cell: reason.cell, from: d.b });
   } else push(g, { t: "pay", pid: d.a, to: d.b, amount: STEAL_FEE, why: "Точку отжать не вышло", about: "Хозяин отбился. Это ему за беспокойство" });
   void rnd;
 }
@@ -1491,7 +1498,7 @@ function startBrawl(g: Game, rnd: Rng) {
     // взнос с тех, у кого есть; остальных пускают из жалости
     if (spend(p, 100, "clean") || spend(p, 100, "mix")) {
       pot += 100;
-      book(g, p, -100, "Взнос в общую заварушку");
+      book(g, p, -100, "Взнос в общую заварушку", null, true);
     }
   }
   const names = { dice: "Кости: у кого больше", ochko: "«Очко»: кто ближе к 21", coin: "Монетка: ошибся и вылетел", guess: "На глаз: чей ответ ближе", judges: "Подкупи судей: за кого больше", safes: "Сейфы: у кого мешок тяжелее" };
@@ -1647,7 +1654,7 @@ function promenade(g: Game) {
 }
 
 function openTable(g: Game, f: Casino, game: CasinoGame) {
-  Object.assign(f, { game, stage: "bet", bets: {}, out: [], hands: {}, deck: [], level: 0, gone: {}, picks: {}, until: deadline(g, 30) });
+  Object.assign(f, { game, stage: "bet", bets: {}, out: [], hands: {}, deck: [], level: 0, gone: {}, picks: {}, until: deadline(g, 90) });
 }
 
 /** Ставки сделаны: крутим, бросаем, сдаём или едем. */
@@ -1661,7 +1668,7 @@ function startTable(g: Game, f: Casino, rnd: Rng, power = 0.7) {
   if ((f.game === "roulette" || f.game === "dice") && f.stage === "bet") {
     f.stage = "throw";
     f.by = inGame(f).sort((a, b) => f.bets[b].stake - f.bets[a].stake || Number(b === f.pid) - Number(a === f.pid))[0];
-    f.until = deadline(g, 15);
+    f.until = deadline(g, 45);
     return;
   }
   f.stage = "play";
@@ -1678,7 +1685,7 @@ function startTable(g: Game, f: Casino, rnd: Rng, power = 0.7) {
     f.deck = shuffle([...freshDeck(rnd), ...freshDeck(rnd)], rnd);
     f.hands = dealHands([...inGame(f), -1], f.deck);
     for (const id of inGame(f)) if (total(f.hands[id].cards) >= 21) f.hands[id].done = true;
-    f.until = deadline(g, 40);
+    f.until = deadline(g, 90);
     finishCards(g, f);
   } else rideLift(g, f, rnd);
 }
@@ -1725,7 +1732,7 @@ function rideLift(g: Game, f: Casino, rnd: Rng) {
     log(g, "lift", null, crash ? "Трос лопнул!" : "Все вышли. Лифт обиделся", { ...data, results, over: true }, 4200);
     return;
   }
-  f.until = deadline(g, 15);
+  f.until = deadline(g, 45);
   log(g, "lift", null, `Этаж ${f.level}: выигрыш ×${String(LIFT[f.level]).replace(".", ",")}`, data);
 }
 
@@ -2667,7 +2674,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
         push(g, { t: "pay", pid: p.id, to: "each", amount: CHEAT_FINE, why: "Поймали с подкрученными кубиками", about: "Каждому поровну" });
         log(g, "caught", p.id, `${p.name} кидает кубики с грузиком. И все это видят`, { what: "dice" });
       }
-      if (back) log(g, "note", p.id, `Указатели врут: ${p.name} идёт назад`, {}, 1600);
+      if (back) log(g, "note", p.id, `Указатели врут: ${p.name} идёт назад`, { tell: true }, 1600);
       go(g, p, dice.reduce((n, x) => n + x, 0), rnd, back);
       return true;
     }
@@ -2823,7 +2830,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       } else {
         const base = Math.round((priceOf(g, f.cell) * 0.5) / 50) * 50;
         log(g, "auction", null, `Аукцион: ${CELLS[f.cell].name}`, { cell: f.cell });
-        push(g, { t: "auction", cell: f.cell, bid: base - 100, by: null, out: [], until: deadline(g, 20) });
+        push(g, { t: "auction", cell: f.cell, bid: base - 100, by: null, out: [], until: deadline(g, 60) });
       }
       return true;
     case "auction":
@@ -2839,7 +2846,7 @@ function apply(g: Game, f: Frame, p: Player, prompt: Prompt, action: Action, id:
       } else {
         f.bid += 100;
         f.by = p.id;
-        f.until = deadline(g, 15);
+        f.until = deadline(g, 45);
         log(g, "note", p.id, `${p.name}: ${money(f.bid)}`, { bid: f.bid }, 300);
       }
       return true;
@@ -3080,7 +3087,7 @@ function duelAct(g: Game, d: Duel, p: Player, action: Action, id: string, rnd: R
     log(g, "note", p.id, `Играют: ${DUEL_NAMES[d.game][0]}`, { game: d.game }, 700);
     if (duelBettors(g, d).length) {
       d.stage = "bet";
-      d.until = deadline(g, 20);
+      d.until = deadline(g, 60);
     } else openPlay(g, d, rnd);
     return true;
   }
@@ -3271,7 +3278,7 @@ function missMoney(g: Game, p: Player) {
   p.thefts = p.thefts.filter((t) => t.due > g.turnNo);
   const lost = Math.min(p.dirty, sum);
   p.dirty -= lost;
-  book(g, p, -lost, "Пропало из заначки");
+  book(g, p, -lost, "Пропало из заначки", null, true);
   if (lost && !p.broke) push(g, { t: "robbed", pid: p.id, amount: lost, by });
 }
 
@@ -3345,7 +3352,7 @@ const ticketPrice = (f: Races, pid: number) => {
 const horseOf = (f: Races, lane: number) => HORSES[f.field[lane]].name;
 /** Ставки открыты: на забег выходят четыре случайные лошади из двадцати. */
 function openRaces(g: Game, rnd: Rng) {
-  push(g, { t: "races", field: shuffle(HORSES.map((_, i) => i), rnd).slice(0, 4), stage: "bet", bets: {}, out: [], until: deadline(g, 35), order: [], chances: [], picks: {} });
+  push(g, { t: "races", field: shuffle(HORSES.map((_, i) => i), rnd).slice(0, 4), stage: "bet", bets: {}, out: [], until: deadline(g, 90), order: [], chances: [], picks: {} });
 }
 
 /** Первая половина: кто впереди на повороте. */
@@ -3363,7 +3370,7 @@ function startRace(g: Game, f: Races, rnd: Rng) {
   f.chances = halfChances(f.order).map(Math.round);
   f.stage = "half";
   log(g, "race", null, `На повороте впереди ${horseOf(f, f.order[0])}`, { stage: "half", field: f.field, order: f.order, bets: openBets(f.bets) }, 6000);
-  f.until = deadline(g, 25);
+  f.until = deadline(g, 75);
 }
 
 /** Что приключилось во второй половине: чаще всего с тем, кто был впереди и не выиграл. Победителю тоже достаётся. */

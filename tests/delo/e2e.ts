@@ -119,9 +119,10 @@ async function errands(page: Page) {
   const buttons = page.locator(".errands .btn:enabled");
   const n = await buttons.count();
   if (!n) {
-    // вопрос перебил дело на полпути, а потом ушёл: закрываем панель
-    if (!(await page.locator(".errand .btn.quiet:enabled").count())) return false;
-    await page.locator(".errand .btn.quiet:enabled").first().click({ timeout: 500 });
+    // открытый экран сам не закроется
+    const out = page.locator(".errand .btn.quiet:enabled, .errand > .btn.main:enabled");
+    if (!(await out.count())) return false;
+    await out.first().click({ timeout: 500 });
     return true;
   }
   await shot(page, "phone-idle");
@@ -134,6 +135,12 @@ async function errands(page: Page) {
   await panel.waitFor({ timeout: 800 });
   const name = `${what} ${(await panel.locator("h1").innerText()).trim()}`;
   await shot(page, `errand-${name}`);
+  const owner = [...holds.keys()].length === 0 && Math.random() < 0.4 ? await page.evaluate(() => localStorage.getItem("delo-name")) : null;
+  if (owner && what === "Засада") {
+    // открыли и задумались: даже свой ход не должен выгнать отсюда
+    holds.set(owner, { selector: ".errand h1", first: await firstLine(page, ".errand h1"), until: Date.now() + 7000 });
+    return true;
+  }
   if (what === "Засада") await panel.locator(".cells button").first().click({ timeout: 600 });
   else if (what === "Строить") {
     await panel.locator("button[aria-label^='Добавить этаж']:enabled").first().click({ timeout: 600 });
@@ -185,8 +192,32 @@ const seen = new Map<string, number>();
 let lastLog = 0;
 
 /** Отвечает на вопрос так, как это сделал бы человек: зажимает, смахивает, жмёт. */
+/** Экран, который телефон обязан держать сам: что на нём и до какого времени проверяем. */
+const holds = new Map<string, { selector: string; first: string; until: number }>();
+let held = 0;
+const firstLine = (page: Page, selector: string) => page.locator(selector).first().innerText({ timeout: 500 }).catch(() => "");
 async function answer(phone: Phone): Promise<boolean> {
   const { page } = phone;
+  const hold = holds.get(phone.name);
+  if (hold) {
+    if ((await firstLine(page, hold.selector)) !== hold.first && !page.isClosed() && (await page.locator(".phone.play").count().catch(() => 0))) {
+      crashes.push(`${phone.name}: экран сменился сам, пока его читали: ${hold.first.slice(0, 80)}`);
+      holds.delete(phone.name);
+    } else if (Date.now() > hold.until) {
+      held++;
+      holds.delete(phone.name);
+    } else return false;
+  }
+  const letters = page.locator(".ask.letters");
+  if (await letters.count().catch(() => 0)) {
+    await shot(page, `phone-letters-${phone.name}`, 8);
+    if (Math.random() < 0.25) {
+      const first = await firstLine(page, ".letters li");
+      if (first) holds.set(phone.name, { selector: ".letters li", first, until: Date.now() + 5000 });
+      return false;
+    }
+    return letters.locator(".btn").click({ timeout: 600 }).then(() => true, () => false);
+  }
   if (await page.locator(".ask.sly").count()) return sneak(page).catch(() => false);
   const table = page.locator(".ask.table-cards");
   if (await table.count()) {
@@ -330,8 +361,18 @@ async function note(tablet: Page, phone: Phone) {
 }
 async function play(tablet: Page, phones: Phone[], stop: () => Promise<boolean> | boolean, ms: number) {
   const end = Date.now() + ms;
+  let count = -1;
+  let since = Date.now();
   while (Date.now() < end) {
     await Promise.all(phones.map(answer));
+    const now = phones.reduce((n, p) => n + p.answers, 0);
+    if (now !== count) [count, since] = [now, Date.now()];
+    else if (Date.now() - since > 60_000) {
+      // партия встала: показываем, что у кого на экране
+      since = Date.now();
+      for (const p of phones) say(`стоим. ${p.name}: ${(await p.page.locator(".decision").innerText({ timeout: 800 }).catch(() => "нет экрана")).replace(/\s+/g, " ").slice(0, 160)} | держим: ${holds.get(p.name)?.first ?? "нет"}`);
+      say(`планшет: ${(await tablet.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`);
+    }
     if (SHOTS && Date.now() - snapped > 700) {
       snapped = Date.now();
       await snap(tablet);
@@ -407,6 +448,7 @@ async function fullGame(browser: Browser) {
 
   // обновление страницы: телефон сам возвращается на своё место с теми же деньгами
   const before = await state(phones[1], code);
+  holds.clear();
   await phones[1].page.reload();
   await phones[1].page.waitForSelector(".balances", { timeout: 15_000 });
   const after = await state(phones[1], code);
@@ -466,6 +508,7 @@ async function fullGame(browser: Browser) {
   await tablet.click("button:text-is('Пустить')");
   await newer.waitForSelector(".balances", { timeout: 20_000 });
   await phones[3].page.waitForSelector("text=Кто ты?", { timeout: 20_000 });
+  holds.clear();
   await phones[3].context.close();
   phones[3] = { ...phones[3], page: newer, context: spare };
   watch(newer, "Оля", () => phones[3].id);
@@ -509,6 +552,8 @@ async function fullGame(browser: Browser) {
   assert.ok((await tablet.locator(".final h1").innerText()).includes(winner.name));
   say(`победа: ${winner.name}. Кругов: ${end.round}, решений с телефонов: ${total()}, виды вопросов: ${[...new Set(phones.flatMap((p) => [...p.kinds]))].join(", ")}`);
   say(`в чужой ход: ${[...gigs].map(([k, n]) => `${k} ${n}`).join(", ")}`);
+  say(`экран держали открытым, пока вокруг играли: ${held} раз, сам не сменился`);
+  assert.ok(held > 0);
   say(`показано: ${[...seen].map(([k, n]) => `${k} ${n}`).join(", ")}`);
 
   // ещё партию тем же составом, без нового входа

@@ -11,6 +11,7 @@ import type { PublicPlayer, PublicView } from "../view";
 import { captionFor, sceneText, soundFor } from "./captions";
 import { Districts, FullButton, MuteButton, goFull, Piece, money, useSeconds, useWakeLock } from "./common";
 import { forgetHost, messageFor, openGame, savedHost, useHost, useMounted, type HostMove, type HostSeat } from "./net";
+import { HURRY } from "./Letters";
 import { play, unlock } from "./sound";
 
 type Move = (move: HostMove) => void;
@@ -352,7 +353,7 @@ function Waiting({ view, offset }: { view: PublicView; offset: number }) {
     <div className="banner calm">
       <h2>{text.title}</h2>
       {text.sub && <p>{text.sub}</p>}
-      {seconds !== null && <em>{seconds}</em>}
+      {seconds !== null && seconds <= HURRY && <em>{seconds}</em>}
     </div>
   );
 }

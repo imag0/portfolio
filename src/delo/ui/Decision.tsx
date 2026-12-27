@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DISTRICTS } from "../board";
 import type { CellChoice, Lot, PlayingCard, Prompt, Source } from "../types";
+import { HURRY } from "./Letters";
 import { money, useSeconds } from "./common";
 
 type Send = (move: { key?: string; a: string; v?: unknown }) => Promise<{ data: { ok: true } } | { error: string }>;
@@ -37,7 +38,7 @@ export function Decision({ prompt, offset, send, onSly }: { prompt: Prompt; offs
       <div className="question">
         <h1>{prompt.title}</h1>
         {prompt.text && <p>{prompt.text}</p>}
-        {seconds !== null && <em>{seconds}</em>}
+        {seconds !== null && seconds <= HURRY && <em>{seconds}</em>}
       </div>
       <Body prompt={prompt} answer={answer} sent={sent} onSly={onSly} />
     </div>

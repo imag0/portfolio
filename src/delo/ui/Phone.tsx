@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CELLS, DISTRICTS, pointsOf } from "../board";
 import { CARDS, COLORS, DISTRICT_PERKS, PIECES, type CardKind, type PieceId } from "../content";
 import type { Errands as List } from "../types";
 import type { PhoneView, PublicPlayer } from "../view";
 import { Decision } from "./Decision";
 import { Errands } from "./Errands";
+import { Called, Letters } from "./Letters";
+import { lettersSince, markOf, type Letter, type Mark } from "./mail";
 import { Sly } from "./Sly";
 import { Table } from "./Table";
 import { CityMap, Here } from "./Map";
@@ -231,7 +233,7 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
   const { view: fresh, error, asleep, offset, poke, act } = usePlayer(code, token, id);
   const { view, watching } = useAfterShow(fresh, offset);
   const me = view?.me ?? null;
-  // посреди короткой игры вопрос ждёт пару секунд: иначе кнопка выскочит под палец
+  // открыт свой экран: вопрос ждёт, пока его не закроют
   const [held, setHeld] = useState<List | null>(null);
   // карты показываем сразу, не дожидаясь планшета: человек должен увидеть, что вытянул и чем кончилось
   const dealt = fresh?.me?.table ?? null;
@@ -240,12 +242,38 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
   if (closed === null && fresh?.me) setClosed(dealt && dealt.verdict !== "wait" ? dealt.n : 0);
   const table = dealt && closed !== null && (dealt.verdict === "wait" || dealt.n > closed) ? dealt : null;
   const closeTable = useCallback(() => setClosed((x) => Math.max(x ?? 0, dealt?.n ?? 0)), [dealt?.n]);
-  const prompt = watching || held || table ? null : (me?.prompt ?? null);
-  const key = prompt?.key;
-  /** открыты тайные дела; любой другой вопрос их закрывает */
+  /** открыты тайные дела: закрывает их только сам игрок */
   const [plotting, setPlotting] = useState(false);
-  if (plotting && prompt && prompt.kind !== "roll") setPlotting(false);
+  // тайные дела сейчас недоступны: сами потом не выскочат
+  if (plotting && me && !me.sly) setPlotting(false);
   const menu = plotting && !table ? (me?.sly ?? null) : null;
+
+  // Почта: что случилось с игроком, копится здесь и уходит только по кнопке
+  const [inbox, setInbox] = useState<Letter[]>([]);
+  const [mark, setMark] = useState<Mark | null>(null);
+  const [read, setRead] = useState<PhoneView | null>(null);
+  if (view && view !== read) {
+    setRead(view);
+    // партия уже шла до нас: старое не новость
+    const from = mark ?? markOf(view);
+    if (view.phase !== "lobby") {
+      const news = lettersSince(view, id, from);
+      if (news.length) setInbox((x) => [...x, ...news]);
+      const now = markOf(view);
+      setMark({ log: Math.max(from.log, now.log), book: Math.max(from.book, now.book), note: Math.max(from.note, now.note) });
+    } else {
+      // новая партия тем же составом начинается с чистой почты
+      setMark(markOf(view));
+      setInbox([]);
+    }
+  }
+  /** вопрос, который уже на экране: ничто не встанет поверх, пока на него не ответят */
+  const [asked, setAsked] = useState("");
+  const waiting = watching ? null : (me?.prompt ?? null);
+  const letters = inbox.length > 0 && !held && !menu && !table && !(waiting && waiting.key === asked);
+  const prompt = held || table || letters || menu ? null : waiting;
+  const key = waiting?.key;
+  if (prompt && prompt.key !== asked) setAsked(prompt.key);
   const openSly = me?.sly ? () => setPlotting(true) : undefined;
 
   // нас сменил другой телефон или убрали с планшета
@@ -296,8 +324,10 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
   if (view.phase === "final") return <Finish view={view} id={id} />;
 
   const mine = view.players.find((p) => p.id === id)!;
+  // в свой ход экран не прыгает между вопросами: пока планшет показывает, всё стоит на месте
+  const short = !!prompt || !!menu || !!table || letters || (watching && view.turn === id && !held);
   return (
-    <main className={`phone play ${prompt || menu || table ? "asked" : ""}`} onContextMenu={(e) => e.preventDefault()}>
+    <main className={`phone play ${short ? "asked" : ""}`} onContextMenu={(e) => e.preventDefault()}>
       <Income entries={me.book} />
       <header className="balances" style={{ "--p": COLORS[mine.color] } as React.CSSProperties}>
         <div className="clean">
@@ -310,11 +340,14 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
         </div>
       </header>
       <Here view={view} id={id} />
-      <Property view={view} mine={mine} me={me} short={!!prompt || !!menu || !!table} />
+      <Property view={view} mine={mine} me={me} short={short} />
       {error && error !== "stale" && <p className="offline" role="status">{messageFor(error === "room" ? "net" : error)}</p>}
       <section className="decision" aria-live="polite">
+        {(held || menu) && waiting && waiting.key !== asked && <Called prompt={waiting} offset={offset} />}
         {table ? (
           <Table table={table} onClose={closeTable} />
+        ) : letters ? (
+          <Letters list={inbox} next={waiting} offset={offset} onClose={() => setInbox([])} />
         ) : menu ? (
           <Sly menu={menu} send={act} onClose={() => setPlotting(false)} />
         ) : prompt ? (
@@ -327,35 +360,22 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
   );
 }
 
-/** Пришли деньги: экран один раз вспыхивает и показывает, сколько. */
+/** Пришли деньги: экран один раз моргает зелёным. За что пришли, написано в письме, оно не исчезнет. */
 function Income({ entries }: { entries: NonNullable<PhoneView["me"]>["book"] }) {
   const newest = entries[0]?.n ?? 0;
   const [seen, setSeen] = useState(newest);
-  const [flash, setFlash] = useState<{ n: number; sum: number; why: string } | null>(null);
+  const [flash, setFlash] = useState(0);
   if (newest !== seen) {
-    const came = entries.filter((e) => e.n > seen && e.sum > 0);
-    const sum = came.reduce((n, e) => n + e.sum, 0);
+    if (entries.some((e) => e.n > seen && e.sum > 0)) setFlash(newest);
     setSeen(newest);
-    if (sum > 0) setFlash({ n: newest, sum, why: came.map((e) => e.why).slice(0, 2).join(" + ") });
   }
-  const at = flash?.n;
-  const buzzed = useRef(0);
   useEffect(() => {
-    if (!at || buzzed.current === at) return;
-    buzzed.current = at;
+    if (!flash) return;
     navigator.vibrate?.(60);
-    const timer = setTimeout(() => setFlash((x) => (x?.n === at ? null : x)), 2300);
+    const timer = setTimeout(() => setFlash(0), 1000);
     return () => clearTimeout(timer);
-  }, [at]);
-  if (!flash) return null;
-  return (
-    <div key={flash.n} className="income" role="status">
-      <p>
-        <b>+{money(flash.sum)}</b>
-        <span>{flash.why}</span>
-      </p>
-    </div>
-  );
+  }, [flash]);
+  return flash ? <div key={flash} className="income" aria-hidden="true" /> : null;
 }
 
 function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlayer; me: NonNullable<PhoneView["me"]>; short: boolean }) {

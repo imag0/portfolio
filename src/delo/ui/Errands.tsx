@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ERRAND, wage } from "../engine";
 import type { Errands as List } from "../types";
 import type { PhoneView } from "../view";
@@ -15,17 +15,9 @@ export function Errands({ view, id, watching, list, send, onHold, onSly }: { vie
   /** ключ дела, которое уже отправили: второй раз его не предлагаем */
   const [used, setUsed] = useState("");
   const [result, setResult] = useState<string | null>(null);
-  /** начал, значит доиграй: назад уже нельзя */
+  /** начал: выйти можно, но это уже проигрыш */
   const [started, setStarted] = useState(false);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => {
-    const all = timers.current;
-    return () => {
-      all.forEach(clearTimeout);
-      onHold(null);
-    };
-  }, [onHold]);
-  const later = (ms: number, run: () => void) => void timers.current.push(setTimeout(run, ms));
+  useEffect(() => () => onHold(null), [onHold]);
 
   const act = (a: string, v: unknown) => {
     if (!list || used === list.key) return;
@@ -35,23 +27,21 @@ export function Errands({ view, id, watching, list, send, onHold, onSly }: { vie
       if ("error" in answer && answer.error !== "late") setUsed("");
     });
   };
-  const start = () => {
-    if (!list || started) return;
-    setStarted(true);
-    onHold(list);
-    // дольше двадцати секунд свой ход не держим
-    later(20_000, () => onHold(null));
+  /** Открытый экран никто не закроет: свой ход подождёт, пока игрок не выйдет сам. */
+  const show = (what: typeof open) => {
+    setOpen(what);
+    onHold(what ? list : null);
   };
+  const start = () => list && setStarted(true);
   const finish = (v: number) => {
     const pay = ((wage(list!.job.game, v) ?? 0) * list!.job.pay) / ERRAND;
     act("errand", v);
     setResult(pay ? `+${money(pay)}` : "Мимо кассы");
-    later(1500, () => {
-      setResult(null);
-      setStarted(false);
-      setOpen(null);
-      onHold(null);
-    });
+  };
+  const done = () => {
+    setResult(null);
+    setStarted(false);
+    show(null);
   };
 
   if (list && open === "job" && (result !== null || used !== list.key)) {
@@ -66,9 +56,15 @@ export function Errands({ view, id, watching, list, send, onHold, onSly }: { vie
         {game === "safe" && <Safe sent={sent} onDone={finish} />}
         {game === "change" && <Change sent={sent} onDone={finish} />}
         {game === "cups" && <Cups sent={sent} onDone={finish} />}
-        <button type="button" className="btn quiet" disabled={started} onClick={() => setOpen(null)}>
-          Назад
-        </button>
+        {sent ? (
+          <button type="button" className="btn main" onClick={done}>
+            Понятно
+          </button>
+        ) : (
+          <button type="button" className="btn quiet" onClick={() => (started ? finish(game === "safe" ? 5 : 0) : show(null))}>
+            {started ? "Бросить" : "Назад"}
+          </button>
+        )}
       </div>
     );
   }
@@ -83,10 +79,10 @@ export function Errands({ view, id, watching, list, send, onHold, onSly }: { vie
           cells={list.spots}
           onPick={(cell) => {
             act("ambush", cell);
-            setOpen(null);
+            show(null);
           }}
         />
-        <button type="button" className="btn quiet" onClick={() => setOpen(null)}>
+        <button type="button" className="btn quiet" onClick={() => show(null)}>
           Назад
         </button>
       </div>
@@ -103,7 +99,7 @@ export function Errands({ view, id, watching, list, send, onHold, onSly }: { vie
           sent={false}
           answer={(a, plan) => {
             if (a === "build") act("raise", plan);
-            setOpen(null);
+            show(null);
           }}
         />
       </div>
@@ -112,7 +108,6 @@ export function Errands({ view, id, watching, list, send, onHold, onSly }: { vie
   const fresh = !!list && used !== list.key;
   const who = view.wait.ids.filter((x) => x !== id).map((x) => view.players.find((p) => p.id === x)!).filter(Boolean);
   const note = list && !list.free ? (list.trap ? `Засада стоит: ${list.trap}` : list.note) : "";
-  const news = view.me?.sly?.notes.at(-1);
   return (
     <div className="errands">
       <div className="idle">
@@ -137,21 +132,20 @@ export function Errands({ view, id, watching, list, send, onHold, onSly }: { vie
         )}
       </div>
       {note && <p className="errand-note">{note}</p>}
-      {!watching && news && <p className="errand-note">{news.title}</p>}
       {fresh && list.free && (
         <div className={`stack ${list.spots.length ? "two" : ""}`}>
-          <button type="button" className="btn dirty" onClick={() => setOpen("job")}>
+          <button type="button" className="btn dirty" onClick={() => show("job")}>
             Подработать<small>до {money(list.job.pay)} грязными</small>
           </button>
           {list.spots.length > 0 && (
-            <button type="button" className="btn black" onClick={() => setOpen("trap")}>
+            <button type="button" className="btn black" onClick={() => show("trap")}>
               Засада<small>гость заплатит вдвойне</small>
             </button>
           )}
         </div>
       )}
       {fresh && list.lots.length > 0 && (
-        <button type="button" className="btn main" onClick={() => setOpen("build")}>
+        <button type="button" className="btn main" onClick={() => show("build")}>
           Строить<small>не дожидаясь хода</small>
         </button>
       )}

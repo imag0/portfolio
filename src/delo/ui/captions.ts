@@ -219,6 +219,8 @@ export function sceneText(view: PublicView): { title: string; sub: string; until
       if (s.stage === "throw") return { title: `${name(s.by)} ${s.game === "dice" ? "кидает за весь стол" : "крутит колесо"}`, sub: "Кто больше поставил, тот и бросает", until: s.until };
       return s.game === "lift" ? { title: `Этаж ${s.level}: выигрыш ×${String(s.pays).replace(".", ",")}`, sub: `В кабине: ${s.inside.map(name).join(", ")}`, until: s.until } : { title: s.name, sub: Object.entries(s.totals).map(([id, n]) => `${name(Number(id))} ${n > 21 ? "перебор" : n}`).join(", ") || "Карты на руках, считают до 21", until: s.until };
     }
+    case "fate":
+      return { title: s.title, sub: s.text, until: 0 };
     case "pay":
       return { title: `${name(s.pid)} платит ${money(s.amount)}`, sub: [s.why, s.to === "всем" ? "Делят все остальные" : s.to && `Получает ${s.to}`].filter(Boolean).join(". "), until: 0 };
     default:
