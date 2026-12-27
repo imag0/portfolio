@@ -1,16 +1,17 @@
 "use client";
 
-import { CircleHelp, Undo2, X } from "lucide-react";
+import { CircleHelp, Map as MapIcon, Undo2, X } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
 import { CELLS, DISTRICTS } from "../board";
 import { COLORS } from "../content";
+import type { MapStyle } from "../hill";
 import type { Stage } from "../scene/stage";
 import type { Log } from "../types";
 import type { PublicPlayer, PublicView } from "../view";
 import { captionFor, sceneText, soundFor } from "./captions";
 import { Districts, FullButton, MuteButton, goFull, Piece, money, useSeconds, useWakeLock } from "./common";
-import { forgetHost, messageFor, openGame, savedHost, useHost, useMounted, type HostMove, type HostSeat } from "./net";
+import { forgetHost, messageFor, openGame, savedHost, savedStyle, saveStyle, useHost, useMounted, type HostMove, type HostSeat } from "./net";
 import { HURRY } from "./Letters";
 import { play, unlock } from "./sound";
 
@@ -32,6 +33,10 @@ function Table() {
   const [shown, setShown] = useState<PublicView | null>(null);
   const [log, setLog] = useState<Log | null>(null);
   const [broken, setBroken] = useState(false);
+  const [liked, setLiked] = useState<MapStyle>(savedStyle);
+  // в партии карта общая с телефонами, до партии та, что выбрали на планшете
+  const style = view?.style ?? liked;
+  const drawn = useRef(style);
   const canvas = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const latest = useRef<PublicView | null>(null);
@@ -61,6 +66,7 @@ function Table() {
             onVoice: (piece, mood) => play(`${piece}-${mood}`),
           },
           new URLSearchParams(location.search).has("hq"),
+          drawn.current,
         );
       } catch {
         setBroken(true);
@@ -78,6 +84,17 @@ function Table() {
   }, []);
 
   useEffect(() => {
+    drawn.current = style;
+    stage.current?.setStyle(style);
+  }, [style]);
+  const draw = (next: MapStyle) => {
+    play("tap");
+    saveStyle(next);
+    setLiked(next);
+    if (view) move({ do: "map", style: next });
+  };
+
+  useEffect(() => {
     if (!view) return;
     latest.current = view;
     stage.current?.setView(view);
@@ -89,7 +106,7 @@ function Table() {
     play("tap");
     setBusy(true);
     setFailure(null);
-    const result = await openGame();
+    const result = await openGame(liked);
     setBusy(false);
     if ("error" in result) return setFailure(messageFor(result.error));
     setSaved(result.seat);
@@ -105,10 +122,10 @@ function Table() {
     <main className="tablet" onPointerDown={unlock}>
       <div className="city" ref={canvas} />
       {broken && <p className="notice">Этот браузер не показывает 3D. Открой страницу в свежем Chrome.</p>}
-      {!seat && <Title stage={stage} saved={!!saved} busy={busy} failure={failure} onNew={begin} onResume={() => { unlock(); void goFull(); play("tap"); setSeat(saved); }} />}
+      {!seat && <Title stage={stage} saved={!!saved} busy={busy} failure={failure} style={style} onStyle={draw} onNew={begin} onResume={() => { unlock(); void goFull(); play("tap"); setSeat(saved); }} />}
       {seat && !view && !error && <p className="notice">Открываю партию…</p>}
       {view && phase === "lobby" && <Lobby view={view} move={move} onLeave={leave} />}
-      {view && shown && phase !== "lobby" && <Hud view={view} shown={shown} log={log} offset={offset} move={move} stage={stage} onLeave={leave} />}
+      {view && shown && phase !== "lobby" && <Hud view={view} shown={shown} log={log} offset={offset} move={move} stage={stage} onStyle={draw} onLeave={leave} />}
       {(!seat || phase === "lobby") && <FullButton className="corner" />}
       {view?.claim && <Claim view={view} move={move} />}
       {error && <Trouble error={error} known={!!view} seat={seat} onLeave={leave} />}
@@ -122,13 +139,26 @@ function Table() {
   );
 }
 
-function Title({ stage, saved, busy, failure, onNew, onResume }: { stage: React.RefObject<Stage | null>; saved: boolean; busy: boolean; failure: string | null; onNew: () => void; onResume: () => void }) {
+const MAPS: { id: MapStyle; name: string; note: string }[] = [
+  { id: "hill", name: "Новая карта", note: "город на склоне, бета" },
+  { id: "ring", name: "Прежняя карта", note: "кольцо" },
+];
+
+function Title({ stage, saved, busy, failure, style, onStyle, onNew, onResume }: { stage: React.RefObject<Stage | null>; saved: boolean; busy: boolean; failure: string | null; style: MapStyle; onStyle: (style: MapStyle) => void; onNew: () => void; onResume: () => void }) {
   const box = useMargins(stage, true);
   return (
     <section className="title-screen" ref={box}>
       <div>
         <h1>Семейное дело</h1>
         <p>Скупай районы, собирай дань, отмывай деньги. Победит тот, у кого больше чистых.</p>
+        <div className="map-pick" role="radiogroup" aria-label="Какая карта">
+          {MAPS.map(({ id, name, note }) => (
+            <button key={id} type="button" role="radio" aria-checked={style === id} onClick={() => onStyle(id)}>
+              {name}
+              <small>{note}</small>
+            </button>
+          ))}
+        </div>
       </div>
       <div className="title-buttons">
         {saved && (
@@ -241,7 +271,7 @@ function Lobby({ view, move, onLeave }: { view: PublicView; move: Move; onLeave:
   );
 }
 
-function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicView; shown: PublicView; log: Log | null; offset: number; move: Move; stage: React.RefObject<Stage | null>; onLeave: () => void }) {
+function Hud({ view, shown, log, offset, move, stage, onStyle, onLeave }: { view: PublicView; shown: PublicView; log: Log | null; offset: number; move: Move; stage: React.RefObject<Stage | null>; onStyle: (style: MapStyle) => void; onLeave: () => void }) {
   const [help, setHelp] = useState(false);
   const calm = !log;
   // в самом начале показанного состояния ещё нет, есть только прихожая
@@ -296,7 +326,7 @@ function Hud({ view, shown, log, offset, move, stage, onLeave }: { view: PublicV
           <Card key={p.id} p={p} players={seated.players} active={shown.turn === p.id} onFind={() => { play("tap"); stage.current?.find(p.id); }} />
         ))}
       </footer>
-      {help && <Help view={view} move={move} onClose={() => setHelp(false)} onLeave={onLeave} />}
+      {help && <Help view={view} move={move} onStyle={onStyle} onClose={() => setHelp(false)} onLeave={onLeave} />}
     </>
   );
 }
@@ -403,7 +433,8 @@ function Final({ stage, view, move, onLeave }: { stage: React.RefObject<Stage | 
   );
 }
 
-function Help({ view, move, onClose, onLeave }: { view: PublicView; move: Move; onClose: () => void; onLeave: () => void }) {
+function Help({ view, move, onStyle, onClose, onLeave }: { view: PublicView; move: Move; onStyle: (style: MapStyle) => void; onClose: () => void; onLeave: () => void }) {
+  const other = MAPS.find((m) => m.id !== view.style)!;
   const [sure, setSure] = useState(false);
   const waiting = view.wait.ids.map((id) => view.players.find((p) => p.id === id)!).filter((p) => p && !p.bot);
   const go = (action: HostMove) => {
@@ -428,6 +459,17 @@ function Help({ view, move, onClose, onLeave }: { view: PublicView; move: Move; 
               Решить за игрока: {p.name}<small>если отошёл или сел телефон</small>
             </button>
           ))}
+          <button
+            type="button"
+            className="big"
+            onClick={() => {
+              onStyle(other.id);
+              onClose();
+            }}
+          >
+            <MapIcon /> {other.name}
+            <small>{other.note}. Партия не изменится</small>
+          </button>
           {view.phase === "play" && (
             <button type="button" className="big danger" onClick={() => (sure ? go({ do: "finish" }) : setSure(true))}>
               {sure ? "Точно закончить?" : "Закончить партию"}

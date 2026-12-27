@@ -1,3 +1,4 @@
+import type { MapStyle } from "./hill";
 import type { CardKind, LawId, MishapKind, MissionId, NewsId, PieceId } from "./content";
 
 export type Mode = "fast" | "long";
@@ -211,6 +212,8 @@ export type Game = {
   closed: Record<number, number>;
   /** чьи точки сейчас не отжать: недавно уже пробовали. Игрок и ход, до которого он в покое */
   guard: Record<number, number>;
+  /** как нарисована карта: прежнее кольцо или склон. Правила от этого не зависят, менять можно посреди партии */
+  style?: MapStyle;
   /** версия карты: партии со старой переезжают в upgrade */
   map: number;
   /** общий джекпот казино */

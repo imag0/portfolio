@@ -2,6 +2,7 @@ import { botAction } from "./bot";
 import { act, addBot, addPlayer, createGame, errand, isErrand, sly, upgrade, expire, finishGame, fits, log, pace, pl, promptFor, settle, startGame, waiting } from "./engine";
 import type { Action, Claim, Game, Mode, Rng } from "./types";
 import type { PieceId } from "./content";
+import type { MapStyle } from "./hill";
 
 /** Один шаг времени. Партию меняет только он, а вызывает его только планшет: у записи один писатель, гонок нет. */
 
@@ -16,6 +17,7 @@ export type HostAction =
   | { do: "decide"; id: number }
   | { do: "undo" }
   | { do: "claim"; c: string; ok: boolean }
+  | { do: "map"; style: MapStyle }
   | { do: "again" };
 
 /** Чьи ящики сейчас стоит читать. */
@@ -87,6 +89,9 @@ function host(g: Game, action: HostAction, rnd: Rng) {
       g.players = g.players.filter((x) => x !== p);
       return;
     }
+    case "map":
+      g.style = action.style;
+      return;
     case "undo":
       return undo(g);
     case "finish":
@@ -107,7 +112,7 @@ function host(g: Game, action: HostAction, rnd: Rng) {
     case "again": {
       if (g.phase !== "final") return;
       const old = g.players;
-      const fresh = createGame(g.code, g.host, g.session, g.key, g.lastTick);
+      const fresh = createGame(g.code, g.host, g.session, g.key, g.lastTick, g.style);
       Object.assign(g, fresh, { v: g.v, step: g.step + 1, logN: g.logN });
       for (const p of old) addPlayer(g, { id: p.id, tok: p.tok, j: p.j, name: p.name, piece: p.piece, bot: p.bot });
     }
@@ -136,7 +141,7 @@ function undo(g: Game) {
   if (g.stack.at(-1)?.t === "turn") g.saved = g.saved.slice(0, -1);
   const old = upgrade(JSON.parse(g.saved.at(-1)!) as Game);
   const tokens = new Map(g.players.map((p) => [p.id, p.tok]));
-  Object.assign(g, old, { v: g.v, session: g.session, step: g.step + 1, elapsed: g.elapsed, lastTick: g.lastTick, busy: g.lastTick, log: g.log, logN: g.logN, saved: g.saved, claim: g.claim, settled: g.settled, touched: g.touched });
+  Object.assign(g, old, { v: g.v, session: g.session, step: g.step + 1, elapsed: g.elapsed, lastTick: g.lastTick, busy: g.lastTick, log: g.log, logN: g.logN, saved: g.saved, claim: g.claim, settled: g.settled, touched: g.touched, style: g.style });
   // телефон мог перезайти после снимка
   for (const p of g.players) p.tok = tokens.get(p.id) ?? p.tok;
   for (const f of g.stack) f.n = ++g.step;

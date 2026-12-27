@@ -1,15 +1,18 @@
 import * as THREE from "three";
-import { CELLS, RING_SIZE, SPOTS, isAsset } from "../board";
+import { CELLS, isAsset } from "../board";
 import { COLORS, type PieceId } from "../content";
+import type { MapStyle } from "../hill";
 import type { Log } from "../types";
 import type { PublicView } from "../view";
-import { City, riverX, type AssetLook } from "./city";
+import { City } from "./city";
 import { Build, canvas, dispose, ease, fontOf, mix, part, setFont } from "./kit";
 import { GAITS, STILL, cryOf, strike, type Mood } from "./gaits";
 import { makePiece, makeStand } from "./pieces";
 import { closeStudio, lightStudio } from "./sculpt";
 import { Puffs, makeFerry, makePig } from "./props";
+import { Hill } from "./hill";
 import { finalShow, showFor, stillFor, type Cast, type Show } from "./shows";
+import type { AssetLook, Town } from "./town";
 
 /**
  * Режиссёр: город, фигурки, камера и крупные планы.
@@ -37,6 +40,8 @@ type Token = {
   at: number;
   from: THREE.Vector3;
   to: THREE.Vector3;
+  /** длинный перегон: едет по точкам, а не прыгает */
+  way: THREE.Vector3[] | null;
   hop: number;
   /** сколько длится прыжок и как высоко */
   time: number;
@@ -44,6 +49,8 @@ type Token = {
   /** куда смотрит: по ходу движения, а стоя — на зрителя */
   yaw: number;
   landed: number;
+  /** на какой высоте земля под ногами */
+  ground: number;
   /** табличка с именем: всегда поверх домов */
   tag: THREE.Sprite;
   wide: number;
@@ -79,6 +86,18 @@ function nameTag(called: string, color: string) {
   return { tag, wide: w / 128 };
 }
 
+/** Точка на ломаной: доля пути по длине. */
+function track(way: THREE.Vector3[], q: number) {
+  const lengths = way.slice(1).map((p, i) => p.distanceTo(way[i]));
+  let left = q * lengths.reduce((n, x) => n + x, 0);
+  let i = 0;
+  while (i < lengths.length - 1 && left > lengths[i]) left -= lengths[i++];
+  return way[i].clone().lerp(way[i + 1], Math.min(1, left / (lengths[i] || 1)));
+}
+
+/** Верх экрана, когда смотрим на склон: вдоль него складываются таблички с именами. */
+const UP = new THREE.Vector3(0, 0.62, -0.78);
+
 const SKY = "#bfe4f6";
 
 export class Stage {
@@ -91,7 +110,8 @@ export class Stage {
   private veilScene = new THREE.Scene();
   private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private table: THREE.Mesh;
-  private city: City;
+  private city: Town;
+  private style: MapStyle;
   private tokens = new Map<number, Token>();
   private view: PublicView | null = null;
   private queue: { log: Log; due: number }[] = [];
@@ -127,6 +147,7 @@ export class Stage {
   private boat: THREE.Object3D | null = null;
   /** куда едет фигурка: кольцо и стрелка над клеткой */
   private goal: THREE.Group | null = null;
+  private trail: THREE.Group | null = null;
   private gone = false;
 
   constructor(
@@ -134,7 +155,9 @@ export class Stage {
     font: string,
     private events: StageEvents,
     private fixedQuality = false,
+    style: MapStyle = "ring",
   ) {
+    this.style = style;
     setFont(font);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.ratio = Math.min(window.devicePixelRatio || 1, 1.75);
@@ -151,7 +174,7 @@ export class Stage {
     // дома стоят на месте: тень считаем один раз и обновляем, когда что-то построили
     this.citySun.shadow.autoUpdate = false;
     this.scene.add(this.citySun);
-    this.city = new City();
+    this.city = this.found(style);
     this.scene.add(this.city.root, this.puffs.mesh);
 
     this.front.add(new THREE.HemisphereLight("#ffffff", "#d9cdb8", 2));
@@ -172,6 +195,31 @@ export class Stage {
     this.resize();
     window.addEventListener("resize", this.resize);
     this.frame = requestAnimationFrame(this.tick);
+  }
+
+  private found(style: MapStyle): Town {
+    return style === "hill" ? new Hill() : new City();
+  }
+  /** Другая карта, та же партия: фигурки встают на те же клетки. */
+  setStyle(style: MapStyle) {
+    if (style === this.style) return;
+    this.style = style;
+    if (this.playing) this.finish();
+    this.queue = [];
+    this.setGoal(null);
+    for (const token of [...this.tokens]) this.drop(...token);
+    for (const [cell, pig] of this.pigs) {
+      dispose(pig);
+      this.pigs.delete(cell);
+    }
+    dispose(this.city.root);
+    this.city = this.found(style);
+    this.scene.add(this.city.root);
+    this.seek = null;
+    this.resize();
+    this.eye.copy(this.wide.eye);
+    this.look.copy(this.wide.look);
+    if (this.view) this.settle();
   }
 
   private sun(size: number, map: number, at: THREE.Vector3) {
@@ -253,17 +301,12 @@ export class Stage {
   /** Подбирает общий план: всё кольцо с домами видно между табличками. */
   private fit(h: number) {
     const cam = this.lens(this.margins.bottom);
-    const points = CELLS.slice(0, RING_SIZE).flatMap((c) => {
-      const [x, z] = SPOTS[c.id];
-      const home = this.city.home(c.id);
-      return [new THREE.Vector3(x, 0, z + 1.4), new THREE.Vector3(home.x - 1.4, 2.6, home.z), new THREE.Vector3(home.x + 1.4, 2.6, home.z)];
-    });
+    const { points, tilts } = this.city.frame;
     const topEdge = 1 - (2 * this.margins.top) / h;
     const lowEdge = -1 + (2 * this.margins.bottom) / h;
     const p = new THREE.Vector3();
     for (let d = 36; d < 130; d += 1) {
-      // сначала пробуем смотреть круче: так город занимает больше высоты; на низком экране положе
-      for (const tilt of [0.96, 0.9, 0.84, 0.76, 0.68]) {
+      for (const tilt of tilts) {
         const fits: number[] = [];
         for (let z = -6; z < 14; z += 0.5) {
           cam.position.set(0, d * Math.sin(tilt), z + d * Math.cos(tilt));
@@ -346,7 +389,7 @@ export class Stage {
     const pig = makePig();
     const at = this.city.stand(cell, 0, 1);
     // сбоку от клетки, чтобы не стоять под фигуркой
-    pig.position.set(at.x + 0.75, 0.16, at.z + 0.55);
+    pig.position.set(at.x + 0.75, at.y - 0.04, at.z + (this.city.level ? 0.55 : 0.3));
     pig.scale.setScalar(0.85);
     this.scene.add(pig);
     this.pigs.set(cell, pig);
@@ -366,10 +409,34 @@ export class Stage {
     const arrow = new Build().add(new THREE.ConeGeometry(0.75, 1.15, 4), 0, 0, 0, color, { rx: Math.PI }).box(0.5, 0.9, 0.5, 0, 0.5, 0, color).mesh();
     root.add(ring, arrow);
     const at = this.city.stand(cell, 0, 1);
-    root.position.set(at.x, 0.24, at.z);
+    root.position.set(at.x, at.y + 0.04, at.z);
+    if (!this.city.level) {
+      ring.userData.k = 0.62;
+      arrow.rotation.x = -0.75;
+    }
     root.userData.key = key;
     this.scene.add(root);
     this.goal = root;
+  }
+
+  /** След из колец цвета игрока до самой цели: на серпантине сразу видно, куда он повернёт. */
+  private setTrail(cells: number[], color: string) {
+    const key = this.city.level || !cells.length ? "" : `${cells.join()}${color}`;
+    if ((this.trail?.userData.key ?? "") === key) return;
+    if (this.trail) dispose(this.trail);
+    this.trail = null;
+    if (!key) return;
+    const root = new THREE.Group();
+    const ring = new THREE.RingGeometry(0.5, 0.8, 32).rotateX(-Math.PI / 2);
+    const rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ color, toneMapped: false }), cells.length);
+    cells.forEach((cell, i) => {
+      const { x, y, z } = this.city.spot(cell);
+      rings.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, y + 0.17, z));
+    });
+    root.add(rings);
+    root.userData.key = key;
+    this.scene.add(root);
+    this.trail = root;
   }
 
   /** Паром идёт по реке от причала к причалу и везёт фигурку. */
@@ -378,21 +445,16 @@ export class Stage {
       this.boat = makeFerry();
       this.scene.add(this.boat);
     }
-    const at = (q: number) => {
-      const z = mix(SPOTS[from][1], SPOTS[to][1], q);
-      // у берегов съезжаем с причала на воду и обратно
-      const wet = Math.min(1, q * 7, (1 - q) * 7);
-      return new THREE.Vector3(mix(SPOTS[q < 0.5 ? from : to][0], riverX(z), wet), 0.2, z);
-    };
-    const here = at(k);
-    const next = at(Math.min(1, k + 0.02));
+    const here = this.city.sail(from, to, k);
+    const next = this.city.sail(from, to, Math.min(1, k + 0.02));
+    token.way = null;
     token.from.copy(here);
     token.to.copy(here);
     token.hop = token.landed = 1;
     token.slot = 0;
-    token.root.scale.setScalar(1);
+    token.root.scale.setScalar(this.size());
     if (k < 0.98) token.yaw = Math.atan2(next.x - here.x, next.z - here.z);
-    this.boat.position.set(here.x, 0.02 + Math.sin(this.clock * 3) * 0.05, here.z);
+    this.boat.position.set(here.x, here.y - 0.18 + Math.sin(this.clock * 3) * 0.05, here.z);
     this.boat.rotation.y = token.yaw;
     this.boat.visible = k > 0.01 && k < 0.99;
   }
@@ -427,19 +489,25 @@ export class Stage {
     const beam = new THREE.Group();
     const light = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.25, 7, 28, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
     light.position.y = 3.5;
+    // луч не должен накрывать ценники верхней террасы
+    if (!this.city.level) light.scale.set(0.9, (light.position.y = 1.5) / 3.5, 0.9);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.75, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.06;
     beam.add(light, ring);
     beam.visible = false;
-    root.add(blob, beam, stand, body);
+    // со склона смотрим круче: фигурка отклоняется назад, чтобы было видно лицо, а не макушку
+    const lean = new THREE.Group();
+    if (!this.city.level) lean.rotation.x = -0.3;
+    lean.add(body);
+    root.add(blob, beam, stand, lean);
     root.traverse((o) => (o.castShadow = false));
     this.scene.add(root);
     const { tag, wide } = nameTag(name, color);
     this.scene.add(tag);
     const spot = this.city.stand(at, 0, 1);
     root.position.copy(spot);
-    this.tokens.set(id, { root, body, figure, steps: 0, piece: piece as PieceId, name, at, from: spot.clone(), to: spot.clone(), hop: 1, time: 0.28, height: 0.75, yaw: 0, landed: 1, tag, wide, beam, slot: 0 });
+    this.tokens.set(id, { root, body, figure, steps: 0, piece: piece as PieceId, name, at, from: spot.clone(), to: spot.clone(), way: null, hop: 1, time: 0.28, height: 0.75, yaw: 0, landed: 1, ground: spot.y, tag, wide, beam, slot: 0 });
   }
 
   /** Показать, где стоит игрок: его просят карточкой на планшете. */
@@ -455,9 +523,18 @@ export class Stage {
     }, 600 + turn * 450);
   }
 
+  /** Едет по длинному перегону: вагончик под фигуркой. */
+  private rideTo(token: Token, way: THREE.Vector3[], time: number) {
+    this.hopTo(token, way[way.length - 1].clone().setY(way[way.length - 1].y + 0.2), time);
+    token.way = way;
+  }
+
   private hopTo(token: Token, to: THREE.Vector3, time = 0.28, height = 0.75) {
     token.from.copy(token.root.position);
+    // подскок в расчёт не берём: высота земли у каждой клетки своя
+    token.from.y = token.ground;
     token.to.copy(to);
+    token.way = null;
     token.hop = 0;
     token.steps++;
     token.time = Math.max(0.05, time);
@@ -466,6 +543,10 @@ export class Stage {
     if (Math.hypot(dx, dz) > 0.3) token.yaw = Math.atan2(dx, dz);
   }
 
+  /** На склоне фигурки чуть меньше: подставка не должна закрывать вывеску на ценнике. */
+  private size(crowd = 1) {
+    return this.city.level ? (crowd > 1 ? 0.78 : 1) : crowd > 1 ? 0.7 : 0.86;
+  }
   /** Расставляет фигурки, стоящие на одной клетке, чтобы они не слипались. */
   private arrange() {
     const cells = new Map<number, Token[]>();
@@ -474,7 +555,7 @@ export class Stage {
       list.forEach((token, i) => {
         token.slot = i;
         const to = this.city.stand(cell, i, list.length);
-        token.root.scale.setScalar(list.length > 1 ? 0.78 : 1);
+        token.root.scale.setScalar(this.size(list.length));
         if (token.to.distanceTo(to) < 0.01) return;
         this.hopTo(token, to);
       });
@@ -614,10 +695,12 @@ export class Stage {
       if (sought) focus = this.shot(sought.root.position, 17, 1.4);
     }
     const route = play?.path.length ? play.path : null;
-    this.setGoal(route && play!.step < route.length ? route[route.length - 1] : null, COLORS[this.view?.players.find((p) => p.id === play?.log.pid)?.color ?? 0]);
+    const walker = COLORS[this.view?.players.find((p) => p.id === play?.log.pid)?.color ?? 0];
+    this.setGoal(route && play!.step < route.length ? route[route.length - 1] : null, walker);
+    this.setTrail(route ? route.slice(play!.step, -1) : [], walker);
     if (this.goal) {
       const beat = Math.sin(this.clock * 6);
-      this.goal.children[0].scale.setScalar(1 + beat * 0.08);
+      this.goal.children[0].scale.setScalar((1 + beat * 0.08) * (this.goal.children[0].userData.k ?? 1));
       this.goal.children[1].position.y = 3.3 + beat * 0.35;
     }
     if (this.boat && play?.log.kind !== "ride") this.boat.visible = false;
@@ -625,6 +708,7 @@ export class Stage {
     const waiting = !play && this.view?.phase === "play" ? this.view.wait.ids : [];
     const acting = play ? play.log.pid : null;
     const far = this.eye.distanceTo(this.look);
+    const tags: { at: THREE.Vector3; w: number; h: number }[] = [];
     for (const [id, token] of this.tokens) {
       const was = token.hop;
       token.hop = Math.min(1, token.hop + dt / token.time);
@@ -633,7 +717,15 @@ export class Stage {
       const flying = token.height > 2;
       root.position.lerpVectors(token.from, token.to, gait.flat && !flying ? token.hop : ease(token.hop));
       const air = Math.sin(token.hop * Math.PI);
-      root.position.y = 0.18 + (flying ? air * token.height : 0);
+      if (token.way) {
+        const [here, next] = [track(token.way, ease(token.hop)), track(token.way, ease(Math.min(1, token.hop + 0.03)))];
+        root.position.copy(here).setY(here.y + 0.2);
+        if (token.hop < 0.97) token.yaw = Math.atan2(next.x - here.x, next.z - here.z);
+        this.city.carry(token.hop < 1 ? root.position : null);
+        if (token.hop >= 1) token.way = null;
+      }
+      token.ground = root.position.y;
+      root.position.y = token.ground - 0.02 + (flying ? air * token.height : 0);
       if (was < 1 && token.hop >= 1) {
         token.landed = 0;
         this.puffs.puff(root.position, flying ? 9 : gait.dust);
@@ -642,7 +734,7 @@ export class Stage {
       // у каждой фигурки своя походка, а чья очередь, та дурачится на месте
       const mine = waiting.includes(id);
       const moving = token.hop < 1;
-      strike(token.figure, moving ? (flying ? gait.glad(this.clock) : gait.step(token.hop, token.steps)) : mine ? gait.wait(this.clock + id) : STILL, moving ? 1 : 1 - Math.exp(-dt * 14));
+      strike(token.figure, moving && !token.way ? (flying ? gait.glad(this.clock) : gait.step(token.hop, token.steps)) : mine ? gait.wait(this.clock + id) : STILL, moving ? 1 : 1 - Math.exp(-dt * 14));
       const squash = moving ? 0 : -Math.sin(token.landed * Math.PI) * gait.splat;
       body.scale.set(1.3 * (1 - squash * 0.5), 1.3 * (1 + squash), 1.3 * (1 - squash * 0.5));
       if (token.hop >= 1 && token.landed >= 1 && !play) token.yaw = 0;
@@ -654,8 +746,20 @@ export class Stage {
       token.beam.visible = lit;
       if (lit) token.beam.children[1].scale.setScalar(1 + Math.sin(this.clock * 5) * 0.12);
       // табличка одного размера на экране, как бы далеко ни стояла камера
-      const size = far * (lit ? 0.022 : 0.017);
+      // на склоне табличка влезает между головой и ценником верхней террасы
+      const size = far * (this.city.level ? (lit ? 0.022 : 0.017) : lit ? 0.0188 : 0.0156);
       token.tag.scale.set(size * token.wide, size, 1);
+      if (!this.city.level) {
+        // над головой, а если место занято соседней табличкой, то ещё выше
+        const at = token.tag.position.set(root.position.x, root.position.y, root.position.z).addScaledVector(UP, (token.piece === "cadillac" ? 1.75 : 1.92) * root.scale.y + size * 0.5);
+        for (let i = 0; i < 4; i++) {
+          const near = tags.find((x) => Math.abs(x.at.x - at.x) < (x.w + size * token.wide) / 2 && Math.abs(x.at.dot(UP) - at.dot(UP)) < (x.h + size) / 2);
+          if (!near) break;
+          at.addScaledVector(UP, near.at.dot(UP) - at.dot(UP) + (near.h + size) * 0.52);
+        }
+        tags.push({ at, w: size * token.wide, h: size });
+        continue;
+      }
       token.tag.position.set(root.position.x, root.position.y + (token.piece === "cadillac" ? 2.2 : 3.35) * root.scale.y + size * (0.6 + token.slot * 1.02), root.position.z);
     }
     this.puffs.tick(dt);
@@ -700,6 +804,8 @@ export class Stage {
 
   /** План на точку: d — насколько близко. */
   private shot(at: THREE.Vector3, d: number, aim = 0.9) {
+    // на склоне смотрим круче: иначе нижняя терраса заслонила бы ценник
+    if (!this.city.level) return { eye: new THREE.Vector3(at.x * 0.97, at.y + d * 0.96, at.z + d * 0.74), look: new THREE.Vector3(at.x, at.y + aim * 0.4, at.z + 0.4) };
     return { eye: new THREE.Vector3(at.x * 0.94, d * 0.72, at.z + d * 0.95), look: new THREE.Vector3(at.x, aim, at.z + 0.6) };
   }
 
@@ -709,18 +815,19 @@ export class Stage {
     if (this.framed?.key === key) return this.framed.shot;
     const h = this.host.clientHeight || 1;
     const cam = this.lens(this.goalLow);
-    const spots = cells.map((c) => SPOTS[c]);
-    const xs = spots.map(([x]) => x);
-    const zs = spots.map(([, z]) => z);
-    const mid = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 1, (Math.min(...zs) + Math.max(...zs)) / 2);
-    const points = spots.flatMap(([x, z]) => [new THREE.Vector3(x - 1.6, 0, z + 1.5), new THREE.Vector3(x + 1.6, 0, z + 1.5), new THREE.Vector3(x - 1.2, 4.4, z), new THREE.Vector3(x + 1.2, 4.4, z)]);
+    const spots = cells.map((c) => this.city.spot(c));
+    const middle = (list: number[]) => (Math.min(...list) + Math.max(...list)) / 2;
+    const mid = new THREE.Vector3(middle(spots.map((s) => s.x)), 1 + middle(spots.map((s) => s.y)), middle(spots.map((s) => s.z)));
+    const points = spots.flatMap(({ x, y, z }) => [new THREE.Vector3(x - 1.6, y, z + 1.5), new THREE.Vector3(x + 1.6, y, z + 1.5), new THREE.Vector3(x - 1.2, y + 4.4, z), new THREE.Vector3(x + 1.2, y + 4.4, z)]);
     // заголовок с пояснением выше обычной строки
     const topEdge = 1 - (2 * (this.margins.top + h * 0.1)) / h;
     const lowEdge = -1 + (2 * (this.goalLow + 12)) / h;
     const p = new THREE.Vector3();
     let shot = this.wide;
+    const { level } = this.city;
+    const [high, back] = level ? [0.78, 0.86] : [0.94, 0.69];
     for (let d = near; d < 70; d += 1) {
-      cam.position.set(mid.x, d * 0.78, mid.z + d * 0.86);
+      cam.position.set(mid.x, level ? d * high : mid.y + d * high, mid.z + d * back);
       cam.lookAt(mid);
       cam.updateMatrixWorld();
       const seen = points.map((q) => p.copy(q).project(cam).clone());
@@ -728,7 +835,7 @@ export class Stage {
       if (seen.some((q) => Math.abs(q.x) > 0.95) || y1 - y0 > topEdge - lowEdge) continue;
       // по высоте ставим ровно посередине свободного места
       const off = (y0 + y1 - topEdge - lowEdge) / 2;
-      const up = new THREE.Vector3(0, 0.86, -0.78).normalize().multiplyScalar(off * d * 1.16 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
+      const up = new THREE.Vector3(0, back, -high).normalize().multiplyScalar(off * d * 1.16 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
       shot = { eye: cam.position.clone().add(up), look: mid.clone().add(up) };
       break;
     }
@@ -746,17 +853,26 @@ export class Stage {
     }
     if (path.length && token) {
       const start = 0.12;
-      const pace = Math.max(0.03, Math.min(0.3, (play.length - start - 0.2) / path.length));
-      while (play.step < path.length && t > start + play.step * pace) {
+      // длинный перегон занимает столько же времени, сколько несколько шагов
+      const ways = path.map((cell, i) => this.city.way(i ? path[i - 1] : (play.from ?? cell), cell));
+      const beats = ways.map((way) => (way ? 5 : 1));
+      const pace = Math.max(0.03, Math.min(0.3, (play.length - start - 0.2) / beats.reduce((n, x) => n + x, 0)));
+      const due = (step: number) => start + pace * beats.slice(0, step).reduce((n, x) => n + x, 0);
+      while (play.step < path.length && t > due(play.step)) {
+        const way = ways[play.step];
         token.at = path[play.step++];
         token.slot = 0;
-        this.hopTo(token, this.city.stand(token.at, 0, 1), Math.min(0.28, pace * 0.94));
-        token.root.scale.setScalar(1);
+        if (way) this.rideTo(token, way, pace * beats[play.step - 1] * 0.94);
+        else this.hopTo(token, this.city.stand(token.at, 0, 1), Math.min(0.28, pace * 0.94));
+        token.root.scale.setScalar(this.size());
         this.events.onStep(token.piece);
         if (play.step === 1) this.events.onVoice(token.piece, "go");
       }
       // видно и фигурку, и клетку, куда она едет
-      return this.span([play.step ? path[play.step - 1] : (play.from ?? path[0]), path[path.length - 1]], 18);
+      const here = play.step ? path[play.step - 1] : (play.from ?? path[0]);
+      // пока едет фуникулёр, нужны оба его конца
+      const trip = play.step && token.way ? [here, play.step > 1 ? path[play.step - 2] : (play.from ?? here)] : [here];
+      return this.span([...trip, path[path.length - 1]], 18);
     }
     const cell = log.data.cell as number | undefined;
     const cells = log.data.cells as number[] | undefined;

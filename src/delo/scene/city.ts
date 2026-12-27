@@ -2,10 +2,9 @@ import * as THREE from "three";
 import { ALLEYS, ALLEY_PATHS, CELLS, DISTRICTS, RING_PATH, RING_SIZE, SPOTS, behind, isAsset, type XZ } from "../board";
 import { building, car, house } from "./buildings";
 import { Build, canvas, dispose, line, mix, noise, paint, pop, signboard } from "./kit";
+import type { AssetLook, Town } from "./town";
 
 /** Город: суша, река, мосты, дома, деревья, машины. Меняется только то, что куплено. */
-
-export type AssetLook = { owner: string | null; level: number; rent: number; price: number; shut?: boolean };
 
 const WATER = -0.55;
 /** Русло: z → x. Пересекает дорогу дважды, там мосты. */
@@ -115,8 +114,10 @@ function tileTexture(id: number, look: AssetLook | null) {
 
 type Lot = { group: THREE.Group; body: THREE.Object3D; tile: THREE.Mesh; key: string; hop: number };
 
-export class City {
+export class City implements Town {
   readonly root = new THREE.Group();
+  readonly level = true;
+  readonly frame: Town["frame"];
   private lots = new Map<number, Lot>();
   private cars: { mesh: THREE.Object3D; path: XZ[]; lengths: number[]; total: number; speed: number; from: number }[] = [];
   private boats: { mesh: THREE.Object3D; phase: number; base: THREE.Vector3; way: number }[] = [];
@@ -141,7 +142,28 @@ export class City {
       rims.cyl(r, r + 0.06, 0.15, x, 0.04, z, "#ffffff", 32);
     }
     this.root.add(rims.mesh());
+    const points = CELLS.slice(0, RING_SIZE).flatMap((c) => {
+      const [x, z] = SPOTS[c.id];
+      const home = this.home(c.id);
+      return [new THREE.Vector3(x, 0, z + 1.4), new THREE.Vector3(home.x - 1.4, 2.6, home.z), new THREE.Vector3(home.x + 1.4, 2.6, home.z)];
+    });
+    // сначала пробуем смотреть круче: так город занимает больше высоты; на низком экране положе
+    this.frame = { points, tilts: [0.96, 0.9, 0.84, 0.76, 0.68] };
   }
+
+  spot(cell: number) {
+    return new THREE.Vector3(SPOTS[cell][0], 0, SPOTS[cell][1]);
+  }
+  sail(from: number, to: number, q: number) {
+    const z = mix(SPOTS[from][1], SPOTS[to][1], q);
+    // у берегов съезжаем с причала на воду и обратно
+    const wet = Math.min(1, q * 7, (1 - q) * 7);
+    return new THREE.Vector3(mix(SPOTS[q < 0.5 ? from : to][0], riverX(z), wet), 0.2, z);
+  }
+  way() {
+    return null;
+  }
+  carry() {}
 
   /** Где стоит фигурка: до четырёх на клетке, чтобы не слипались. */
   stand(cell: number, slot: number, of: number): THREE.Vector3 {

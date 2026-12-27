@@ -1,6 +1,7 @@
 import { CELLS } from "./board";
 import { ALLEY_EVENTS, EVENTS, LAWS, NEWS, PIECES, type PieceId } from "./content";
 import { errandsFor, slyFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, priceOf, readyIn, tableFor, total, shut, waiting, washOf, worthOf, chooserOf } from "./engine";
+import type { MapStyle } from "./hill";
 import { ORDERS } from "./order";
 import { QUIZ } from "./quiz";
 import { canUndo } from "./tick";
@@ -58,6 +59,8 @@ export type PublicView = {
   log: Log[];
   claim: { id: number; c: string } | null;
   undo: boolean;
+  /** какую карту рисовать: на телефонах та же, что на планшете */
+  style: MapStyle;
   /** короткая строка с действующей новостью */
   news: string | null;
   pigs: number[];
@@ -145,6 +148,7 @@ export function publicView(g: Game, now: number): PublicView {
     log: g.log,
     claim: g.claim ? { id: g.claim.id, c: g.claim.c } : null,
     undo: canUndo(g),
+    style: g.style ?? "ring",
     news: g.news ? newsText(g, NEWS[g.news.id].short) : null,
     pigs: Object.keys(g.pigs).map(Number),
     jackpot: g.jackpot,

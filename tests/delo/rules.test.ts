@@ -9,6 +9,7 @@ import {
 } from "../../src/delo/engine";
 import { hash, newKey, seal, unseal } from "../../src/delo/seal";
 import { canUndo, listening, tick, type Inbox } from "../../src/delo/tick";
+import { HALF_ROAD, HILL_RETURN, HILL_ROAD, HILL_SPOTS, RISE, RUN, STEP, terraceOf, type XYZ } from "../../src/delo/hill";
 import { QUIZ } from "../../src/delo/quiz";
 import { lettersSince, markOf } from "../../src/delo/ui/mail";
 import type { DuelGame, Frame, Game, PlayingCard, Prompt, Rng } from "../../src/delo/types";
@@ -119,6 +120,51 @@ describe("5. Карта", () => {
   it("форма неправильная: расстояние до центра заметно гуляет", () => {
     const r = RING_PATH.map(([x, z]) => Math.hypot(x, z));
     assert.ok(Math.max(...r) / Math.min(...r) > 1.5);
+  });
+});
+
+describe("Новая карта: город на склоне", () => {
+  const flat = (a: XYZ, b: XYZ) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+  it("клетки те же, каждая на своём месте и ни одна не наезжает на другую", () => {
+    assert.equal(HILL_SPOTS.length, CELLS.length);
+    HILL_SPOTS.forEach((a, i) => HILL_SPOTS.forEach((b, j) => j > i && assert.ok(flat(a, b) > (i < RING_SIZE ? 1.2 : 1.05), `${i} и ${j}: ${flat(a, b).toFixed(2)}`)));
+    for (let i = 0; i < RING_SIZE; i++) assert.ok(terraceOf(i) >= 0, CELLS[i].name);
+  });
+  it("район целиком на одной террасе, а дорога только поднимается", () => {
+    DISTRICTS.forEach((d, i) => assert.equal(new Set(pointsOf(i).map(terraceOf)).size, 1, d.name));
+    for (let i = 1; i < HILL_ROAD.length; i++) assert.ok(HILL_ROAD[i][1] >= HILL_ROAD[i - 1][1] - 1e-9);
+    const near = (cell: number) => HILL_ROAD.reduce((best, p, i) => (flat(p, HILL_SPOTS[cell]) < flat(HILL_ROAD[best], HILL_SPOTS[cell]) ? i : best), 0);
+    for (let i = 0; i < RING_SIZE; i++) assert.ok(flat(HILL_ROAD[near(i)], HILL_SPOTS[i]) < 0.3, `дорога проходит через клетку ${i}`);
+    for (let i = 1; i < RING_SIZE; i++) assert.ok(near(i) > near(i - 1), `клетки по порядку: ${i}`);
+  });
+  it("дорога на поворотах не накрывает ценники, фуникулёр замыкает круг", () => {
+    for (let i = 0; i < RING_SIZE; i++) {
+      const [x, y, z] = HILL_SPOTS[i];
+      for (const p of HILL_ROAD) {
+        const front = p[2] - z > HALF_ROAD + 0.3 && p[2] - z < HALF_ROAD + RUN && p[1] > y - RISE - 0.1;
+        assert.ok(!front || Math.abs(p[0] - x) > STEP / 2 + HALF_ROAD - 0.35, `поворот у клетки ${i}`);
+      }
+    }
+    assert.deepEqual([HILL_RETURN[0], HILL_RETURN.at(-1)], [HILL_SPOTS[RING_SIZE - 1], HILL_SPOTS[0]]);
+  });
+  it("переключается с планшета, правила и деньги не трогает, переживает отмену и новую партию", () => {
+    const { g, a } = table();
+    tick(g, new Map(), 1000, null, rnd);
+    assert.equal(publicView(g, 0).style, "ring", "старые партии остаются на прежней карте");
+    const rest = () => JSON.stringify([g.players, g.assets, g.prices, g.stack, g.step, g.log, g.jackpot]);
+    const was = rest();
+    assert.ok(tick(g, new Map(), 1001, { do: "map", style: "hill" }, rnd), "телефоны узнают о смене");
+    assert.equal(rest(), was);
+    assert.equal(phoneView(g, a.id, a.tok, 0).style, "hill");
+    for (let i = 0; i < 40 && !canUndo(g); i++) tick(g, new Map(), 2000 + i * 9000, { do: "decide", id: waiting(g)[0] }, rnd);
+    assert.ok(canUndo(g));
+    tick(g, new Map(), 500_000, { do: "map", style: "ring" }, rnd);
+    tick(g, new Map(), 500_001, { do: "undo" }, rnd);
+    assert.equal(g.style, "ring", "отмена хода не возвращает прежнюю карту");
+    tick(g, new Map(), 500_002, { do: "map", style: "hill" }, rnd);
+    tick(g, new Map(), 500_003, { do: "finish" }, rnd);
+    tick(g, new Map(), 500_004, { do: "again" }, rnd);
+    assert.deepEqual([g.phase, g.style], ["lobby", "hill"]);
   });
 });
 

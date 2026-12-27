@@ -1,5 +1,6 @@
 import { ALLEYS, CASINO, CELLS, DISTRICTS, FERRY, MAX_LEVEL, POINTS, RING_SIZE, alleyAt, before, bypassed, moved, pointsOf } from "./board";
 import { ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, EVENTS, FRIENDS, ERRANDS, HORSES, HORSE_PAYS, JOBS, LAWS, MISHAPS, MISSIONS, NEWS, ODD_JOBS, PIECES, type CardKind, type GameEvent, type LawId, type MishapKind, type Mission, type MissionId, type NewsId, type PieceId } from "./content";
+import type { MapStyle } from "./hill";
 import { mistakes, ORDERS } from "./order";
 import { QUIZ, type Question } from "./quiz";
 import type { Action, Award, BetResult, Bets, CasinoGame, CellChoice, Claim, Contest, DuelGame, ErrandGame, Errands, Frame, Game, Hands, Law, Log, Lot, Mishap, Option, Player, PlayingCard, Plot, Sly, SlyAct, Prompt, RaceMove, Reason, Rng, Shown, Side, Source, TargetFor } from "./types";
@@ -248,8 +249,9 @@ const deadline = (g: Game, seconds: number) => Math.max(g.lastTick, g.busy) + se
 
 // ---------- начало ----------
 
-export function createGame(code: string, host: string, session: string, key: string, now: number): Game {
+export function createGame(code: string, host: string, session: string, key: string, now: number, style?: MapStyle): Game {
   return {
+    ...(style && { style }),
     v: 1, code, host, session, key, phase: "lobby", mode: "fast", players: [], assets: {}, prices: plainPrices(), passes: [], round: 0, turnNo: 0, elapsed: 0, lastTick: now, lastRound: false,
     busy: 0, stack: [], step: 1, log: [], logN: 0, deck: { events: [], alleys: [], jobs: [], quiz: [], order: [] }, news: null, pigs: {}, plots: [], closed: {}, guard: {}, map: MAP, jackpot: JACK.from, hold: 0, betrayals: [], result: null, banned: [], saved: [], touched: now,
   };

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { PieceId } from "../content";
+import type { MapStyle } from "../hill";
 import type { Mode } from "../types";
 import type { PhoneView, PublicView } from "../view";
 
@@ -181,6 +182,7 @@ export type HostMove =
   | { do: "start"; mode: Mode }
   | { do: "bot" | "finish" | "undo" | "again" }
   | { do: "kick" | "decide"; id: number }
+  | { do: "map"; style: MapStyle }
   | { do: "claim"; c: string; ok: boolean };
 
 type TabletView = PublicView & { seal?: string };
@@ -245,9 +247,14 @@ export function useHost(seat: HostSeat | null) {
   return { ...polling, move };
 }
 
-export async function openGame(): Promise<{ seat: HostSeat } | { error: Failure }> {
+const MAP_KEY = "delo-map";
+/** Какую карту выбрали на этом планшете. Пока не выбирали, показываем новую. */
+export const savedStyle = (): MapStyle => (store.get(MAP_KEY) === "ring" ? "ring" : "hill");
+export const saveStyle = (style: MapStyle) => store.set(MAP_KEY, style);
+
+export async function openGame(style: MapStyle): Promise<{ seat: HostSeat } | { error: Failure }> {
   const token = newToken();
-  const result = await call<TabletView>("create", { token });
+  const result = await call<TabletView>("create", { token, style });
   if ("error" in result) return result;
   const seat = { code: result.data.code, token };
   store.set(HOST_KEY, JSON.stringify(seat));

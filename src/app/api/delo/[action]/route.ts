@@ -5,6 +5,7 @@ import { MAX_PLAYERS, cleanName, createGame, errandsFor, slyFor, fits, isErrand,
 import { hash, newKey, seal, unseal } from "@/delo/seal";
 import { loadBox, loadBoxes, loadClaim, loadGame, loadKeys, saveBox, saveClaim, saveGame, saveKeyFor } from "@/delo/store";
 import { listening, tick, type HostAction, type Inbox } from "@/delo/tick";
+import type { MapStyle } from "@/delo/hill";
 import type { Game } from "@/delo/types";
 import { phoneView, publicView } from "@/delo/view";
 
@@ -20,6 +21,7 @@ const fail = (error: string, status = 400) => reply({ error }, status);
 const rnd = () => randomInt(2 ** 40) / 2 ** 40;
 const text = (value: unknown, max = 64) => (typeof value === "string" ? value.slice(0, max) : "");
 const whole = (value: unknown) => (Number.isInteger(value) ? (value as number) : -1);
+const style = (value: unknown): MapStyle => (value === "hill" ? "hill" : "ring");
 const piece = (value: unknown): PieceId | undefined => PIECES.find((p) => p.id === value)?.id;
 
 // Простая защита от случайного спама партиями с одного адреса.
@@ -42,7 +44,7 @@ async function create(body: Body, request: NextRequest) {
   for (let i = 0; i < 6; i++) {
     const code = String(randomInt(10000, 100000));
     if (await loadGame(code)) continue; // код уже занят
-    const g = createGame(code, hash(token), "new", newKey(), Date.now());
+    const g = createGame(code, hash(token), "new", newKey(), Date.now(), style(body.style));
     await saveGame(g);
     return forTablet(g, Date.now());
   }
@@ -55,6 +57,7 @@ function hostAction(value: unknown): HostAction | null {
   if (a.do === "start") return { do: "start", mode: a.mode === "long" ? "long" : "fast" };
   if (a.do === "bot" || a.do === "finish" || a.do === "undo" || a.do === "again") return { do: a.do };
   if (a.do === "kick" || a.do === "decide") return { do: a.do, id: whole(a.id) };
+  if (a.do === "map") return { do: "map", style: style(a.style) };
   if (a.do === "claim") return { do: "claim", c: text(a.c), ok: a.ok === true };
   return null;
 }

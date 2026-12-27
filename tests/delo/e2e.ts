@@ -330,7 +330,7 @@ const state = (phone: Phone, code: string) =>
   phone.page.evaluate(async ([c, id]) => {
     const r = await fetch("/api/delo/state", { method: "POST", body: JSON.stringify({ code: c, token: localStorage.getItem(`delo-${c}`), id, since: 0 }) });
     return r.json();
-  }, [code, phone.id] as const) as Promise<Peek & { me: { id: number; clean: number; dirty: number; prompt: { key: string } | null } | null; round: number; log: { n: number; kind: string }[]; result: { ranking: { pid: number; worth: number }[] } | null }>;
+  }, [code, phone.id] as const) as Promise<Peek & { me: { id: number; clean: number; dirty: number; prompt: { key: string } | null } | null; round: number; style: string; log: { n: number; kind: string }[]; result: { ranking: { pid: number; worth: number }[] } | null }>;
 
 async function until(what: string, test: () => Promise<boolean> | boolean, ms = 30_000) {
   const end = Date.now() + ms;
@@ -412,6 +412,13 @@ async function fullGame(browser: Browser) {
   await tablet.waitForSelector("text=Новая игра");
   await pause(SHOTS ? 4000 : 500);
   await shot(tablet, "tablet-title");
+  // две карты: выбор помнит планшет, а в партии его видят и телефоны
+  await tablet.click("text=Прежняя карта");
+  await tablet.waitForSelector("[role='radio'][aria-checked='true']:has-text('Прежняя карта')");
+  await pause(SHOTS ? 2500 : 300);
+  await shot(tablet, "tablet-title-ring");
+  await tablet.click("text=Новая карта");
+  await tablet.waitForSelector("[role='radio'][aria-checked='true']:has-text('Новая карта')");
   await tablet.click("text=Новая игра");
   await tablet.waitForSelector(".lobby");
   const code = await codeOf(tablet);
@@ -536,6 +543,22 @@ async function fullGame(browser: Browser) {
     return false;
   }, 60_000);
   say("отмена хода и ход за отошедшего работают");
+
+  // карту меняют посреди партии: деньги, клетки и вопросы остаются прежними
+  assert.equal((await state(phones[0], code)).style, "hill");
+  for (const [name, style] of [["Прежняя карта", "ring"], ["Новая карта", "hill"]] as const) {
+    const was = await state(phones[0], code);
+    await tablet.click("[aria-label='Помощь и отмена']");
+    await tablet.click(`text=${name}`);
+    await until(`на телефонах ${style}`, async () => (await state(phones[0], code)).style === style);
+    const now = await state(phones[0], code);
+    if (now.log.at(-1)?.n === was.log.at(-1)?.n) assert.deepEqual(now.players.map((p) => p.clean), was.players.map((p) => p.clean), "карта не трогает деньги");
+    await pause(SHOTS ? 4000 : 800);
+    await shot(tablet, `tablet-switch-${style}`);
+    await shot(phones[0].page, `phone-switch-${style}`);
+    await Promise.all(phones.map(answer));
+  }
+  say("карта сменилась посреди партии туда и обратно");
 
   const done = await play(tablet, phones, async () => (await tablet.locator(".final").count()) > 0, 1_500_000);
   assert.ok(done, "партия дошла до конца");

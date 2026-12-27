@@ -3,25 +3,25 @@ import { Build } from "./kit";
 
 /** Дома точек и особых клеток. Все смотрят на камеру (+z), след около 2,4 × 2. Возвращают высоту, на которой висит вывеска. */
 
-type House = { w?: number; d?: number; floors: number; fh?: number; wall: string; trim?: string; glass?: string; x?: number; z?: number; cols?: number; roof?: string; door?: string };
+type House = { y?: number; w?: number; d?: number; floors: number; fh?: number; wall: string; trim?: string; glass?: string; x?: number; z?: number; cols?: number; roof?: string; door?: string };
 
-function house(b: Build, { w = 2.2, d = 1.7, floors, fh = 0.72, wall, trim = "#fbf7ec", glass = "#3d6f8f", x = 0, z = 0, cols = 3, roof, door = "#5a2d1c" }: House): number {
+function house(b: Build, { w = 2.2, d = 1.7, floors, fh = 0.72, wall, trim = "#fbf7ec", glass = "#3d6f8f", x = 0, z = 0, cols = 3, roof, door = "#5a2d1c", y = 0 }: House): number {
   const h = floors * fh + 0.18;
-  b.box(w, h, d, x, 0, z, wall);
-  b.box(w + 0.14, 0.12, d + 0.14, x, h, z, roof ?? trim);
-  b.box(w + 0.06, 0.08, d + 0.06, x, fh, z, trim);
+  b.box(w, h, d, x, y, z, wall);
+  b.box(w + 0.14, 0.12, d + 0.14, x, y + h, z, roof ?? trim);
+  b.box(w + 0.06, 0.08, d + 0.06, x, y + fh, z, trim);
   const step = w / cols;
   for (let f = 0; f < floors; f++) {
     for (let i = 0; i < cols; i++) {
       const wx = x - w / 2 + step * (i + 0.5);
       if (f === 0 && i === Math.floor(cols / 2)) {
-        b.box(step * 0.6, 0.6, 0.08, wx, 0, z + d / 2, door);
+        b.box(step * 0.6, 0.6, 0.08, wx, y, z + d / 2, door);
         continue;
       }
-      b.box(step * 0.62, 0.44, 0.05, wx, f * fh + 0.2, z + d / 2 + 0.005, trim);
-      b.box(step * 0.5, 0.36, 0.08, wx, f * fh + 0.24, z + d / 2 + 0.005, glass);
+      b.box(step * 0.62, 0.44, 0.05, wx, y + f * fh + 0.2, z + d / 2 + 0.005, trim);
+      b.box(step * 0.5, 0.36, 0.08, wx, y + f * fh + 0.24, z + d / 2 + 0.005, glass);
     }
-    for (const s of [-1, 1]) for (const wz of [-0.4, 0.35]) b.box(0.08, 0.36, 0.38, x + (s * w) / 2, f * fh + 0.24, z + wz, glass);
+    for (const s of [-1, 1]) for (const wz of [-0.4, 0.35]) b.box(0.08, 0.36, 0.38, x + (s * w) / 2, y + f * fh + 0.24, z + wz, glass);
   }
   return h + 0.12;
 }
@@ -48,7 +48,7 @@ const crate = (b: Build, x: number, y: number, z: number, color: string, w = 0.9
   for (let i = 0; i < 5; i++) b.box(0.03, 0.34, 0.43, x - w / 2 + (w / 5) * (i + 0.5), y, z, "#2a2d33");
 };
 
-export type Look = { fade: number; owner: string | null; level: number };
+export type Look = { fade: number; owner: string | null; level: number; /** без флага и звёзд */ bare?: boolean };
 type Recipe = (b: Build, level: number) => number;
 
 const POINTS: Record<string, Recipe> = {
@@ -403,6 +403,7 @@ export function building(sign: string, look: Look): { mesh: THREE.Mesh; top: num
   if (look.owner && POINTS[sign]) {
     // купленная точка: навес и флаг цвета хозяина, с каждым уровнем больше золота
     if (!["КРАН", "МОЙКА", "СТРОЙКА", "ЛОДКИ"].includes(sign)) awning(b, look.owner);
+    if (look.bare) return { mesh: b.mesh(), top };
     const h = top + 1.5;
     b.cyl(0.045, 0.045, h, -1.32, 0, 0.75, "#4b5158", 8);
     b.box(0.85, 0.52, 0.05, -0.88, h - 0.56, 0.75, look.owner);
