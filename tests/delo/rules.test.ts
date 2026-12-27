@@ -2229,4 +2229,17 @@ describe("Пятая версия: цены вразнобой, торг, кар
     say(g, a.id, "39");
     assert.deepEqual([g.assets[39].owner, a.clean], [null, 1500 + Math.round(priceOf(g, 39) * 0.15) * 10]);
   });
+  it("за круг платят всегда, даже когда заодно отмываются грязные, и сверх отмытого", () => {
+    for (const dirty of [0, 50, 5000]) {
+      const { g, a } = table();
+      own(g, a.id, 1, 39);
+      a.dirty = dirty;
+      const washed = Math.min(dirty, washOf(g, a.id));
+      lap(g, a.id);
+      assert.deepEqual([a.clean, a.dirty], [1500 + SALARY + washed, dirty - washed]);
+      const last = g.log.findLast((l) => l.kind === "lap")!;
+      assert.deepEqual([last.data.salary, last.data.washed], [SALARY, washed]);
+      assert.equal(a.book.find((e) => e.why.startsWith("Зарплата"))!.sum, SALARY);
+    }
+  });
 });

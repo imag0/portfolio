@@ -729,7 +729,7 @@ function passStart(g: Game, p: Player, rnd: Rng) {
     book(g, p, 200, `Весь район твой: ${DISTRICTS[1].name}`);
   }
   p.grit = 1;
-  log(g, "lap", p.id, `${p.name}: круг пройден, ${money(salary + washed)} чистыми`, { salary, washed });
+  log(g, "lap", p.id, `${p.name}: круг пройден, зарплата ${money(salary)}${washed ? ` и ${money(washed)} отмыто` : ""}`, { salary, washed });
   giveCard(g, p, rnd);
   if (is(p, "dumpling")) for (let i = 0; i < 2; i++) giveCard(g, p, rnd);
   if (hasDistrict(g, p.id, 0)) giveCard(g, p, rnd);

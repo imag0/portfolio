@@ -35,7 +35,7 @@ export function captionFor(log: Log, view: PublicView): Caption | null {
     case "pig":
       return d.put ? { title: log.text, sub: "Кто из чужих наступит, платит $250", tone: "bad" } : { title: log.text, amount: "−$250", tone: "bad" };
     case "lap":
-      return { title: `${name(log.pid)}: круг пройден`, sub: d.washed ? `Зарплата ${money(Number(d.salary))}, отмыто ${money(Number(d.washed))}` : "Зарплата чистыми", amount: `+${money(Number(d.salary) + Number(d.washed))}`, tone: "good" };
+      return { title: `${name(log.pid)}: круг пройден`, sub: d.washed ? `Это зарплата. Ещё ${money(Number(d.washed))} грязных стали чистыми` : "Это зарплата чистыми", amount: `+${money(Number(d.salary))}`, tone: "good" };
     case "buy":
       return { title: log.text, amount: money(Number(d.amount)), tone: "good" };
     case "build":

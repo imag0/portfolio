@@ -331,11 +331,12 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
 function Income({ entries }: { entries: NonNullable<PhoneView["me"]>["book"] }) {
   const newest = entries[0]?.n ?? 0;
   const [seen, setSeen] = useState(newest);
-  const [flash, setFlash] = useState<{ n: number; sum: number } | null>(null);
+  const [flash, setFlash] = useState<{ n: number; sum: number; why: string } | null>(null);
   if (newest !== seen) {
-    const sum = entries.filter((e) => e.n > seen && e.sum > 0).reduce((n, e) => n + e.sum, 0);
+    const came = entries.filter((e) => e.n > seen && e.sum > 0);
+    const sum = came.reduce((n, e) => n + e.sum, 0);
     setSeen(newest);
-    if (sum > 0) setFlash({ n: newest, sum });
+    if (sum > 0) setFlash({ n: newest, sum, why: came.map((e) => e.why).slice(0, 2).join(" + ") });
   }
   const at = flash?.n;
   const buzzed = useRef(0);
@@ -343,13 +344,16 @@ function Income({ entries }: { entries: NonNullable<PhoneView["me"]>["book"] }) 
     if (!at || buzzed.current === at) return;
     buzzed.current = at;
     navigator.vibrate?.(60);
-    const timer = setTimeout(() => setFlash((x) => (x?.n === at ? null : x)), 1600);
+    const timer = setTimeout(() => setFlash((x) => (x?.n === at ? null : x)), 2300);
     return () => clearTimeout(timer);
   }, [at]);
   if (!flash) return null;
   return (
     <div key={flash.n} className="income" role="status">
-      <b>+{money(flash.sum)}</b>
+      <p>
+        <b>+{money(flash.sum)}</b>
+        <span>{flash.why}</span>
+      </p>
     </div>
   );
 }
