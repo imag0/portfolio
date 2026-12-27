@@ -145,13 +145,17 @@ async function errands(page: Page) {
     await panel.locator(".cups-row button").first().dispatchEvent("pointerdown");
     await pause(500);
     await shot(page, "errand-cups-done");
+  } else if (await panel.locator(".codes").count()) {
+    for (let i = 0; i < 4 && (await panel.locator(".codes button:enabled").count()); i++) {
+      const open = panel.locator(".codes button:enabled");
+      await open.nth(Math.floor((await open.count()) / 2)).click({ timeout: 600 });
+      if (i === 1) await shot(page, "errand-code-half");
+    }
+    await shot(page, `errand-done-${name}`);
   } else {
-    const field = panel.locator(".speed");
-    await field.dispatchEvent("pointerdown");
-    if (await panel.locator(".speed.tap").count()) for (let i = 0; i < 12; i++) await field.dispatchEvent("pointerdown").catch(() => {});
-    else await pause(700);
-    await field.dispatchEvent("pointerdown").catch(() => {});
-    await pause(300);
+    for (const i of [1, 4]) await panel.locator(".notes button").nth(i).click({ timeout: 600 });
+    await shot(page, "errand-notes-half");
+    await panel.locator(".give").click({ timeout: 600 });
     await shot(page, `errand-done-${name}`);
   }
   gigs.set(name, (gigs.get(name) ?? 0) + 1);
@@ -215,11 +219,17 @@ async function answer(phone: Phone): Promise<boolean> {
         const spots = ask.locator(".spots .btn");
         await spots.nth(Math.floor(Math.random() * (await spots.count()))).click({ timeout: 800 });
       }
-    } else if (kind === "stop") {
-      await ask.locator(".speed.ready").click({ timeout: 800 });
-      await pause(300 + Math.random() * 900);
-      await shot(page, "phone-stop-run");
-      await ask.locator(".speed.run").click({ timeout: 800 });
+    } else if (kind === "guess") {
+      const range = ask.locator("input");
+      const [min, max] = [Number(await range.getAttribute("min")), Number(await range.getAttribute("max"))];
+      await range.fill(String(Math.round(min + (max - min) * Math.random())));
+      await ask.locator(".guess div button").last().click({ timeout: 800 });
+      await shot(page, "phone-guess-set");
+      await ask.locator(".btn.main").click({ timeout: 800 });
+    } else if (kind === "judges") {
+      for (let i = 0; i < 6; i++) await ask.locator("[aria-label^='Дать конверт']").nth(Math.floor(Math.random() * 3)).click({ timeout: 800 });
+      await shot(page, "phone-judges-set");
+      await ask.locator(".btn.main").click({ timeout: 800 });
     } else if (kind === "pay" && Math.random() < 0.4 && (await ask.locator(".stack .btn").count())) {
       await ask.locator(".stack .btn").first().click({ timeout: 800 });
     } else if (kind === "roll" || kind === "throw") {
@@ -233,22 +243,6 @@ async function answer(phone: Phone): Promise<boolean> {
       // именно касанием, а не мышью: только так видно, что телефон не прокручивает страницу вместо жеста
       const box = (await ask.locator(".pile").first().boundingBox({ timeout: 800 }))!;
       await swipeUp(page, box.x + box.width / 2, box.y + 40, 130);
-    } else if (kind === "tap") {
-      const key = await ask.locator(".speed").elementHandle({ timeout: 500 });
-      for (let i = 0; i < 12; i++) {
-        await ask.locator(".speed").click({ timeout: 400, force: true });
-        await pause(150);
-      }
-      // пока тапаешь, соперник уже ответил: экран не должен начаться заново
-      const now = page.locator(".ask .speed.tap");
-      if ((await now.count()) && !(await now.evaluate((el, old) => el === old, key))) crashes.push(`${phone.name}: счёт касаний сбросился`);
-      await shot(page, "phone-tap-run");
-    } else if (kind === "quick") {
-      await ask.locator(".speed.ready").click({ timeout: 800 });
-      await shot(page, "phone-quick-wait");
-      await ask.locator(".speed.go").waitFor({ timeout: 7000 });
-      await shot(page, "phone-quick-go");
-      await ask.locator(".speed.go").click({ timeout: 800 });
     } else if (kind === "deal") {
       await deal(phone);
     } else {

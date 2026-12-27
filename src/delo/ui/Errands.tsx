@@ -5,7 +5,7 @@ import { ERRAND, wage } from "../engine";
 import type { Errands as List } from "../types";
 import type { PhoneView } from "../view";
 import { Piece, money } from "./common";
-import { Building, Cells, Signal, Stopper, Tapper } from "./Decision";
+import { Building, Cells } from "./Decision";
 
 type Send = (move: { key?: string; a: string; v?: unknown }) => Promise<{ data: { ok: true } } | { error: string }>;
 
@@ -39,8 +39,8 @@ export function Errands({ view, id, watching, list, send, onHold, onSly }: { vie
     if (!list || started) return;
     setStarted(true);
     onHold(list);
-    // дольше десяти секунд чужой вопрос не держим
-    later(10_000, () => onHold(null));
+    // дольше двадцати секунд свой ход не держим
+    later(20_000, () => onHold(null));
   };
   const finish = (v: number) => {
     const pay = ((wage(list!.job.game, v) ?? 0) * list!.job.pay) / ERRAND;
@@ -58,14 +58,13 @@ export function Errands({ view, id, watching, list, send, onHold, onSly }: { vie
     const { game, title, text } = list.job;
     const sent = result !== null;
     return (
-      <div className={`ask errand kind-${game}`} onPointerDownCapture={(e) => (e.target as Element).closest(".speed, .cups") && start()}>
+      <div className={`ask errand kind-${game}`} onPointerDownCapture={(e) => (e.target as Element).closest(".puzzle, .cups") && start()}>
         <div className="question">
           <h1>{result ?? title}</h1>
           <p>{!sent ? text : result.startsWith("+") ? "Грязными, в заначку" : "Повезёт в следующий раз"}</p>
         </div>
-        {game === "stop" && <Stopper sent={sent} label="Точность" onDone={finish} />}
-        {game === "quick" && <Signal sent={sent} onDone={finish} />}
-        {game === "tap" && <Tapper seconds={5} sent={sent} onDone={finish} />}
+        {game === "safe" && <Safe sent={sent} onDone={finish} />}
+        {game === "change" && <Change sent={sent} onDone={finish} />}
         {game === "cups" && <Cups sent={sent} onDone={finish} />}
         <button type="button" className="btn quiet" disabled={started} onClick={() => setOpen(null)}>
           Назад
@@ -160,8 +159,65 @@ export function Errands({ view, id, watching, list, send, onHold, onSly }: { vie
   );
 }
 
-const SWAPS = 7;
-const BEAT = 340;
+const CODES = 15;
+const TRIES = 4;
+/** Замок с подсказкой: больше или меньше. Кто делит пополам, откроет всегда. */
+function Safe({ sent, onDone }: { sent: boolean; onDone: (tries: number) => void }) {
+  const [code] = useState(() => 1 + Math.floor(Math.random() * CODES));
+  const [tried, setTried] = useState<number[]>([]);
+  const low = Math.max(0, ...tried.filter((x) => x < code));
+  const high = Math.min(CODES + 1, ...tried.filter((x) => x > code));
+  const last = tried.at(-1);
+  const pick = (n: number) => {
+    if (sent) return;
+    const next = [...tried, n];
+    setTried(next);
+    if (n === code) onDone(next.length);
+    else if (next.length === TRIES) onDone(TRIES + 1);
+  };
+  return (
+    <div className="puzzle" role="group" aria-label="Подбери код">
+      <strong>{last === undefined ? "Код от 1 до 15" : last === code ? `Щёлк! Код ${code}` : sent ? `Не угадано: ${code}` : last < code ? `Больше, чем ${last}` : `Меньше, чем ${last}`}</strong>
+      <div className="codes">
+        {Array.from({ length: CODES }, (_, i) => i + 1).map((n) => (
+          <button key={n} type="button" className={sent && n === code ? "right" : ""} disabled={sent || n <= low || n >= high} onClick={() => pick(n)}>
+            {n}
+          </button>
+        ))}
+      </div>
+      <span>{`Попыток осталось: ${TRIES - tried.length}`}</span>
+    </div>
+  );
+}
+
+const NOTES = [5, 10, 10, 20, 20, 50, 50, 100];
+/** Набрать купюрами ровно названную сумму. Счёта на экране нет: считать самому, и сколько угодно. */
+function Change({ sent, onDone }: { sent: boolean; onDone: (right: number) => void }) {
+  const [goal] = useState(() => {
+    const some = [...NOTES].sort(() => Math.random() - 0.5).slice(0, 3 + Math.floor(Math.random() * 2));
+    return some.reduce((n, x) => n + x, 0);
+  });
+  const [taken, setTaken] = useState<number[]>([]);
+  const sum = taken.reduce((n, i) => n + NOTES[i], 0);
+  return (
+    <div className="puzzle" role="group" aria-label="Отсчитай взятку">
+      <strong>{sent ? (sum === goal ? "Ровно!" : `Вышло ${money(sum)}, а надо ${money(goal)}`) : `Набери ${money(goal)}`}</strong>
+      <div className="notes">
+        {NOTES.map((x, i) => (
+          <button key={i} type="button" aria-pressed={taken.includes(i)} disabled={sent} onClick={() => setTaken(taken.includes(i) ? taken.filter((y) => y !== i) : [...taken, i])}>
+            {money(x)}
+          </button>
+        ))}
+      </div>
+      <button type="button" className="give" disabled={sent || !taken.length} onClick={() => onDone(sum === goal ? 1 : 0)}>
+        Отдать
+      </button>
+    </div>
+  );
+}
+
+const SWAPS = 5;
+const BEAT = 560;
 
 /** Напёрстки: шарик показали, стаканы перемешали, угадай. */
 function Cups({ sent, onDone }: { sent: boolean; onDone: (right: number) => void }) {

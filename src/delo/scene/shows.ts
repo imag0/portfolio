@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { scoreText, total } from "../engine";
+import { total } from "../engine";
 import type { Log, PlayingCard } from "../types";
 import type { Scene } from "../view";
 import { actor, closed, colorOf, handProps, show, sumBoard, type Cast, type Show } from "./acts";
@@ -87,7 +87,7 @@ export function duelShow(cast: Cast, data: Players): Show {
 type Rolls = Record<string, [number, number]>;
 type HandsOf = Record<string, PlayingCard[]>;
 
-/** Табличка с результатом игры на скорость. */
+/** Табличка с ответом игрока. */
 function scoreProp(group: THREE.Group, x: number, color: string, text: string, scale = 1) {
   const board = signboard(text, 1.1 + text.length * 0.42, 1.5, "#ffffff", "#14161a", color);
   group.add(board);
@@ -121,7 +121,7 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
   // общая заварушка: все в ряд
   if (data.brawl) {
     const picks = data.picks as Record<string, string> | undefined;
-    const scores = data.scores as Record<string, number> | undefined;
+    const scores = data.scores as Record<string, string> | undefined;
     const ids = Object.keys(rolls ?? hands ?? picks ?? scores ?? {}).map(Number);
     if (winner !== null && !ids.includes(winner)) ids.push(winner);
     const gap = Math.min(3.6, 11 / ids.length);
@@ -132,7 +132,7 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
       group.add(who.group);
       moves.push(handProps(group, x, colorOf(cast, id), rolls?.[id], hands?.[id], scale, "closed"));
       if (hands?.[id]) moves.push(handSum(group, x, hands[id]));
-      if (scores) moves.push(scoreProp(group, x, colorOf(cast, id), scoreText(game, scores[id]), scale));
+      if (scores) moves.push(scoreProp(group, x, colorOf(cast, id), scores[id], scale));
       const left = data.left as number[] | undefined;
       moves.push((t, total) => {
         const end = part(t, total * 0.5, total * 0.5 + 0.5);
@@ -156,9 +156,9 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
   if (game === "dice" || game === "ochko") {
     moves.push(handProps(group, -2.35, colorOf(cast, a), rolls?.[a], hands?.[a], 1, "closed"), handProps(group, 2.35, colorOf(cast, b), rolls?.[b], hands?.[b], 1, "closed"));
     if (hands) moves.push(handSum(group, -2.35, hands[a]), handSum(group, 2.35, hands[b]));
-  } else if (game === "tap" || game === "quick" || game === "stop") {
-    const scores = data.scores as Record<string, number>;
-    moves.push(scoreProp(group, -2.35, colorOf(cast, a), scoreText(game, scores[a])), scoreProp(group, 2.35, colorOf(cast, b), scoreText(game, scores[b])));
+  } else if (data.scores) {
+    const scores = data.scores as Record<string, string>;
+    moves.push(scoreProp(group, -2.35, colorOf(cast, a), scores[a]), scoreProp(group, 2.35, colorOf(cast, b), scores[b]));
   } else if (game === "coin") {
     const coin = makeCoin();
     group.add(coin);
@@ -396,29 +396,6 @@ export function loanShow(cast: Cast, pid: number, collect: boolean): Show {
 }
 
 /** Дон Батон выдаёт награду за поручение. */
-export function missionShow(cast: Cast, pid: number): Show {
-  const group = new THREE.Group();
-  const who = actor(cast.get(pid), 1.3);
-  const don = makePerson({ suit: "#2a2d33", tie: "#d7263d", hat: "#d7263d", moustache: true });
-  don.scale.setScalar(1.5);
-  const bag = makeBag();
-  const confetti = new Confetti();
-  group.add(who.group, don, bag, confetti.mesh);
-  return show(
-    group,
-    (t) => {
-      const k = ease(part(t, 0.5, 1.2));
-      don.position.set(3.2, Math.abs(Math.sin(t * 5)) * 0.12, -0.3);
-      don.rotation.y = -0.6;
-      who.group.position.set(-2.8, Math.abs(Math.sin(part(t, 1.2, 2.4) * Math.PI * 3)) * 0.7, 0.4);
-      who.group.rotation.y = 0.6;
-      bag.position.set(mix(2.2, -1.1, k), Math.sin(k * Math.PI) * 1.8, 1.3);
-      confetti.burst(t - 1.2, -2.8);
-    },
-    { eye: [3.8, 11, 1.7], veil: 0.7, table: true },
-  );
-}
-
 export function jobShow(cast: Cast, pid: number, win: boolean, mate?: number): Show {
   const group = new THREE.Group();
   const who = actor(cast.get(pid), 1.3);
@@ -832,8 +809,6 @@ export function showFor(log: Log, cast: Cast): Show | null {
       return payShow(cast, pid, d.to as number | "each" | null, Number(d.amount));
     case "lap":
       return rainShow(cast, pid, 60);
-    case "mission":
-      return missionShow(cast, pid);
     case "triple":
       return rainShow(cast, pid, 100);
     case "loan":

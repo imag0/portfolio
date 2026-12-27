@@ -2,7 +2,11 @@ import type { CardKind, LawId, MishapKind, MissionId, NewsId, PieceId } from "./
 
 export type Mode = "fast" | "long";
 export type Source = "clean" | "dirty" | "mix";
-export type DuelGame = "dice" | "ochko" | "rps" | "coin" | "stop" | "tap" | "quick";
+/** Игры, где скорость не важна. guess: чей ответ ближе; judges: конверты трём судьям; safes: вскрывай, пока не завыло. */
+export type Contest = "guess" | "judges" | "safes";
+export type DuelGame = "dice" | "ochko" | "rps" | "coin" | "stash" | Contest;
+/** Сейфы одного игрока: сколько набрал, сколько вскрыл. */
+export type Loot = { sum: number; n: number; done: boolean };
 export type CasinoGame = "roulette" | "dice" | "ochko" | "lift";
 /** Итог одной ставки за общим столом. */
 export type BetResult = { pid: number; stake: number; on: string; back: number; /** доля джекпота */ jack?: number };
@@ -88,6 +92,8 @@ export type Sly = { key: string; acts: SlyAct[]; planned: string[]; notes: Note[
 export type Frame = { n?: number } & (
   | { t: "turn"; pid: number; stage: "start" | "end"; collected?: boolean; /** кубики с грузиком: сколько на них выпадет */ loaded?: number }
   | { t: "selloff"; pid: number }
+  | { t: "fate"; pid: number; /** событие с выбором: из какой колоды и какое */ deck: "events" | "alleys"; event: number }
+  | { t: "taxi"; pid: number }
   | { t: "council"; laws: [Law, Law]; bets: Bets; out: number[]; until: number }
   | { t: "takeover"; pid: number; cell: number }
   | { t: "target"; pid: number; what: TargetFor; cell?: number; amount?: number; job?: number }
@@ -122,8 +128,11 @@ export type Frame = { n?: number } & (
       deck: PlayingCard[];
       /** сколько раз подряд нападающий уже выиграл, когда на кону точка */
       wins: number;
+      /** вопрос для «На глаз» */
+      quiz?: number;
+      loot?: Record<number, Loot>;
     }
-  | { t: "brawl"; game: "dice" | "ochko" | "coin" | "tap" | "quick" | "stop"; pot: number; alive: number[]; rolls: Record<number, [number, number]>; picks: Record<number, string>; hands: Hands; deck: PlayingCard[]; tries: number }
+  | { t: "brawl"; game: "dice" | "ochko" | "coin" | Contest; quiz?: number; loot?: Record<number, Loot>; pot: number; alive: number[]; rolls: Record<number, [number, number]>; picks: Record<number, string>; hands: Hands; deck: PlayingCard[]; tries: number }
   | {
       /** общий стол: ставят все, кто хочет; pid — кто привёл */
       t: "casino";
@@ -188,7 +197,7 @@ export type Game = {
   step: number;
   log: Log[];
   logN: number;
-  deck: { events: number[]; alleys: number[]; jobs: number[] };
+  deck: { events: number[]; alleys: number[]; jobs: number[]; quiz: number[] };
   /** городская новость: меняет правила на два круга */
   news: { id: NewsId; district: number } | null;
   /** подложенные свиньи: клетка → чья */
@@ -221,8 +230,8 @@ export type Action = { a: string; v?: unknown };
 
 export type Option = { id: string; label: string; sub?: string; tone?: "main" | "quiet" | "danger" | "dirty" | "black" };
 export type CellChoice = { id: number; name: string; sub: string; district: number };
-/** rents — дань на каждом уровне, начиная с нынешнего. */
-export type Lot = { id: number; name: string; district: number; level: number; max: number; cost: number; rents: number[] };
+/** rents — дань на каждом уровне, начиная с нынешнего; costs — цена каждого следующего этажа, и она растёт. */
+export type Lot = { id: number; name: string; district: number; level: number; max: number; costs: number[]; rents: number[] };
 
 type Base = { key: string; title: string; text?: string; until?: number; wait: string };
 /** Один вопрос телефону. Всё, что в нём есть, видит только тот, кому он задан. */
@@ -239,11 +248,10 @@ export type Prompt = Base &
     | { kind: "offer"; from: string; /** что достанется тому, кого спрашивают */ get: string[]; /** и что он отдаст */ lose: string[]; ok: boolean; /** что изменится, если согласиться */ facts: { text: string; good: boolean }[]; /** можно ли попросить добавить */ more: boolean }
     | { kind: "cards"; hand: PlayingCard[]; total: number; dealer?: PlayingCard[]; /** сколько доплатить, чтобы удвоить ставку */ double?: number }
     | { kind: "rps" }
-    | { kind: "tap"; seconds: number }
-    | { kind: "quick" }
-    | { kind: "stop" }
+    | { kind: "guess"; min: number; max: number; step: number }
+    | { kind: "judges"; envelopes: number; names: string[] }
   );
 
-export type ErrandGame = "stop" | "quick" | "tap" | "cups";
+export type ErrandGame = "safe" | "change" | "cups";
 /** Дела, пока ходят другие: их можно не замечать, партия никого не ждёт. Видит только сам игрок. */
 export type Errands = { key: string; free: boolean; job: { game: ErrandGame; title: string; text: string; pay: number }; spots: CellChoice[]; trap: string | null; lots: Lot[]; clean: number; note: string };

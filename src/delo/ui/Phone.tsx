@@ -261,7 +261,7 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
   // iOS не всегда слушается touch-action: запрещаем прокрутку там, где палец играет, ещё и напрямую
   useEffect(() => {
     const hold = (e: TouchEvent) => {
-      if ((e.target as Element | null)?.closest?.(".pile, .throw, .speed, .cups") && e.cancelable) e.preventDefault();
+      if ((e.target as Element | null)?.closest?.(".pile, .throw, .cups") && e.cancelable) e.preventDefault();
     };
     document.addEventListener("touchmove", hold, { passive: false });
     return () => document.removeEventListener("touchmove", hold);

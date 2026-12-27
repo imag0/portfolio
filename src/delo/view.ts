@@ -1,6 +1,7 @@
 import { CELLS } from "./board";
 import { LAWS, NEWS, PIECES, type PieceId } from "./content";
-import { errandsFor, slyFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, priceOf, tableFor, total, shut, waiting, washOf, worthOf, chooserOf } from "./engine";
+import { errandsFor, slyFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, priceOf, readyIn, tableFor, total, shut, waiting, washOf, worthOf, chooserOf } from "./engine";
+import { QUIZ } from "./quiz";
 import { canUndo } from "./tick";
 import type { Asset, CasinoGame, DuelGame, Entry, Errands, Game, Log, Mode, PlayingCard, Prompt, Result, Shown, Sly } from "./types";
 
@@ -29,8 +30,8 @@ export type PublicPlayer = {
 export type Scene =
   | { t: "none" }
   | { t: "auction"; cell: number; bid: number; by: number | null; until: number; left: number[] }
-  | { t: "duel"; a: number; b: number; picker: number; stage: "pick" | "bet" | "play"; game: DuelGame | null; name: string; bets: number; until: number; counts: Record<number, number>; ready: number[]; stake: string }
-  | { t: "brawl"; game: string; pot: number; alive: number[]; ready: number[]; counts: Record<number, number> }
+  | { t: "duel"; a: number; b: number; picker: number; stage: "pick" | "bet" | "play"; game: DuelGame | null; name: string; bets: number; until: number; counts: Record<number, number>; ready: number[]; stake: string; /** вопрос игры «На глаз»: ответа тут нет */ ask: string }
+  | { t: "brawl"; game: string; pot: number; alive: number[]; ready: number[]; counts: Record<number, number>; ask: string }
   | { t: "races"; field: number[]; stage: "bet" | "half"; until: number; bets: { pid: number; stake: number; on: string }[]; ready: number[]; order: number[]; chances: number[] }
   | { t: "council"; until: number; laws: { title: string; text: string }[]; ready: number[] }
   | { t: "casino"; pid: number; game: CasinoGame | null; stage: string; name: string; until: number; by: number | null; bets: { pid: number; stake: number; on: string }[]; ready: number[]; level: number; pays: number; inside: number[]; /** в казино играют против крупье, поэтому карты открыты; у крупье видна одна (место −1) */ hands: Record<number, PlayingCard[]>; totals: Record<number, number> }
@@ -75,15 +76,15 @@ function scene(g: Game): Scene {
     case "auction":
       return { t: "auction", cell: f.cell, bid: f.bid, by: f.by, until: f.until, left: waiting(g) };
     case "duel": {
-      const ready = f.game === "dice" ? Object.keys(f.rolls) : f.game === "ochko" ? Object.keys(f.hands).filter((id) => f.hands[Number(id)].done) : Object.keys(f.picks);
+      const ask = f.stage === "play" && f.quiz !== undefined && f.game === "guess" ? QUIZ[f.quiz].text : "";
       return {
         t: "duel", a: f.a, b: f.b, picker: chooserOf(f), stage: f.stage, game: f.game, name: f.game ? DUEL_NAMES[f.game][0] : "", bets: Object.keys(f.bets).length, until: f.stage === "bet" ? f.until : 0,
-        counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])), ready: ready.map(Number),
+        counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])), ready: readyIn(f), ask,
         stake: f.reason.kind === "rent" ? `Дань $${f.reason.amount}: ноль или вдвое` : f.reason.kind === "steal" ? `На кону: ${CELLS[f.reason.cell].name}. ${f.wins ? "Одна победа есть, нужна ещё одна" : "Нужны две победы подряд"}` : `Долг $${f.reason.amount}: ноль или вдвое`,
       };
     }
     case "brawl":
-      return { t: "brawl", game: f.game, pot: f.pot, alive: f.alive, ready: f.alive.filter((id) => f.rolls[id] || f.picks[id] || f.hands[id]?.done), counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])) };
+      return { t: "brawl", game: f.game, pot: f.pot, alive: f.alive, ask: f.game === "guess" && f.quiz !== undefined ? QUIZ[f.quiz].text : "", ready: readyIn(f), counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])) };
     case "races":
       return { t: "races", field: f.field, stage: f.stage, until: f.until, bets: Object.entries(f.bets).map(([pid, b]) => ({ pid: Number(pid), stake: b.stake, on: b.on })), ready: Object.keys(f.picks).map(Number), order: f.order, chances: f.chances };
     case "council":

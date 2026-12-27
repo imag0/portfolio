@@ -295,18 +295,33 @@ html:has(.phone) { font-size: 13px; }
   .question p { font-size: 1.25rem; font-weight: 500; line-height: 1.32; margin-top: .4rem; text-wrap: pretty; }
   .question em { display: inline-grid; place-items: center; min-width: 3rem; height: 3rem; margin-top: .5rem; padding: 0 .5rem; border-radius: 1.5rem; background: #ffd23e; border: .16rem solid var(--color-ink); font: 900 1.9rem/1 var(--font-display); }
 
-  .speed { display: grid; place-content: center; justify-items: center; gap: .4rem; width: 100%; flex: 1 1 0; min-height: min(18rem, 40dvh); border-radius: 1.6rem; color: #ffffff; touch-action: none; background: var(--color-green); }
-  .speed strong { font: 900 5.2rem/.9 var(--font-display); }
-  .speed span { font-size: 1.25rem; font-weight: 600; }
-  .speed.tap { background: linear-gradient(0deg, var(--color-green) calc(var(--k) * 100%), #54606b 0); }
-  .speed.tap:active { filter: brightness(1.12); }
-  .speed.signal.ready { background: var(--color-ink); }
-  .speed.signal.wait, .speed.signal.early { background: var(--color-red); }
-  .kind-tap .question, .kind-quick .question, .kind-stop .question { margin-block: 0; }
-  .speed.safe { background: var(--color-ink); justify-items: stretch; padding-inline: 1.2rem; text-align: center; }
-  .speed.safe.run { background: #2b3440; }
-  .dial { position: relative; display: block; width: min(29rem, 84vw); height: 5.4rem; margin-block: 1rem; border-radius: .8rem; border: .24rem solid #ffffff; background: linear-gradient(90deg, #c01f33, #ff9d3c 27%, #ffd23e 38%, #2fbf6b 47% 53%, #ffd23e 62%, #ff9d3c 73%, #c01f33); }
-  .dial b { position: absolute; top: -1rem; bottom: -1rem; width: .7rem; margin-left: -.35rem; border-radius: .35rem; background: #ffffff; box-shadow: 0 0 0 .22rem var(--color-ink); }
+  .guess { flex: 1 1 0; min-height: 15rem; display: grid; align-content: center; gap: 1.6rem; }
+  .guess output { text-align: center; font: 900 6rem/1 var(--font-display); }
+  .guess input { appearance: none; width: 100%; height: 4rem; margin: 0; background: linear-gradient(var(--color-line), var(--color-line)) center / 100% 1rem no-repeat; touch-action: none; }
+  .guess input::-webkit-slider-thumb { appearance: none; width: 3.8rem; height: 3.8rem; border: .3rem solid #ffffff; border-radius: 50%; background: var(--color-green); box-shadow: 0 0 0 .19rem var(--color-ink); }
+  .guess input::-moz-range-thumb { width: 3.2rem; height: 3.2rem; border: .3rem solid #ffffff; border-radius: 50%; background: var(--color-green); box-shadow: 0 0 0 .19rem var(--color-ink); }
+  .guess div { display: flex; gap: .6rem; }
+  .guess div button { flex: 1 1 0; height: 4rem; border: .19rem solid var(--color-ink); border-radius: .9rem; font: 900 1.8rem/1 var(--font-display); }
+  .kind-guess .question, .kind-judges .question { margin-block: 0; }
+  .judges { flex: 1 1 0; display: grid; align-content: center; gap: .8rem; }
+  .judges > div { display: grid; grid-template-columns: 4.4rem 1fr 4.4rem; align-items: center; gap: .7rem; padding: .5rem; border: .19rem solid var(--color-line); border-radius: 1.1rem; }
+  .judges button { height: 4.4rem; border: .19rem solid var(--color-ink); border-radius: .9rem; font: 900 2.8rem/1 var(--font-display); }
+  .judges button:disabled { opacity: .25; }
+  .judges b { display: block; text-align: center; font-size: 1.3rem; line-height: 1.15; }
+  .judges i { display: flex; justify-content: center; gap: .25rem; min-height: 1.7rem; margin-top: .4rem; }
+  .judges em { width: 1.75rem; height: 1.25rem; align-self: center; border: .14rem solid var(--color-ink); border-radius: .2rem; background: linear-gradient(153deg, #ffd23e 49%, transparent 0), linear-gradient(207deg, #ffd23e 49%, #e0a100 0); }
+  .puzzle { flex: 1 1 0; min-height: 16rem; display: grid; align-content: center; justify-items: center; gap: 1.2rem; padding: 1rem; border-radius: 1.6rem; background: #0f6b3f; color: #ffffff; touch-action: manipulation; }
+  .puzzle strong { font: 900 2.5rem/1.05 var(--font-display); text-align: center; }
+  .puzzle span { font-size: 1.2rem; font-weight: 600; }
+  .codes { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; width: 100%; max-width: 26rem; }
+  .notes { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; width: 100%; max-width: 26rem; }
+  .codes button, .notes button { height: 4.2rem; border: 0; border-radius: .8rem; background: #ffffff; color: var(--color-ink); font: 900 1.9rem/1 var(--font-display); }
+  .notes button { height: 5rem; background: #d8efd9; }
+  .notes button[aria-pressed="true"] { background: #ffd23e; transform: translateY(-.35rem); }
+  .codes button:disabled { opacity: .3; }
+  .codes button.right { opacity: 1; background: #ffd23e; }
+  .puzzle .give { width: 100%; max-width: 26rem; height: 4rem; border: 0; border-radius: .9rem; background: #ffffff; color: var(--color-ink); font-size: 1.5rem; font-weight: 800; }
+  .puzzle .give:disabled { opacity: .5; }
 
   /* ---------- где я ---------- */
   .here { display: flex; align-items: center; gap: .55rem; padding: .4rem 1rem .45rem; font-size: 1.15rem; font-weight: 500; line-height: 1.15; background: #eef3f6; border-bottom: .12rem solid var(--color-line); }
@@ -317,7 +332,7 @@ html:has(.phone) { font-size: 13px; }
   .map-ring { transform-box: fill-box; transform-origin: center; animation: here 1.4s ease-in-out infinite; }
   @keyframes here { 50% { transform: scale(1.35); opacity: .45; } }
 
-  .phone:has(.kind-build) .property, .phone:has(.kind-bet) .property, .phone:has(.stack.many) .mission, .phone:has(.kind-pay) .mission, .phone:has(.kind-tap) .mission, .phone:has(.kind-quick) .mission, .phone:has(.kind-stop) .mission { display: none; }
+  .phone:has(.kind-build) .property, .phone:has(.kind-bet) .property, .phone:has(.stack.many) .mission, .phone:has(.kind-pay) .mission, .phone:has(.kind-guess) .mission, .phone:has(.kind-judges) .mission { display: none; }
   .phone:has(.kind-build) .decision, .phone:has(.kind-bet) .decision { padding-top: .5rem; }
   .kind-bet .question em { position: absolute; right: 0; top: 0; margin: 0; }
 
@@ -328,6 +343,8 @@ html:has(.phone) { font-size: 13px; }
   .lot button:disabled { opacity: .25; }
   .lot b { display: block; font-size: 1.12rem; line-height: 1.12; }
   .lot small { display: block; font-size: 1rem; line-height: 1.2; font-weight: 500; }
+  .lot small span { margin-right: .45rem; font-weight: 800; }
+  .lot small .taken { color: var(--color-green); }
   .lot i { display: flex; gap: .25rem; margin-block: .25rem; }
   .lot em { flex: 1 1 0; height: .75rem; border-radius: .2rem; box-shadow: inset 0 0 0 .12rem var(--color-line); }
   .lot em.had { background: var(--color-ink); box-shadow: none; }

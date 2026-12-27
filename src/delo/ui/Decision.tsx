@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DISTRICTS } from "../board";
-import type { CellChoice, PlayingCard, Prompt, Source } from "../types";
+import type { CellChoice, Lot, PlayingCard, Prompt, Source } from "../types";
 import { money, useSeconds } from "./common";
 
 type Send = (move: { key?: string; a: string; v?: unknown }) => Promise<{ data: { ok: true } } | { error: string }>;
@@ -70,8 +70,10 @@ function Body({ prompt, answer, sent, onSly }: { prompt: Prompt; answer: Answer;
       return <Building prompt={prompt} answer={answer} sent={sent} />;
     case "bet":
       return <Bet prompt={prompt} answer={answer} sent={sent} />;
-    case "stop":
-      return <Stopper sent={sent} onDone={(miss) => answer("score", miss)} />;
+    case "guess":
+      return <Guess prompt={prompt} answer={answer} sent={sent} />;
+    case "judges":
+      return <Judges prompt={prompt} answer={answer} sent={sent} />;
     case "throw":
       return <Throw label={prompt.label ?? "Зажми и отпусти"} sent={sent} onThrow={(power) => answer("throw", power)} />;
     case "choice":
@@ -162,10 +164,6 @@ function Body({ prompt, answer, sent, onSly }: { prompt: Prompt; answer: Answer;
           </div>
         </>
       );
-    case "tap":
-      return <Tapper seconds={prompt.seconds} sent={sent} onDone={(n) => answer("score", n)} />;
-    case "quick":
-      return <Signal sent={sent} onDone={(ms) => answer("score", ms)} />;
     case "rps":
       return (
         <div className="hands">
@@ -185,7 +183,9 @@ function Body({ prompt, answer, sent, onSly }: { prompt: Prompt; answer: Answer;
 export function Building({ prompt, answer, sent }: { prompt: Pick<Extract<Prompt, { kind: "build" }>, "lots" | "clean">; answer: Answer; sent: boolean }) {
   const [plan, setPlan] = useState<Record<number, number>>({});
   const of = (id: number) => plan[id] ?? 0;
-  const cost = prompt.lots.reduce((n, l) => n + l.cost * of(l.id), 0);
+  /** сколько стоят n следующих этажей: каждый дороже прошлого */
+  const sum = (l: Lot, n: number) => l.costs.slice(0, n).reduce((x, y) => x + y, 0);
+  const cost = prompt.lots.reduce((n, l) => n + sum(l, of(l.id)), 0);
   const count = prompt.lots.reduce((n, l) => n + of(l.id), 0);
   const left = prompt.clean - cost;
   const all = () => {
@@ -193,10 +193,11 @@ export function Building({ prompt, answer, sent }: { prompt: Pick<Extract<Prompt
     let rest = prompt.clean;
     // по этажу каждому, пока хватает: так дань растёт быстрее всего
     for (;;) {
-      const lot = prompt.lots.filter((l) => l.level + (next[l.id] ?? 0) < l.max && l.cost <= rest).sort((a, b) => a.level + (next[a.id] ?? 0) - b.level - (next[b.id] ?? 0) || b.cost - a.cost)[0];
+      const price = (l: Lot) => l.costs[next[l.id] ?? 0];
+      const lot = prompt.lots.filter((l) => price(l) <= rest).sort((a, b) => a.level + (next[a.id] ?? 0) - b.level - (next[b.id] ?? 0) || price(b) - price(a))[0];
       if (!lot) break;
+      rest -= price(lot);
       next[lot.id] = (next[lot.id] ?? 0) + 1;
-      rest -= lot.cost;
     }
     setPlan(next);
   };
@@ -216,16 +217,22 @@ export function Building({ prompt, answer, sent }: { prompt: Pick<Extract<Prompt
                 ))}
               </i>
               <small>
-                {money(l.cost)} за этаж, дань {of(l.id) ? `${money(l.rents[0])} → ${money(l.rents[of(l.id)])}` : money(l.rents[0])}
+                Этажи: {l.costs.map((x, i) => (
+                  <span key={i} className={i < of(l.id) ? "taken" : ""}>
+                    {money(x)}
+                  </span>
+                ))}
+                <br />
+                Дань {of(l.id) ? `${money(l.rents[0])} → ${money(l.rents[of(l.id)])}` : money(l.rents[0])}
               </small>
             </span>
-            <button type="button" aria-label={`Добавить этаж: ${l.name}`} disabled={sent || l.level + of(l.id) >= l.max || l.cost > left} onClick={() => setPlan({ ...plan, [l.id]: of(l.id) + 1 })}>
+            <button type="button" aria-label={`Добавить этаж: ${l.name}`} disabled={sent || !(l.costs[of(l.id)] <= left)} onClick={() => setPlan({ ...plan, [l.id]: of(l.id) + 1 })}>
               +
             </button>
           </div>
         ))}
       </div>
-      <button type="button" className="btn" disabled={sent || !prompt.lots.some((l) => l.level + of(l.id) < l.max && l.cost <= left)} onClick={all}>
+      <button type="button" className="btn" disabled={sent || !prompt.lots.some((l) => l.costs[of(l.id)] <= left)} onClick={all}>
         На все деньги
       </button>
       <div className="stack two">
@@ -268,115 +275,64 @@ function Bet({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "bet" }
   );
 }
 
-/** Взлом сейфа: стрелка бегает по шкале, остановить её надо в центре. */
-export function Stopper({ sent, label = "Точность взлома", onDone }: { sent: boolean; label?: string; onDone: (miss: number) => void }) {
-  const [stage, setStage] = useState<"ready" | "run" | "done">("ready");
-  const [at, setAt] = useState(-1);
-  const start = useRef(0);
-  const where = () => Math.sin(((performance.now() - start.current) / 1000) * 3.6 - Math.PI / 2);
-  useEffect(() => {
-    if (stage !== "run") return;
-    let frame = 0;
-    const step = () => {
-      setAt(where());
-      frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [stage]);
-  const press = () => {
-    if (sent || stage === "done") return;
-    if (stage === "ready") {
-      start.current = performance.now();
-      return setStage("run");
-    }
-    const x = where();
-    setAt(x);
-    setStage("done");
-    navigator.vibrate?.(40);
-    onDone(Math.min(1000, Math.round(Math.abs(x) * 1000)));
-  };
+/** Ответ числом: бегунок для грубой прикидки, кнопки для точной. */
+function Guess({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "guess" }>; answer: Answer; sent: boolean }) {
+  const { min, max, step } = prompt;
+  const year = max < 2100 && min > 1800;
+  const [value, setValue] = useState(Math.round((min + max) / 2 / step) * step);
+  const set = (n: number) => setValue(Math.min(max, Math.max(min, Math.round(n))));
+  const text = year ? String(value) : value.toLocaleString("ru-RU").replace(/\s/g, " ");
   return (
-    <button type="button" className={`speed safe ${stage}`} disabled={sent} onPointerDown={press} onKeyDown={(e) => e.key === " " && !e.repeat && press()}>
-      <strong>{stage === "ready" ? "Начать" : stage === "run" ? "Стоп!" : `${((1 - Math.abs(at)) * 100).toFixed(1).replace(".", ",")}%`}</strong>
-      <i className="dial" aria-hidden="true">
-        <b style={{ left: `${50 + at * 48}%` }} />
-      </i>
-      <span>{stage === "ready" ? "Нажми, и стрелка побежит" : stage === "run" ? "Жми, когда стрелка в зелёном" : label}</span>
-    </button>
+    <>
+      <div className="guess">
+        <output aria-live="polite">{text}</output>
+        <input type="range" aria-label="Твой ответ" min={min} max={max} step={1} value={value} disabled={sent} onChange={(e) => set(Math.round(Number(e.target.value) / step) * step)} />
+        <div>
+          {[-step, -1, 1, step].filter((x, i, all) => all.indexOf(x) === i).map((x) => (
+            <button key={x} type="button" disabled={sent} aria-label={`${x > 0 ? "Больше" : "Меньше"} на ${Math.abs(x)}`} onClick={() => set(value + x)}>
+              {x > 0 ? `+${x}` : `−${-x}`}
+            </button>
+          ))}
+        </div>
+      </div>
+      <button type="button" className="btn main" disabled={sent} onClick={() => answer("guess", value)}>
+        Мой ответ: {text}
+      </button>
+    </>
   );
 }
 
-/** Натапать как можно больше. Часы идут с первого касания. */
-export function Tapper({ seconds, sent, onDone }: { seconds: number; sent: boolean; onDone: (count: number) => void }) {
-  const [count, setCount] = useState(0);
-  const [left, setLeft] = useState<number | null>(null);
-  const total = useRef(0);
-  const end = useRef(0);
-  const running = left !== null && !sent;
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => {
-      const rest = end.current - performance.now();
-      setLeft(Math.max(0, rest));
-      if (rest > 0) return;
-      clearInterval(timer);
-      onDone(total.current);
-    }, 80);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- таймер один на всю попытку
-  }, [running]);
-  const hit = () => {
-    if (sent) return;
-    if (left === null) {
-      end.current = performance.now() + seconds * 1000;
-      setLeft(seconds * 1000);
-    } else if (performance.now() > end.current) return;
-    total.current++;
-    setCount(total.current);
-    navigator.vibrate?.(8);
-  };
+/** Шесть конвертов на трёх судей: разложить и отдать разом. */
+function Judges({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "judges" }>; answer: Answer; sent: boolean }) {
+  const [gifts, setGifts] = useState(() => prompt.names.map(() => 0));
+  const left = prompt.envelopes - gifts.reduce((n, x) => n + x, 0);
+  const add = (j: number, n: number) => setGifts(gifts.map((x, i) => (i === j ? x + n : x)));
   return (
-    <button type="button" className="speed tap" disabled={sent} style={{ "--k": left === null ? 1 : left / (seconds * 1000) } as React.CSSProperties} onPointerDown={hit} onKeyDown={(e) => e.key === " " && !e.repeat && hit()}>
-      <strong>{left === null ? "Тапай!" : count}</strong>
-      <span>{sent ? "Время вышло" : left === null ? "Время пойдёт с первого касания" : `${Math.ceil(left / 1000)} с`}</span>
-    </button>
-  );
-}
-
-/** Нажать, как только позеленеет. Раньше времени — фальстарт. */
-export function Signal({ sent, onDone }: { sent: boolean; onDone: (ms: number) => void }) {
-  const [stage, setStage] = useState<"ready" | "wait" | "go" | "early">("ready");
-  const shown = useRef(0);
-  useEffect(() => {
-    if (stage !== "wait") return;
-    const timer = setTimeout(() => {
-      setStage("go");
-      navigator.vibrate?.(60);
-    }, 1600 + Math.random() * 3000);
-    return () => clearTimeout(timer);
-  }, [stage]);
-  // время считаем с кадра, на котором зелёный действительно появился
-  useEffect(() => {
-    if (stage !== "go") return;
-    const frame = requestAnimationFrame(() => (shown.current = performance.now()));
-    return () => cancelAnimationFrame(frame);
-  }, [stage]);
-  const press = () => {
-    if (sent || stage === "early") return;
-    if (stage === "ready") return setStage("wait");
-    if (stage === "wait") {
-      setStage("early");
-      return onDone(9999);
-    }
-    onDone(Math.max(1, Math.round(performance.now() - (shown.current || performance.now()))));
-  };
-  const words = { ready: ["Готов?", "Нажми и жди зелёного"], wait: ["Жди…", "Рано нажмёшь и проиграешь"], go: ["БЕЙ!", ""], early: ["Рано!", "Фальстарт"] }[stage];
-  return (
-    <button type="button" className={`speed signal ${stage}`} disabled={sent} onPointerDown={press} onKeyDown={(e) => e.key === " " && !e.repeat && press()}>
-      <strong>{words[0]}</strong>
-      <span>{words[1]}</span>
-    </button>
+    <>
+      <div className="judges">
+        {prompt.names.map((name, j) => (
+          <div key={name}>
+            <button type="button" aria-label={`Забрать конверт: ${name}`} disabled={sent || !gifts[j]} onClick={() => add(j, -1)}>
+              −
+            </button>
+            <span>
+              <b>{name}</b>
+              <i aria-label={`Конвертов: ${gifts[j]}`}>
+                {Array.from({ length: gifts[j] }, (_, i) => (
+                  <em key={i} />
+                ))}
+              </i>
+            </span>
+            <button type="button" aria-label={`Дать конверт: ${name}`} disabled={sent || !left} onClick={() => add(j, 1)}>
+              +
+            </button>
+          </div>
+        ))}
+      </div>
+      <button type="button" className="btn main" disabled={sent || left > 0} onClick={() => answer("bribe", gifts)}>
+        {left ? `Осталось конвертов: ${left}` : "Занести"}
+      </button>
+    </>
   );
 }
 

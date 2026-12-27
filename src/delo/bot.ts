@@ -1,6 +1,7 @@
 import { CELLS, pointsOf } from "./board";
 import { MISSIONS, type MissionId } from "./content";
 import { hasDistrict, pl, priceNow, priceOf, rentOf, worthOf } from "./engine";
+import { QUIZ } from "./quiz";
 import type { Action, Game, Prompt, Rng } from "./types";
 
 /** «Подсадной»: осторожный, но живой соперник. Он же играет в симуляциях и вместо отошедшего игрока. */
@@ -27,10 +28,10 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       let left = p.clean - 250;
       // строим ровно: сперва самую отстающую точку
       for (let guard = 0; guard < 12; guard++) {
-        const lot = prompt.lots.filter((x) => x.level + (plan[x.id] ?? 0) < x.max && x.cost <= left).sort((a, b) => a.level + (plan[a.id] ?? 0) - b.level - (plan[b.id] ?? 0) || b.cost - a.cost)[0];
+        const lot = prompt.lots.filter((x) => x.costs[plan[x.id] ?? 0] <= left).sort((a, b) => a.level + (plan[a.id] ?? 0) - b.level - (plan[b.id] ?? 0) || b.costs[0] - a.costs[0])[0];
         if (!lot) break;
+        left -= lot.costs[plan[lot.id] ?? 0];
         plan[lot.id] = (plan[lot.id] ?? 0) + 1;
-        left -= lot.cost;
       }
       return Object.keys(plan).length ? { a: "build", v: plan } : { a: "back" };
     }
@@ -107,12 +108,17 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     case "cards":
       if (prompt.double && prompt.total >= 9 && prompt.total <= 11 && chance(nerve)) return { a: "double" };
       return { a: prompt.total < 17 ? "hit" : "stand" };
-    case "tap":
-      return { a: "score", v: 24 + Math.floor(rnd() * 16) };
-    case "stop":
-      return { a: "score", v: Math.floor(rnd() * rnd() * 600) };
-    case "quick":
-      return { a: "score", v: chance(0.06) ? 9999 : 260 + Math.floor(rnd() * 330) };
+    case "guess": {
+      // подсадной знает жизнь примерно: промахивается, но не из космоса
+      const f = g.stack.at(-1);
+      const truth = f && "quiz" in f && f.quiz !== undefined ? QUIZ[f.quiz].answer : (prompt.min + prompt.max) / 2;
+      const guess = truth + (rnd() + rnd() - 1) * (prompt.max - prompt.min) * 0.35;
+      return { a: "guess", v: Math.min(prompt.max, Math.max(prompt.min, Math.round(guess))) };
+    }
+    case "judges": {
+      const plan = [[2, 2, 2], [3, 3, 0], [3, 2, 1], [4, 1, 1], [1, 2, 3], [0, 3, 3], [3, 0, 3], [2, 4, 0]][Math.floor(rnd() * 8)];
+      return { a: "bribe", v: plan };
+    }
     case "rps":
       return { a: "choose", v: ["rock", "scissors", "paper"][Math.floor(rnd() * 3)] };
   }
@@ -142,8 +148,10 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       return choose(p.debt < 400 && chance(0.5) ? "loan" : "sell", "sell", "loan");
     case "duel":
       if (f.stage === "bet") return chance(0.6) ? choose(chance(0.5) ? String(f.a) : String(f.b)) : choose("pass");
+      if (f.stage === "play" && f.game === "safes") return choose((f.loot?.[pid]?.sum ?? 0) >= 350 + nerve * 200 ? "stop" : "open");
       return prompt.kind === "choice" ? { a: "choose", v: prompt.options[Math.floor(rnd() * prompt.options.length)].id } : choose();
     case "brawl":
+      if (f.game === "safes") return choose((f.loot?.[pid]?.sum ?? 0) >= 350 + nerve * 200 ? "stop" : "open");
       return choose(chance(0.5) ? "heads" : "tails");
     case "casino":
       if (f.stage === "door") return choose(...(chance(0.5 + nerve / 2) ? ["play"] : []), "pass");
@@ -164,6 +172,11 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
     case "robbed": {
       const who = prompt.kind === "choice" ? prompt.options.filter((o) => o.id !== "pass") : [];
       return who.length && chance(nerve * 0.7) ? { a: "choose", v: who[Math.floor(rnd() * who.length)].id } : choose("pass");
+    }
+    case "fate": {
+      // чаще первая дорога: она смелее; если просят денег, а их нет, вторая
+      const ways = prompt.kind === "choice" ? prompt.options : [];
+      return { a: "choose", v: ways[chance(0.35 + nerve * 0.4) ? 0 : ways.length - 1].id };
     }
     case "takeover":
       return choose(...(chance(0.8) ? ["take"] : []), "pass");

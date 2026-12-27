@@ -47,10 +47,10 @@ export function simulate(seed: number, players: number, check?: (g: Game) => voi
     for (const p of g.players) {
       const list = errandsFor(g, p.id);
       if (!list || rnd() > 0.12) continue;
-      const lot = list.lots.find((l) => l.level < l.max && l.cost <= list.clean);
+      const lot = list.lots.find((l) => l.costs[0] <= list.clean);
       if (lot && rnd() < 0.5) errand(g, p.id, { key: list.key, a: "raise", v: { [lot.id]: 1 } });
       else if (list.free && list.spots.length && rnd() < 0.5) errand(g, p.id, { key: list.key, a: "ambush", v: list.spots[Math.floor(rnd() * list.spots.length)].id });
-      else if (list.free) errand(g, p.id, { key: list.key, a: "errand", v: list.job.game === "cups" ? Number(rnd() < 0.6) : list.job.game === "tap" ? 25 : Math.floor(200 + rnd() * 300) });
+      else if (list.free) errand(g, p.id, { key: list.key, a: "errand", v: list.job.game === "safe" ? 1 + Math.floor(rnd() * 5) : Number(rnd() < 0.7) });
     }
     // и пакостят с телефона, в свой ход и в чужой
     for (const p of g.players) if (rnd() < 0.08) {
