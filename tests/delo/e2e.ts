@@ -257,9 +257,9 @@ async function answer(phone: Phone): Promise<boolean> {
       await ask.locator(".guess div button").last().click({ timeout: 800 });
       await shot(page, "phone-guess-set");
       await ask.locator(".btn.main").click({ timeout: 800 });
-    } else if (kind === "judges") {
-      for (let i = 0; i < 6; i++) await ask.locator("[aria-label^='Дать конверт']").nth(Math.floor(Math.random() * 3)).click({ timeout: 800 });
-      await shot(page, "phone-judges-set");
+    } else if (kind === "order") {
+      for (let i = 0; i < 4; i++) await ask.locator(".order [aria-pressed='false']").first().click({ timeout: 800 });
+      await shot(page, "phone-order-set");
       await ask.locator(".btn.main").click({ timeout: 800 });
     } else if (kind === "pay" && Math.random() < 0.4 && (await ask.locator(".stack .btn").count())) {
       await ask.locator(".stack .btn").first().click({ timeout: 800 });

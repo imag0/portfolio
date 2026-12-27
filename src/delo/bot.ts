@@ -115,9 +115,13 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       const guess = truth + (rnd() + rnd() - 1) * (prompt.max - prompt.min) * 0.35;
       return { a: "guess", v: Math.min(prompt.max, Math.max(prompt.min, Math.round(guess))) };
     }
-    case "judges": {
-      const plan = [[2, 2, 2], [3, 3, 0], [3, 2, 1], [4, 1, 1], [1, 2, 3], [0, 3, 3], [3, 0, 3], [2, 4, 0]][Math.floor(rnd() * 8)];
-      return { a: "bribe", v: plan };
+    case "order": {
+      // помнит порядок не твёрдо: иногда путает соседей
+      const f = g.stack.at(-1);
+      const mix = f && "mix" in f && f.mix ? f.mix : prompt.items.map((_, i) => i);
+      const at = mix.map((_, i) => i).sort((a, b) => mix[a] - mix[b]);
+      for (let i = 0; i + 1 < at.length; i++) if (chance(0.3)) [at[i], at[i + 1]] = [at[i + 1], at[i]];
+      return { a: "order", v: at };
     }
     case "rps":
       return { a: "choose", v: ["rock", "scissors", "paper"][Math.floor(rnd() * 3)] };

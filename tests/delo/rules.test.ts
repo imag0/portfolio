@@ -1,10 +1,11 @@
+import { mistakes, ORDERS } from "../../src/delo/order";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ALLEYS, CASINO, CELLS, FERRY, before, moved, DISTRICTS, RING_PATH, RING_SIZE, POINTS, bypassed, pointsOf } from "../../src/delo/board";
 import { HORSE_PAYS, MISHAPS, ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, DISTRICT_PERKS, EVENTS, HORSES, JOBS, LAWS, MISSIONS, PIECES, type LawId, type PieceId } from "../../src/delo/content";
 import {
   AMBUSH, BANANA, BET, CHEAT_FINE, ERRAND, errand, errandsFor, wage, COLLECT, COUNCIL_EVERY, JACK, TICKET, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, rentMax, rentParts, POCKET, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentFor, rentOf, sellPrice, settle, startGame, total,
-  log, waiting, washOf, worthOf, sly, slyFor, runPlots, routeOf, rewardOf, donDeal, DON, DOUBLE, FERRY_CUT, baseRent, buildCost, dealPrices, plainPrices, priceOf, siren, SAFES, SIRENS, ENVELOPES, tableFor, letsPass, dealFacts, DEAL_EVERY, PASS_FOR, BIRDS, FAKE, CREDIT, BANQUET,
+  log, waiting, washOf, worthOf, sly, slyFor, runPlots, routeOf, rewardOf, donDeal, DON, DOUBLE, FERRY_CUT, baseRent, buildCost, dealPrices, plainPrices, priceOf, siren, SAFES, SIRENS, tableFor, letsPass, dealFacts, DEAL_EVERY, PASS_FOR, BIRDS, FAKE, CREDIT, BANQUET,
 } from "../../src/delo/engine";
 import { hash, newKey, seal, unseal } from "../../src/delo/seal";
 import { canUndo, listening, tick, type Inbox } from "../../src/delo/tick";
@@ -75,7 +76,7 @@ const plot = (g: Game, id: number, what: string, on?: number, random: Rng = rnd)
 const offers = (g: Game, id: number) => slyFor(g, id)!.acts.map((a) => a.id);
 /** Какой-нибудь годный ответ на любой вопрос: из выбора последний. */
 const anyMove = (p: Prompt) =>
-  p.kind === "choice" ? { a: "choose", v: p.options.at(-1)!.id } : p.kind === "pay" ? { a: "pay", v: p.clean ? "clean" : p.dirty ? "dirty" : "mix" } : p.kind === "cells" ? { a: "choose", v: String(p.cells[0].id) } : p.kind === "bet" ? { a: "pass" } : p.kind === "build" ? { a: "back" } : p.kind === "cards" ? { a: "stand" } : p.kind === "guess" ? { a: "guess", v: p.min } : p.kind === "judges" ? { a: "bribe", v: [2, 2, 2] } : { a: "choose", v: p.kind === "rps" ? "rock" : 1 };
+  p.kind === "choice" ? { a: "choose", v: p.options.at(-1)!.id } : p.kind === "pay" ? { a: "pay", v: p.clean ? "clean" : p.dirty ? "dirty" : "mix" } : p.kind === "cells" ? { a: "choose", v: String(p.cells[0].id) } : p.kind === "bet" ? { a: "pass" } : p.kind === "build" ? { a: "back" } : p.kind === "cards" ? { a: "stand" } : p.kind === "guess" ? { a: "guess", v: p.min } : p.kind === "order" ? { a: "order", v: [0, 1, 2, 3] } : { a: "choose", v: p.kind === "rps" ? "rock" : 1 };
 /** Разборка посреди игры. */
 const fight = (g: Game, a: number, b: number, game: DuelGame, more: object = {}) =>
   put(g, { t: "duel", a, b, reason: { kind: "rent", cell: 3, amount: 100 }, stage: "play", options: [], game, bets: {}, until: 0, tries: 0, rolls: {}, picks: {}, hands: {}, deck: [], wins: 0, ...more } as Frame);
@@ -725,19 +726,25 @@ describe("9. Разборки", () => {
     }
     assert.ok(QUIZ.length >= 50 && new Set(QUIZ.map((q) => q.text)).size === QUIZ.length);
   });
-  it("судьи: каждый за того, кто занёс больше, конвертов ровно шесть", () => {
+  it("по порядку: телефон не знает верного порядка, выигрывает тот, у кого меньше ошибок", () => {
     const { g, a, b } = table();
-    fight(g, a.id, b.id, "judges");
-    for (const junk of [[6, 1, 0], [2, 2], [7, -1, 0], [2, 2, 1], "3-3-0", null, [1.5, 1.5, 3]]) assert.equal(act(g, a.id, { a: "bribe", v: junk }, rnd), false, String(junk));
-    assert.equal(ENVELOPES, 6);
-    say(g, a.id, [3, 3, 0], rnd, "bribe");
-    assert.ok(!JSON.stringify(phoneView(g, b.id, b.tok, 0)).includes("3-3-0"));
-    say(g, b.id, [2, 2, 2], rnd, "bribe");
-    assert.equal(a.stats.duels, 1);
-    fight(g, a.id, b.id, "judges");
-    say(g, a.id, [2, 2, 2], rnd, "bribe");
-    say(g, b.id, [2, 2, 2], rnd, "bribe");
-    assert.equal(a.stats.duels + b.stats.duels, 1, "поровну: ещё раз");
+    const start = () => fight(g, a.id, b.id, "order", { quiz: 0, mix: [2, 0, 3, 1] });
+    start();
+    for (const junk of [[0, 1, 2], [0, 0, 1, 2], [0, 1, 2, 4], "0123", null, [0.5, 1, 2, 3]]) assert.equal(act(g, a.id, { a: "order", v: junk }, rnd), false, String(junk));
+    const p = ask(g, a.id);
+    assert.ok(p.kind === "order");
+    assert.deepEqual(p.items, [2, 0, 3, 1].map((i) => ORDERS[0].items[i]), "вещи перемешаны");
+    assert.ok(!("mix" in p));
+    say(g, a.id, [1, 3, 0, 2], rnd, "order");
+    assert.ok(!JSON.stringify(phoneView(g, b.id, b.tok, 0)).includes("0123"), "чужой ответ не виден");
+    say(g, b.id, [0, 1, 2, 3], rnd, "order");
+    assert.equal(a.stats.duels, 1, "у первого всё верно");
+    start();
+    say(g, a.id, [1, 3, 0, 2], rnd, "order");
+    say(g, b.id, [1, 3, 0, 2], rnd, "order");
+    assert.equal(a.stats.duels + b.stats.duels, 1, "поровну: новая задача");
+    assert.deepEqual([mistakes([0, 1, 2, 3]), mistakes([1, 0, 2, 3]), mistakes([3, 2, 1, 0])], [0, 1, 6]);
+    assert.ok(ORDERS.length >= 30 && ORDERS.every((q) => q.items.length === 4 && new Set(q.items).size === 4 && q.items.every((x) => x.length <= 32)));
   });
   it("сейфы: шанс сирены показан честно, завыло — мешок пустой", () => {
     const { g, a, b } = table();
@@ -806,7 +813,7 @@ describe("9. Разборки", () => {
     for (let guard = 0; g.stack.at(-1)!.t === "brawl" && guard < 200; guard++) {
       const id = waiting(g)[0];
       const prompt = ask(g, id);
-      act(g, id, prompt.kind === "guess" ? { a: "guess", v: prompt.min + id } : prompt.kind === "judges" ? { a: "bribe", v: [id, 6 - id, 0] } : anyMove(prompt), random);
+      act(g, id, prompt.kind === "guess" ? { a: "guess", v: prompt.min + id } : prompt.kind === "order" ? { a: "order", v: id % 2 ? [0, 1, 2, 3] : [3, 2, 1, 0] } : anyMove(prompt), random);
     }
     assert.equal(g.players.reduce((n, p) => n + p.dirty, 0) - before, f.pot);
   });
@@ -821,8 +828,8 @@ describe("9. Разборки", () => {
     // выбирает хозяин, и только из игр на голову
     assert.equal(ask(g, a.id), null);
     assert.equal(ids(ask(g, b.id)).length, 2);
-    assert.ok(f.options.every((x) => ["guess", "stash", "judges"].includes(x)));
-    f.options = ["stash", "judges"];
+    assert.ok(f.options.every((x) => ["guess", "stash", "order"].includes(x)));
+    f.options = ["stash", "order"];
     say(g, b.id, "stash");
     for (const p of [g.players[2], g.players[3]]) say(g, p.id, "pass");
     const keys: string[] = [];
@@ -1322,12 +1329,12 @@ describe("Новое: выбор, поручения, новости, фигур
       say(g, a.id, "duel", seeded(i));
       for (const x of (g.stack.at(-1) as Extract<Frame, { t: "duel" }>).options) kinds.add(x);
     }
-    assert.deepEqual([...kinds].sort(), ["dice", "guess", "judges", "ochko", "rps", "safes", "stash"]);
+    assert.deepEqual([...kinds].sort(), ["dice", "guess", "ochko", "order", "rps", "safes", "stash"]);
     for (const old of [{ stage: "play", game: "tap", options: ["tap", "dice"] }, { stage: "pick", game: null, options: ["quick", "stop"] }]) {
       fight(g, a.id, b.id, "dice");
       Object.assign(g.stack.at(-1)!, old, { picks: { [a.id]: "31" } });
       const fixed = upgrade(JSON.parse(JSON.stringify(g)) as Game);
-      assert.deepEqual(ids(ask(fixed, a.id)), ["stash", "judges"]);
+      assert.deepEqual(ids(ask(fixed, a.id)), ["stash", "order"]);
       assert.deepEqual(upgrade(structuredClone(fixed)), fixed);
     }
     put(g, { t: "brawl", game: "dice", pot: 500, alive: g.players.map((p) => p.id), rolls: {}, picks: {}, hands: {}, deck: [], tries: 0 });
@@ -1336,7 +1343,7 @@ describe("Новое: выбор, поручения, новости, фигур
     b.idle.job = 3;
     const fixed = upgrade(JSON.parse(JSON.stringify(g)) as Game);
     assert.equal(waiting(fixed).length, 4);
-    assert.equal(ask(fixed, a.id).kind, "judges");
+    assert.equal(ask(fixed, a.id).kind, "order");
     assert.deepEqual(fixed.deck.events, []);
     assert.equal(pl(fixed, b.id).idle.job, 0);
   });

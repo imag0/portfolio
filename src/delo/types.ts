@@ -2,8 +2,8 @@ import type { CardKind, LawId, MishapKind, MissionId, NewsId, PieceId } from "./
 
 export type Mode = "fast" | "long";
 export type Source = "clean" | "dirty" | "mix";
-/** Игры, где скорость не важна. guess: чей ответ ближе; judges: конверты трём судьям; safes: вскрывай, пока не завыло. */
-export type Contest = "guess" | "judges" | "safes";
+/** Игры, где скорость не важна. guess: чей ответ ближе; order: расставить по порядку; safes: вскрывай, пока не завыло. */
+export type Contest = "guess" | "order" | "safes";
 export type DuelGame = "dice" | "ochko" | "rps" | "coin" | "stash" | Contest;
 /** Сейфы одного игрока: сколько набрал, сколько вскрыл. */
 export type Loot = { sum: number; n: number; done: boolean };
@@ -129,10 +129,13 @@ export type Frame = { n?: number } & (
       /** сколько раз подряд нападающий уже выиграл, когда на кону точка */
       wins: number;
       /** вопрос для «На глаз» */
+      /** номер вопроса «На глаз» или задачи «По порядку» */
       quiz?: number;
+      /** «По порядку»: как перемешаны вещи на телефонах */
+      mix?: number[];
       loot?: Record<number, Loot>;
     }
-  | { t: "brawl"; game: "dice" | "ochko" | "coin" | Contest; quiz?: number; loot?: Record<number, Loot>; pot: number; alive: number[]; rolls: Record<number, [number, number]>; picks: Record<number, string>; hands: Hands; deck: PlayingCard[]; tries: number }
+  | { t: "brawl"; game: "dice" | "ochko" | "coin" | Contest; quiz?: number; mix?: number[]; loot?: Record<number, Loot>; pot: number; alive: number[]; rolls: Record<number, [number, number]>; picks: Record<number, string>; hands: Hands; deck: PlayingCard[]; tries: number }
   | {
       /** общий стол: ставят все, кто хочет; pid — кто привёл */
       t: "casino";
@@ -197,7 +200,7 @@ export type Game = {
   step: number;
   log: Log[];
   logN: number;
-  deck: { events: number[]; alleys: number[]; jobs: number[]; quiz: number[] };
+  deck: { events: number[]; alleys: number[]; jobs: number[]; quiz: number[]; order: number[] };
   /** городская новость: меняет правила на два круга */
   news: { id: NewsId; district: number } | null;
   /** подложенные свиньи: клетка → чья */
@@ -249,7 +252,7 @@ export type Prompt = Base &
     | { kind: "cards"; hand: PlayingCard[]; total: number; dealer?: PlayingCard[]; /** сколько доплатить, чтобы удвоить ставку */ double?: number }
     | { kind: "rps" }
     | { kind: "guess"; min: number; max: number; step: number }
-    | { kind: "judges"; envelopes: number; names: string[] }
+    | { kind: "order"; items: string[] }
   );
 
 export type ErrandGame = "safe" | "change" | "cups";

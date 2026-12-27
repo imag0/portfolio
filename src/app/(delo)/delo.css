@@ -302,14 +302,12 @@ html:has(.phone) { font-size: 13px; }
   .guess input::-moz-range-thumb { width: 3.2rem; height: 3.2rem; border: .3rem solid #ffffff; border-radius: 50%; background: var(--color-green); box-shadow: 0 0 0 .19rem var(--color-ink); }
   .guess div { display: flex; gap: .6rem; }
   .guess div button { flex: 1 1 0; height: 4rem; border: .19rem solid var(--color-ink); border-radius: .9rem; font: 900 1.8rem/1 var(--font-display); }
-  .kind-guess .question, .kind-judges .question { margin-block: 0; }
-  .judges { flex: 1 1 0; display: grid; align-content: center; gap: .8rem; }
-  .judges > div { display: grid; grid-template-columns: 4.4rem 1fr 4.4rem; align-items: center; gap: .7rem; padding: .5rem; border: .19rem solid var(--color-line); border-radius: 1.1rem; }
-  .judges button { height: 4.4rem; border: .19rem solid var(--color-ink); border-radius: .9rem; font: 900 2.8rem/1 var(--font-display); }
-  .judges button:disabled { opacity: .25; }
-  .judges b { display: block; text-align: center; font-size: 1.3rem; line-height: 1.15; }
-  .judges i { display: flex; justify-content: center; gap: .25rem; min-height: 1.7rem; margin-top: .4rem; }
-  .judges em { width: 1.75rem; height: 1.25rem; align-self: center; border: .14rem solid var(--color-ink); border-radius: .2rem; background: linear-gradient(153deg, #ffd23e 49%, transparent 0), linear-gradient(207deg, #ffd23e 49%, #e0a100 0); }
+  .kind-guess .question, .kind-order .question { margin-block: 0; }
+  .order { flex: 1 1 0; display: grid; align-content: center; gap: .7rem; }
+  .order button { display: grid; grid-template-columns: 3.4rem 1fr; align-items: center; gap: .8rem; min-height: 4.6rem; padding: .5rem .9rem .5rem .6rem; border: .19rem solid var(--color-ink); border-radius: 1.1rem; text-align: left; font: 900 1.6rem/1.15 var(--font-display); }
+  .order b { display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border: .19rem dashed var(--color-line); border-radius: 50%; font-size: 1.9rem; }
+  .order [aria-pressed="true"] { background: #fff3c4; }
+  .order [aria-pressed="true"] b { border: .19rem solid var(--color-ink); background: var(--color-green); color: #ffffff; }
   .puzzle { flex: 1 1 0; min-height: 16rem; display: grid; align-content: center; justify-items: center; gap: 1.2rem; padding: 1rem; border-radius: 1.6rem; background: #0f6b3f; color: #ffffff; touch-action: manipulation; }
   .puzzle strong { font: 900 2.5rem/1.05 var(--font-display); text-align: center; }
   .puzzle span { font-size: 1.2rem; font-weight: 600; }
@@ -332,7 +330,7 @@ html:has(.phone) { font-size: 13px; }
   .map-ring { transform-box: fill-box; transform-origin: center; animation: here 1.4s ease-in-out infinite; }
   @keyframes here { 50% { transform: scale(1.35); opacity: .45; } }
 
-  .phone:has(.kind-build) .property, .phone:has(.kind-bet) .property, .phone:has(.stack.many) .mission, .phone:has(.kind-pay) .mission, .phone:has(.kind-guess) .mission, .phone:has(.kind-judges) .mission { display: none; }
+  .phone:has(.kind-build) .property, .phone:has(.kind-bet) .property, .phone:has(.stack.many) .mission, .phone:has(.kind-pay) .mission, .phone:has(.kind-guess) .mission, .phone:has(.kind-order) .mission { display: none; }
   .phone:has(.kind-build) .decision, .phone:has(.kind-bet) .decision { padding-top: .5rem; }
   .kind-bet .question em { position: absolute; right: 0; top: 0; margin: 0; }
 

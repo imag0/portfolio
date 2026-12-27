@@ -73,8 +73,8 @@ function Body({ prompt, answer, sent, onSly }: { prompt: Prompt; answer: Answer;
       return <Bet prompt={prompt} answer={answer} sent={sent} />;
     case "guess":
       return <Guess prompt={prompt} answer={answer} sent={sent} />;
-    case "judges":
-      return <Judges prompt={prompt} answer={answer} sent={sent} />;
+    case "order":
+      return <InOrder prompt={prompt} answer={answer} sent={sent} />;
     case "throw":
       return <Throw label={prompt.label ?? "Зажми и отпусти"} sent={sent} onThrow={(power) => answer("throw", power)} />;
     case "choice":
@@ -303,35 +303,25 @@ function Guess({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "gues
   );
 }
 
-/** Шесть конвертов на трёх судей: разложить и отдать разом. */
-function Judges({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "judges" }>; answer: Answer; sent: boolean }) {
-  const [gifts, setGifts] = useState(() => prompt.names.map(() => 0));
-  const left = prompt.envelopes - gifts.reduce((n, x) => n + x, 0);
-  const add = (j: number, n: number) => setGifts(gifts.map((x, i) => (i === j ? x + n : x)));
+/** Четыре вещи: нажимают по очереди, номер показывает место. Нажать ещё раз — убрать. */
+function InOrder({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "order" }>; answer: Answer; sent: boolean }) {
+  const [picked, setPicked] = useState<number[]>([]);
+  const left = prompt.items.length - picked.length;
   return (
     <>
-      <div className="judges">
-        {prompt.names.map((name, j) => (
-          <div key={name}>
-            <button type="button" aria-label={`Забрать конверт: ${name}`} disabled={sent || !gifts[j]} onClick={() => add(j, -1)}>
-              −
+      <div className="order">
+        {prompt.items.map((label, i) => {
+          const place = picked.indexOf(i) + 1;
+          return (
+            <button key={label} type="button" aria-pressed={place > 0} disabled={sent} onClick={() => setPicked(place ? picked.filter((x) => x !== i) : [...picked, i])}>
+              <b>{place || ""}</b>
+              <span>{label}</span>
             </button>
-            <span>
-              <b>{name}</b>
-              <i aria-label={`Конвертов: ${gifts[j]}`}>
-                {Array.from({ length: gifts[j] }, (_, i) => (
-                  <em key={i} />
-                ))}
-              </i>
-            </span>
-            <button type="button" aria-label={`Дать конверт: ${name}`} disabled={sent || !left} onClick={() => add(j, 1)}>
-              +
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
-      <button type="button" className="btn main" disabled={sent || left > 0} onClick={() => answer("bribe", gifts)}>
-        {left ? `Осталось конвертов: ${left}` : "Занести"}
+      <button type="button" className="btn main" disabled={sent || left > 0} onClick={() => answer("order", picked)}>
+        {left ? `Осталось расставить: ${left}` : "Готово"}
       </button>
     </>
   );

@@ -1,6 +1,7 @@
 import { CELLS } from "./board";
 import { ALLEY_EVENTS, EVENTS, LAWS, NEWS, PIECES, type PieceId } from "./content";
 import { errandsFor, slyFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, priceOf, readyIn, tableFor, total, shut, waiting, washOf, worthOf, chooserOf } from "./engine";
+import { ORDERS } from "./order";
 import { QUIZ } from "./quiz";
 import { canUndo } from "./tick";
 import type { Asset, CasinoGame, DuelGame, Entry, Errands, Game, Log, Mode, PlayingCard, Prompt, Result, Shown, Sly } from "./types";
@@ -70,6 +71,14 @@ export type PhoneView = PublicView & {
   key: string | null;
 };
 
+/** Что спрашивают в идущей игре: вопрос виден всем, ответ никому. */
+function askOf(f: { game: string | null; quiz?: number; mix?: number[] }): string {
+  if (f.quiz === undefined) return "";
+  if (f.game === "guess") return QUIZ[f.quiz].text;
+  if (f.game === "order") return `${ORDERS[f.quiz].title}: ${f.mix!.map((i) => ORDERS[f.quiz!].items[i]).join(", ")}`;
+  return "";
+}
+
 function scene(g: Game): Scene {
   const f = g.stack.at(-1);
   if (g.phase !== "play" || !f) return { t: "none" };
@@ -77,7 +86,7 @@ function scene(g: Game): Scene {
     case "auction":
       return { t: "auction", cell: f.cell, bid: f.bid, by: f.by, until: f.until, left: waiting(g) };
     case "duel": {
-      const ask = f.stage === "play" && f.quiz !== undefined && f.game === "guess" ? QUIZ[f.quiz].text : "";
+      const ask = f.stage === "play" ? askOf(f) : "";
       return {
         t: "duel", a: f.a, b: f.b, picker: chooserOf(f), stage: f.stage, game: f.game, name: f.game ? DUEL_NAMES[f.game][0] : "", bets: Object.keys(f.bets).length, until: f.stage === "bet" ? f.until : 0,
         counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])), ready: readyIn(f), ask,
@@ -85,7 +94,7 @@ function scene(g: Game): Scene {
       };
     }
     case "brawl":
-      return { t: "brawl", game: f.game, pot: f.pot, alive: f.alive, ask: f.game === "guess" && f.quiz !== undefined ? QUIZ[f.quiz].text : "", ready: readyIn(f), counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])) };
+      return { t: "brawl", game: f.game, pot: f.pot, alive: f.alive, ask: askOf(f), ready: readyIn(f), counts: Object.fromEntries(Object.entries(f.hands).map(([id, h]) => [id, h.cards.length])) };
     case "races":
       return { t: "races", field: f.field, stage: f.stage, until: f.until, bets: Object.entries(f.bets).map(([pid, b]) => ({ pid: Number(pid), stake: b.stake, on: b.on })), ready: Object.keys(f.picks).map(Number), order: f.order, chances: f.chances };
     case "council":

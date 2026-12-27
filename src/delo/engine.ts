@@ -1,5 +1,6 @@
 import { ALLEYS, CASINO, CELLS, DISTRICTS, FERRY, MAX_LEVEL, POINTS, RING_SIZE, alleyAt, before, bypassed, moved, pointsOf } from "./board";
 import { ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, EVENTS, FRIENDS, ERRANDS, HORSES, HORSE_PAYS, JOBS, LAWS, MISHAPS, MISSIONS, NEWS, ODD_JOBS, PIECES, type CardKind, type GameEvent, type LawId, type MishapKind, type Mission, type MissionId, type NewsId, type PieceId } from "./content";
+import { mistakes, ORDERS } from "./order";
 import { QUIZ, type Question } from "./quiz";
 import type { Action, Award, BetResult, Bets, CasinoGame, CellChoice, Claim, Contest, DuelGame, ErrandGame, Errands, Frame, Game, Hands, Law, Log, Lot, Mishap, Option, Player, PlayingCard, Plot, Sly, SlyAct, Prompt, RaceMove, Reason, Rng, Shown, Side, Source, TargetFor } from "./types";
 
@@ -250,7 +251,7 @@ const deadline = (g: Game, seconds: number) => Math.max(g.lastTick, g.busy) + se
 export function createGame(code: string, host: string, session: string, key: string, now: number): Game {
   return {
     v: 1, code, host, session, key, phase: "lobby", mode: "fast", players: [], assets: {}, prices: plainPrices(), passes: [], round: 0, turnNo: 0, elapsed: 0, lastTick: now, lastRound: false,
-    busy: 0, stack: [], step: 1, log: [], logN: 0, deck: { events: [], alleys: [], jobs: [], quiz: [] }, news: null, pigs: {}, plots: [], closed: {}, guard: {}, map: MAP, jackpot: JACK.from, hold: 0, betrayals: [], result: null, banned: [], saved: [], touched: now,
+    busy: 0, stack: [], step: 1, log: [], logN: 0, deck: { events: [], alleys: [], jobs: [], quiz: [], order: [] }, news: null, pigs: {}, plots: [], closed: {}, guard: {}, map: MAP, jackpot: JACK.from, hold: 0, betrayals: [], result: null, banned: [], saved: [], touched: now,
   };
 }
 
@@ -417,13 +418,14 @@ export function upgrade(g: Game): Game {
   }
   if (g.map !== MAP) resettle(g);
   g.deck.quiz ??= [];
+  g.deck.order ??= [];
   // колоды тасовались под прежние списки событий
   if (g.deck.events.some((i) => i >= EVENTS.length)) g.deck.events = [];
   if (g.deck.alleys.some((i) => i >= ALLEY_EVENTS.length)) g.deck.alleys = [];
-  // игры на скорость убрали: начатую заменяем на новую, ставки остаются
+  // игры на скорость и судей убрали: начатую заменяем на новую, ставки остаются
   for (const f of g.stack) {
-    if (f.t === "duel" && [f.game, ...f.options].some((x) => x !== null && !(x in DUEL_NAMES))) Object.assign(f, { stage: "pick", options: ["stash", "judges"], game: null, picks: {}, tries: 0 });
-    if (f.t === "brawl" && !(f.game in DUEL_NAMES)) Object.assign(f, { game: "judges", picks: {}, tries: 0 });
+    if (f.t === "duel" && [f.game, ...f.options].some((x) => x !== null && !(x in DUEL_NAMES))) Object.assign(f, { stage: "pick", options: ["stash", "order"], game: null, picks: {}, tries: 0 });
+    if (f.t === "brawl" && !(f.game in DUEL_NAMES)) Object.assign(f, { game: "order", quiz: 0, mix: [2, 0, 3, 1], picks: {}, tries: 0 });
   }
   for (const p of g.players) p.idle.job %= ERRANDS.length;
   return g;
@@ -447,7 +449,7 @@ function resettle(g: Game) {
   g.pigs = keyed(g.pigs);
   for (const x of g.plots) if (x.cell !== undefined) x.cell = moved(x.cell);
   if (g.news && !(g.news.id in NEWS)) g.news = null;
-  g.deck = { events: [], alleys: [], jobs: g.deck.jobs, quiz: [] };
+  g.deck = { events: [], alleys: [], jobs: g.deck.jobs, quiz: [], order: [] };
   for (const p of g.players) {
     p.at = moved(p.at);
     if (p.idle.trap !== null) p.idle.trap = moved(p.idle.trap);
@@ -1286,7 +1288,7 @@ export function tableFor(g: Game, pid: number): Shown | null {
 // ---------- разборки ----------
 
 /** За точку играют только головой: ни удачи, ни скорости. */
-const FOR_POINT: DuelGame[] = ["guess", "stash", "judges"];
+const FOR_POINT: DuelGame[] = ["guess", "stash", "order"];
 /** Сколько раз подряд надо обыграть хозяина и сколько платит тот, кто не смог. */
 export const STEAL_WINS = 2;
 export const STEAL_FEE = 200;
@@ -1295,7 +1297,7 @@ export const chooserOf = (d: { a: number; b: number; reason: Reason }) => (d.rea
 
 function startDuel(g: Game, a: number, b: number, reason: Reason, rnd: Rng) {
   // одна игра на голову, одна на удачу: есть из чего выбрать. Монетки нет: в ней второй только смотрит. Игр на скорость нет: в них выигрывает возраст
-  const skill: DuelGame[] = ["guess", "stash", "judges", "rps"];
+  const skill: DuelGame[] = ["guess", "stash", "order", "rps"];
   const luck: DuelGame[] = ["dice", "ochko", "safes"];
   const options = reason.kind === "steal" ? shuffle(FOR_POINT, rnd).slice(0, 2) : [any(skill, rnd), any(luck, rnd)];
   const why = reason.kind === "rent" ? "не хочет платить" : reason.kind === "steal" ? "хочет отжать точку" : "не считает себя должником";
@@ -1321,9 +1323,6 @@ function openPlay(g: Game, d: Duel, rnd: Rng) {
 
 /** Тайник: куда прячут. */
 export const STASH: Record<string, string> = { stove: "в печке", bed: "под матрасом", fish: "в аквариуме" };
-/** Судьи и сколько конвертов на всех троих. */
-export const JUDGES = ["Судья Дремов", "Судья Аршин", "Судья Пирожков"];
-export const ENVELOPES = 6;
 /** Сейфы: сколько их и сколько из них с сиреной. */
 export const SAFES = 8;
 export const SIRENS = 2;
@@ -1332,9 +1331,16 @@ export const siren = (n: number) => SIRENS / (SAFES - n);
 
 function openContest(g: Game, f: Duel | Brawl, ids: number[], rnd: Rng) {
   if (f.game === "guess") f.quiz = draw(g, "quiz", QUIZ.length, rnd);
+  if (f.game === "order") {
+    f.quiz = draw(g, "order", ORDERS.length, rnd);
+    const right = ORDERS[f.quiz].items.map((_, i) => i);
+    const mix = shuffle(right, rnd);
+    // готовый ответ на экране не показываем
+    f.mix = mix.some((x, i) => x !== i) ? mix : [...right.slice(1), 0];
+  }
   if (f.game === "safes") f.loot = Object.fromEntries(ids.map((id) => [id, { sum: 0, n: 0, done: false }]));
 }
-const isContest = (game: string | null): game is Contest => game === "guess" || game === "judges" || game === "safes";
+const isContest = (game: string | null): game is Contest => game === "guess" || game === "order" || game === "safes";
 /** Числа с разрядами, а годы слитно. */
 const figure = (n: number, q: Question) => (/^В каком году/.test(q.text) ? String(n) : n.toLocaleString("ru-RU").replace(/\s/g, " "));
 
@@ -1347,18 +1353,12 @@ function contestResult(f: Duel | Brawl, ids: number[]): { best: number[]; text: 
     const least = Math.min(...ids.map(off));
     return { best: ids.filter((id) => off(id) === least), text: `правильный ответ ${figure(q.answer, q)}`, data: { ask: q.text, scores: Object.fromEntries(ids.map((id) => [id, figure(Number(f.picks[id]), q)])) } };
   }
-  if (f.game === "judges") {
+  if (f.game === "order") {
     if (!ids.every((id) => f.picks[id])) return null;
-    const gifts = Object.fromEntries(ids.map((id) => [id, f.picks[id].split("-").map(Number)]));
-    // судья за того, кто занёс больше всех; поровну: ни за кого
-    const votes = JUDGES.map((_, j) => {
-      const top = Math.max(...ids.map((id) => gifts[id][j]));
-      const who = ids.filter((id) => gifts[id][j] === top);
-      return who.length === 1 ? who[0] : null;
-    });
-    const won = (id: number) => votes.filter((v) => v === id).length;
-    const most = Math.max(...ids.map(won));
-    return { best: ids.filter((id) => won(id) === most), text: `${most} из ${JUDGES.length} судей`, data: { scores: Object.fromEntries(ids.map((id) => [id, gifts[id].join("-")])) } };
+    const q = ORDERS[f.quiz!];
+    const off = (id: number) => mistakes(f.picks[id].split("").map(Number));
+    const least = Math.min(...ids.map(off));
+    return { best: ids.filter((id) => off(id) === least), text: least ? "ошибок меньше" : "всё на своих местах", data: { ask: `Верно так: ${q.items.join(", ")}`, scores: Object.fromEntries(ids.map((id) => [id, off(id) ? `ошибок: ${off(id)}` : "без ошибок"])) } };
   }
   if (f.game === "safes") {
     if (!f.loot || !ids.every((id) => f.loot![id].done)) return null;
@@ -1377,10 +1377,12 @@ function contestAct(f: Duel | Brawl, p: Player, action: Action, id: string, rnd:
     f.picks[p.id] = String(n);
     return true;
   }
-  if (f.game === "judges") {
-    const gifts = action.v;
-    if (action.a !== "bribe" || !Array.isArray(gifts) || gifts.length !== JUDGES.length || !gifts.every((x) => Number.isInteger(x) && x >= 0) || gifts.reduce((n: number, x: number) => n + x, 0) !== ENVELOPES) return false;
-    f.picks[p.id] = gifts.join("-");
+  if (f.game === "order") {
+    const at = action.v;
+    const size = f.mix!.length;
+    if (action.a !== "order" || !Array.isArray(at) || at.length !== size || !at.every((x) => Number.isInteger(x) && x >= 0 && x < size) || new Set(at).size !== size) return false;
+    // телефон называет места в перемешанном списке, верного порядка он не знает
+    f.picks[p.id] = at.map((x: number) => f.mix![x]).join("");
     return true;
   }
   const mine = f.loot?.[p.id];
@@ -1492,7 +1494,7 @@ function endDuel(g: Game, d: Duel, winner: number, text: string, data: Log["data
 }
 
 function startBrawl(g: Game, rnd: Rng) {
-  const game = any(["guess", "judges", "safes", "guess", "judges", "safes", "dice", "ochko", "coin"] as const, rnd);
+  const game = any(["guess", "order", "safes", "guess", "order", "safes", "dice", "ochko", "coin"] as const, rnd);
   let pot = 200;
   for (const p of g.players) {
     // взнос с тех, у кого есть; остальных пускают из жалости
@@ -1501,7 +1503,7 @@ function startBrawl(g: Game, rnd: Rng) {
       book(g, p, -100, "Взнос в общую заварушку", null, true);
     }
   }
-  const names = { dice: "Кости: у кого больше", ochko: "«Очко»: кто ближе к 21", coin: "Монетка: ошибся и вылетел", guess: "На глаз: чей ответ ближе", judges: "Подкупи судей: за кого больше", safes: "Сейфы: у кого мешок тяжелее" };
+  const names = { dice: "Кости: у кого больше", ochko: "«Очко»: кто ближе к 21", coin: "Монетка: ошибся и вылетел", guess: "На глаз: чей ответ ближе", order: "По порядку: у кого меньше ошибок", safes: "Сейфы: у кого мешок тяжелее" };
   log(g, "brawl", null, "Общая заварушка", { game, pot, text: `${names[game]}. На кону ${money(pot)}` });
   const f: Brawl = { t: "brawl", game, pot, alive: g.players.map((p) => p.id), rolls: {}, picks: {}, hands: {}, deck: [], tries: 0 };
   push(g, f);
@@ -2416,7 +2418,7 @@ export const DUEL_NAMES: Record<DuelGame, [string, string]> = {
   coin: ["Орёл или решка", "Угадал и выиграл"],
   stash: ["Тайник", "Спрячь своё, найди чужое"],
   guess: ["На глаз", "Вопрос с числом: чей ответ ближе"],
-  judges: ["Подкупи судей", `${ENVELOPES} конвертов на трёх судей`],
+  order: ["По порядку", "Расставь четыре: меньше ошибок"],
   safes: ["Сейфы", "Вскрывай, пока не завыло"],
 };
 
@@ -2425,7 +2427,10 @@ function contestPrompt(f: Duel | Brawl, pid: number, key: string, text: string):
     const q = QUIZ[f.quiz!];
     return f.picks[pid] ? null : { kind: "guess", key, title: q.text, text: `${text}. Чей ответ ближе, тот и выиграл`, min: q.min, max: q.max, step: q.step, wait: "прикидывает на глаз" };
   }
-  if (f.game === "judges") return f.picks[pid] ? null : { kind: "judges", key, title: "Подкупи судей", text: `${text}. Судья за того, кто занёс больше`, envelopes: ENVELOPES, names: JUDGES, wait: "раскладывает конверты" };
+  if (f.game === "order") {
+    const q = ORDERS[f.quiz!];
+    return f.picks[pid] ? null : { kind: "order", key, title: q.title, text: `${text}. Нажимай по очереди. У кого меньше ошибок, тот и выиграл`, items: f.mix!.map((i) => q.items[i]), wait: "расставляет по порядку" };
+  }
   const mine = f.loot?.[pid];
   if (!mine || mine.done) return null;
   const left = SAFES - mine.n;
@@ -2454,7 +2459,7 @@ function duelPrompt(g: Game, d: Duel, p: Player, key: string, choice: Choice): P
   if (!inside) return null;
   switch (d.game) {
     case "guess":
-    case "judges":
+    case "order":
     case "safes":
       return contestPrompt(d, p.id, key, against);
     case "stash": {
@@ -3114,7 +3119,7 @@ function duelAct(g: Game, d: Duel, p: Player, action: Action, id: string, rnd: R
       d.picks[p.id] = id;
       break;
     case "guess":
-    case "judges":
+    case "order":
     case "safes":
       if (!contestAct(d, p, action, id, rnd)) return false;
       break;
