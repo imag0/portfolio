@@ -918,7 +918,12 @@ describe("9. Разборки", () => {
       f.quiz = i;
       const p = ask(g, a.id);
       assert.ok(p.kind === "guess" && p.title === q.text);
-      assert.ok(!JSON.stringify([publicView(g, 0).scene, p]).replace(q.text, "").includes(`:${q.answer},`), `ответ утёк: ${q.text}`);
+      // с другим ответом экраны те же самые, значит правда на них не попадает
+      const seen = () => JSON.stringify([publicView(g, 0).scene, ask(g, a.id)]);
+      const shown = seen();
+      q.answer += 1;
+      assert.equal(seen(), shown, `ответ утёк: ${q.text}`);
+      q.answer -= 1;
       for (const junk of [q.min - 1, q.max + 1, 1.5, "x", null]) assert.equal(act(g, a.id, { a: "guess", v: junk }, rnd), false);
       const near = Math.min(q.max, q.answer + 1);
       say(g, b.id, q.min, rnd, "guess");
@@ -926,7 +931,10 @@ describe("9. Разборки", () => {
       say(g, a.id, near === q.min ? q.answer : near, rnd, "guess");
       assert.equal(a.stats.duels, q.answer - q.min > 1 ? 1 : a.stats.duels, q.text);
     }
-    assert.ok(QUIZ.length >= 50 && new Set(QUIZ.map((q) => q.text)).size === QUIZ.length);
+    assert.ok(QUIZ.length >= 500 && new Set(QUIZ.map((q) => q.text)).size === QUIZ.length);
+    // правда не сидит в середине бегунка, где стоит ответ по умолчанию
+    const middle = QUIZ.filter((q) => Math.abs((q.answer - q.min) / (q.max - q.min) - 0.5) < 0.05).length;
+    assert.ok(middle < QUIZ.length / 5, `в середине: ${middle}`);
   });
   it("по порядку: телефон не знает верного порядка, выигрывает тот, у кого меньше ошибок", () => {
     const { g, a, b } = table();
