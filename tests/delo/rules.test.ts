@@ -1,15 +1,17 @@
 import { mistakes, ORDERS } from "../../src/delo/order";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ALLEYS, CASINO, CELLS, FERRY, before, moved, DISTRICTS, RING_PATH, RING_SIZE, POINTS, bypassed, pointsOf } from "../../src/delo/board";
+import { ALLEYS, CASINO, CELLS, ISLES, ISLE_NAMES, TOWN_CELLS, TOWN, VOLCANO, boardOf, cellsOf, dockOf, firstOf, isleOf, before, moved, DISTRICTS, RING_PATH, RING_SIZE, bypassed, pointsOf, isLong } from "../../src/delo/board";
 import { HORSE_PAYS, MISHAPS, ALLEY_EVENTS, CARDS, CARD_PRICE, CREW_BONUS, DISTRICT_PERKS, EVENTS, HORSES, JOBS, LAWS, MISSIONS, PIECES, type LawId, type PieceId } from "../../src/delo/content";
 import {
-  AMBUSH, BANANA, BET, CHEAT_FINE, ERRAND, errand, errandsFor, wage, COLLECT, COUNCIL_EVERY, JACK, TICKET, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, rentMax, rentParts, POCKET, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentFor, rentOf, sellPrice, settle, startGame, total,
+  AMBUSH, BANANA, LAVA_MAX, STAMPS, BET, CHEAT_FINE, ERRAND, errand, errandsFor, wage, COLLECT, COUNCIL_EVERY, JACK, TICKET, VOICE, WHIP, natural, halfChances, raceFee, LIFT, LIFT_CRASH, rentMax, rentParts, POCKET, TAKEOVER, TOLL, diceBack, rouletteBack, shut, tollsOf, PIG, SHAKE, FAST_MS, INTEREST, LOAN_FEE, MERCY_MS, PAYS, SALARY, START_CLEAN, act, addPlayer, buildNow, ownedBy, priceNow, upgrade, colorOf, createGame, dealerPlays, expire, finishGame, fits, heat, pl, promptFor, propertyOf, rentFor, rentOf, sellPrice, settle, startGame, total,
   log, waiting, washOf, worthOf, sly, slyFor, runPlots, routeOf, rewardOf, donDeal, DON, DOUBLE, FERRY_CUT, baseRent, buildCost, dealPrices, plainPrices, priceOf, siren, SAFES, SIRENS, tableFor, letsPass, dealFacts, DEAL_EVERY, PASS_FOR, BIRDS, FAKE, CREDIT, BANQUET,
 } from "../../src/delo/engine";
 import { hash, newKey, seal, unseal } from "../../src/delo/seal";
 import { canUndo, listening, tick, type Inbox } from "../../src/delo/tick";
 import { HALF_ROAD, HILL_RETURN, HILL_ROAD, HILL_SPOTS, RISE, RUN, STEP, terraceOf, type XYZ } from "../../src/delo/hill";
+import { botAction } from "../../src/delo/bot";
+import { ISLE_BACK, ISLE_OUT, ISLE_SPOTS } from "../../src/delo/isles";
 import { QUIZ } from "../../src/delo/quiz";
 import { lettersSince, markOf } from "../../src/delo/ui/mail";
 import type { DuelGame, Frame, Game, PlayingCard, Prompt, Rng } from "../../src/delo/types";
@@ -97,8 +99,8 @@ const card = (value: number): PlayingCard => ({ rank: String(value), suit: "♠"
 describe("5. Карта", () => {
   it("кольцо из 42 клеток, переулки возвращаются на кольцо, 10 районов по 3 точки, два «?» и два причала", () => {
     assert.equal(RING_SIZE, 42);
-    assert.equal(CELLS.filter((c) => c.kind === "event").length, 2);
-    assert.equal(FERRY.length, 2);
+    assert.equal(TOWN_CELLS.filter((c) => c.kind === "event").length, 2);
+    assert.equal(TOWN.ferry.length, 2);
     let at = 0;
     for (let i = 0; i < RING_SIZE; i++) at = CELLS[at].next[0];
     assert.equal(at, 0, "по кольцу приходим на старт");
@@ -111,8 +113,8 @@ describe("5. Карта", () => {
       assert.equal(cell, alley.to);
       assert.ok(alley.length < alley.to - alley.from, "переулок короче дороги");
     }
-    assert.equal(DISTRICTS.length, 10);
-    DISTRICTS.forEach((_, i) => assert.equal(pointsOf(i).length, 3));
+    assert.equal(TOWN.districts.length, 10);
+    TOWN.districts.forEach((i) => assert.equal(pointsOf(i).length, 3));
   });
   it("есть все особые клетки", () => {
     for (const kind of ["start", "casino", "races", "shark", "fbi", "transport", "event", "job"]) assert.ok(CELLS.some((c) => c.kind === kind), kind);
@@ -126,12 +128,12 @@ describe("5. Карта", () => {
 describe("Новая карта: город на склоне", () => {
   const flat = (a: XYZ, b: XYZ) => Math.hypot(a[0] - b[0], a[2] - b[2]);
   it("клетки те же, каждая на своём месте и ни одна не наезжает на другую", () => {
-    assert.equal(HILL_SPOTS.length, CELLS.length);
+    assert.equal(HILL_SPOTS.length, TOWN_CELLS.length);
     HILL_SPOTS.forEach((a, i) => HILL_SPOTS.forEach((b, j) => j > i && assert.ok(flat(a, b) > (i < RING_SIZE ? 1.2 : 1.05), `${i} и ${j}: ${flat(a, b).toFixed(2)}`)));
     for (let i = 0; i < RING_SIZE; i++) assert.ok(terraceOf(i) >= 0, CELLS[i].name);
   });
   it("район целиком на одной террасе, а дорога только поднимается", () => {
-    DISTRICTS.forEach((d, i) => assert.equal(new Set(pointsOf(i).map(terraceOf)).size, 1, d.name));
+    TOWN.districts.forEach((i) => assert.equal(new Set(pointsOf(i).map(terraceOf)).size, 1, DISTRICTS[i].name));
     for (let i = 1; i < HILL_ROAD.length; i++) assert.ok(HILL_ROAD[i][1] >= HILL_ROAD[i - 1][1] - 1e-9);
     const near = (cell: number) => HILL_ROAD.reduce((best, p, i) => (flat(p, HILL_SPOTS[cell]) < flat(HILL_ROAD[best], HILL_SPOTS[cell]) ? i : best), 0);
     for (let i = 0; i < RING_SIZE; i++) assert.ok(flat(HILL_ROAD[near(i)], HILL_SPOTS[i]) < 0.3, `дорога проходит через клетку ${i}`);
@@ -165,6 +167,160 @@ describe("Новая карта: город на склоне", () => {
     tick(g, new Map(), 500_003, { do: "finish" }, rnd);
     tick(g, new Map(), 500_004, { do: "again" }, rnd);
     assert.deepEqual([g.phase, g.style], ["lobby", "hill"]);
+  });
+});
+
+describe("Острова: другая доска", () => {
+  const start = (players = 2, seed = 1) => {
+    const g = newGame(players, seeded(seed), "fast", "isles");
+    while (g.stack.some((f) => f.t === "mission" || f.t === "fresh")) for (const id of waiting(g)) act(g, id, botAction(g, id, promptFor(g, id)!, rnd), rnd);
+    for (const p of g.players) Object.assign(p, { cards: [], clean: 5000 });
+    for (const c of ISLES.points) g.assets[c] = { owner: null, level: 0 };
+    return { g, a: g.players[0], b: g.players[1] };
+  };
+  /** Ход на n шагов: кубики подставные. */
+  const step = (g: Game, n: number) => {
+    const [x, y] = n < 8 ? [1, n - 1] : [6, n - 6];
+    const p = pl(g, waiting(g)[0]);
+    const q = promptFor(g, p.id)!;
+    assert.equal(q.kind, "roll");
+    assert.ok(act(g, p.id, { a: "roll", v: 0.5 }, scripted(dice(x, y, 6))));
+    return p;
+  };
+
+  it("на мосты и концы островов времени больше: фигурка идёт, а не несётся", () => {
+    const { g, a } = start();
+    a.at = firstOf(0);
+    const from = a.at;
+    step(g, 6);
+    const move = g.log.filter((l) => l.kind === "move").at(-1)!;
+    const path = move.data.path as number[];
+    assert.deepEqual(path, [1, 2, 3, 4, 5, 6].map((i) => from + i));
+    assert.equal(move.ms, 350 + 6 * 300 + 450, "один разворот на мысу");
+    assert.ok(isLong(ISLES.home, firstOf(2)) && isLong(firstOf(1) + 9, ISLES.home) && !isLong(firstOf(1), firstOf(1) + 1));
+  });
+
+  it("своя доска: номера клеток не пересекаются с городом, районы целиком на одном острове", () => {
+    assert.equal(ISLES.cells.length, 41);
+    assert.ok(!ISLES.cells.some((c) => TOWN.cells.includes(c)));
+    assert.deepEqual([ISLES.points.length, ISLES.districts.length, ISLES.ferry.length], [24, 8, 2]);
+    const mean = (list: number[]) => list.reduce((n, c) => n + CELLS[c].price, 0) / list.length;
+    assert.ok(Math.abs(mean(ISLES.points) - mean(TOWN.points)) < 5, "в среднем точка стоит столько же, сколько в городе");
+    for (const d of ISLES.districts) {
+      assert.equal(pointsOf(d).length, 3);
+      assert.equal(new Set(pointsOf(d).map(isleOf)).size, 1);
+    }
+    assert.equal(new Set(ISLES.districts.map((d) => DISTRICTS[d].perk)).size, 8, "награды за районы разные");
+    for (let isle = 0; isle < 4; isle++) assert.ok(dockOf(isle), ISLE_NAMES[isle]);
+    const signs = CELLS.filter((c) => c.kind === "point").map((c) => c.sign);
+    assert.equal(new Set(signs).size, signs.length, "у каждой точки свой дом");
+  });
+
+  it("с площади идут туда, куда показывает Дон, и он поворачивается к следующему острову", () => {
+    const { g, a } = start();
+    g.isles!.guide = 2;
+    g.stack = [{ t: "turn", pid: a.id, stage: "start", n: ++g.step }];
+    step(g, 3);
+    assert.equal(a.at, firstOf(2) + 2);
+    assert.equal(g.isles!.guide, 3);
+    // прошёл площадь насквозь: отметка есть, а путь продолжается по указателю
+    a.at = firstOf(2) + 8;
+    g.stack = [{ t: "turn", pid: a.id, stage: "start", n: ++g.step }];
+    step(g, 4);
+    assert.deepEqual([a.at, a.stamps, g.isles!.guide], [firstOf(3) + 1, 1, 0]);
+    assert.equal(before(ISLES.home, 1), firstOf(1) + 9, "назад с площади: в конец острова");
+  });
+
+  it("зарплату дают за третью отметку на площади", () => {
+    const { g, a } = start();
+    const laps = a.laps;
+    for (let i = 1; i <= STAMPS; i++) {
+      a.at = firstOf(i) + 9 - 10 * Number(i === 4);
+      a.stamps = i - 1;
+      const was = a.laps;
+      g.stack = [{ t: "turn", pid: a.id, stage: "start", n: ++g.step }];
+      step(g, 4);
+      assert.equal(a.laps - was, i === STAMPS ? 1 : 0, `отметка ${i}`);
+    }
+    assert.equal(a.laps, laps + 1);
+    assert.equal(a.stamps, 0);
+  });
+
+  it("встал ровно на площадь: сам поворачиваешь Дона", () => {
+    const { g, a } = start();
+    a.at = firstOf(1) + 6;
+    g.stack = [{ t: "turn", pid: a.id, stage: "start", n: ++g.step }];
+    step(g, 4);
+    assert.equal(a.at, ISLES.home);
+    const q = promptFor(g, a.id)!;
+    assert.ok(q.kind === "choice" && q.options.length === 4);
+    assert.ok(act(g, a.id, { a: "choose", v: "3" }, rnd));
+    assert.equal(g.isles!.guide, 3);
+    assert.notEqual(promptFor(g, a.id)?.key, q.key, "вопрос закрыт: второе нажатие ничего не меняет");
+  });
+
+  it("казино там, где дирижабль, и каждый круг он на другом острове", () => {
+    const { g, a } = start();
+    g.isles!.ship = 1;
+    a.at = dockOf(1) - 3;
+    g.stack = [{ t: "turn", pid: a.id, stage: "start", n: ++g.step }];
+    step(g, 3);
+    assert.equal(g.stack.at(-1)!.t, "casino");
+    a.at = dockOf(0) - 3;
+    g.stack = [{ t: "turn", pid: a.id, stage: "start", n: ++g.step }];
+    const n = g.logN;
+    step(g, 3);
+    assert.ok(g.log.some((l) => l.n > n && l.kind === "event"), "на пустом причале темно");
+    const ship = g.isles!.ship;
+    const round = g.round;
+    for (let i = 0; i < 400 && g.round === round && g.phase === "play"; i++) {
+      const id = waiting(g)[0];
+      if (!act(g, id, botAction(g, id, promptFor(g, id)!, rnd), rnd)) expire(g, Infinity, rnd);
+    }
+    assert.equal(g.isles!.ship, (ship + 1) % 4);
+  });
+
+  it("вулкан: дань у него выше, на пределе он жжёт этажи, закрывает точки и уносит всех на площадь", () => {
+    const { g, a, b } = start();
+    const [hot, cold] = [firstOf(VOLCANO), firstOf(0)];
+    g.prices[hot] = g.prices[cold] = 200;
+    for (const c of [hot, cold]) g.assets[c] = { owner: b.id, level: 0 };
+    assert.ok(Math.abs(rentOf(g, hot) - rentOf(g, cold) * 1.5) <= 10, "в полтора раза, с округлением до десятки");
+    for (const c of pointsOf(CELLS[hot].district)) g.assets[c] = { owner: b.id, level: 2 };
+    b.at = hot;
+    a.at = firstOf(VOLCANO);
+    g.isles!.lava = LAVA_MAX - 2;
+    const dirty = a.dirty;
+    g.stack = [{ t: "turn", pid: a.id, stage: "start", n: ++g.step }];
+    step(g, 5);
+    assert.equal(a.dirty, dirty + 200, "камни проданы");
+    assert.deepEqual([a.at, b.at], [ISLES.home, ISLES.home]);
+    assert.deepEqual(pointsOf(CELLS[hot].district).map((c) => [g.assets[c].level, rentOf(g, c)]), [[1, 0], [1, 0], [1, 0]]);
+    assert.equal(g.isles!.lava, 0);
+    assert.ok(g.log.some((l) => l.kind === "erupt"));
+    assert.ok(cellsOf(0).every((c) => !g.closed[c]), "другие острова не задеты");
+  });
+
+  it("доску выбирают до начала: посреди партии острова на город не меняются", () => {
+    const g = newGame(2, seeded(3), "fast", "isles");
+    tick(g, new Map(), 1000, { do: "map", style: "ring" }, rnd);
+    assert.equal(g.style, "isles");
+    const lobby = createGame("1", "h", "s", "k", 0, "ring");
+    addPlayer(lobby, { id: 0, tok: "t", name: "А", piece: "goose" });
+    tick(lobby, new Map(), 1000, { do: "map", style: "isles" }, rnd);
+    assert.deepEqual([lobby.style, lobby.players[0].at], ["isles", ISLES.home]);
+    tick(lobby, new Map(), 1100, { do: "map", style: "hill" }, rnd);
+    assert.deepEqual([lobby.players[0].at, boardOf(lobby)], [0, TOWN]);
+  });
+
+  it("форма: клетки не слипаются, все дороги сходятся на площади", () => {
+    const flat = (a: XYZ, b: XYZ) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+    for (const a of ISLES.cells) for (const b of ISLES.cells) if (b > a) assert.ok(flat(ISLE_SPOTS[a], ISLE_SPOTS[b]) > 2.8, `${a} и ${b}`);
+    for (let isle = 0; isle < 4; isle++) {
+      const [first, last] = [cellsOf(isle)[0], cellsOf(isle).at(-1)!];
+      assert.ok(flat(ISLE_OUT[isle][0], ISLE_SPOTS[ISLES.home]) < 0.01 && flat(ISLE_OUT[isle].at(-1)!, ISLE_SPOTS[first]) < 0.01);
+      assert.ok(flat(ISLE_BACK[isle][0], ISLE_SPOTS[last]) < 0.01 && flat(ISLE_BACK[isle].at(-1)!, ISLE_SPOTS[ISLES.home]) < 0.01);
+    }
   });
 });
 
@@ -478,7 +634,7 @@ describe("7. Ход", () => {
   });
   it("паром: бесплатно и без вопросов, вниз — мимо старта, поэтому с зарплатой", () => {
     const { g, a, b } = table();
-    const [low, high] = FERRY;
+    const [low, high] = TOWN.ferry;
     a.at = low - 3;
     roll(g, a.id, 1, 2);
     assert.deepEqual([a.at, a.clean, a.laps], [high, 1500, 0], "вверх: старт не по пути");
@@ -1058,7 +1214,8 @@ describe("11. События", () => {
     assert.equal(Object.keys(CARDS).length, 19);
     assert.equal(JOBS.length, 20);
     assert.equal(new Set(JOBS.map((j) => j.title)).size, 20);
-    assert.equal(DISTRICT_PERKS.length, DISTRICTS.length);
+    assert.equal(DISTRICT_PERKS.length, TOWN.districts.length);
+    assert.ok(DISTRICTS.every((d) => DISTRICT_PERKS[d.perk]));
   });
 });
 
@@ -1498,15 +1655,15 @@ describe("Третья версия: глубже и честнее", () => {
   it("дорогая точка всегда берёт больше дешёвой, и каждый этаж поднимает дань, на любом круге", () => {
     for (const round of [1, 5, 9, 40]) {
       const { g, b } = table();
-      own(g, b.id, ...POINTS);
+      own(g, b.id, ...TOWN.points);
       g.round = round;
-      const rents = (level: number) => [...POINTS].sort((x, y) => priceOf(g, x) - priceOf(g, y)).map((c) => {
+      const rents = (level: number) => [...TOWN.points].sort((x, y) => priceOf(g, x) - priceOf(g, y)).map((c) => {
         g.assets[c].level = level;
         return { price: priceOf(g, c), rent: rentOf(g, c) };
       });
       const all = [0, 1, 2, 3].map(rents);
       for (const list of all) for (let i = 1; i < list.length; i++) if (list[i].price > list[i - 1].price) assert.ok(list[i].rent >= list[i - 1].rent && (list[i].price - list[i - 1].price < 20 || list[i].rent > list[i - 1].rent), `круг ${round}: ${JSON.stringify(list.slice(i - 1, i + 1))}`);
-      for (let i = 0; i < POINTS.length; i++) for (let l = 1; l < 4; l++) assert.ok(all[l][i].rent > all[l - 1][i].rent, "этаж не зря");
+      for (let i = 0; i < TOWN.points.length; i++) for (let l = 1; l < 4; l++) assert.ok(all[l][i].rent > all[l - 1][i].rent, "этаж не зря");
       assert.ok(all[3].at(-1)!.rent <= 1500, "но не минное поле");
     }
   });
@@ -2183,11 +2340,11 @@ describe("Пятая версия: цены вразнобой, торг, кар
   };
 
   it("цены раздаются заново: те же деньги на весь город, но вразнобой и по-разному в каждой партии", () => {
-    const pool = POINTS.map((c) => CELLS[c].price).sort((x, y) => x - y);
+    const pool = TOWN.points.map((c) => CELLS[c].price).sort((x, y) => x - y);
     const seen = new Set<string>();
     for (let seed = 0; seed < 200; seed++) {
       const prices = dealPrices(seeded(seed));
-      const line = POINTS.map((c) => prices[c]);
+      const line = TOWN.points.map((c) => prices[c]);
       assert.deepEqual([...line].sort((x, y) => x - y), pool);
       const ups = line.filter((x, i) => i && x > line[i - 1]).length;
       assert.ok(ups > 6 && ups < 24, "цена то растёт, то падает");
@@ -2331,7 +2488,7 @@ describe("Пятая версия: цены вразнобой, торг, кар
   });
   it("подлянки по делу: «Перекупить» не приходит, когда всё раскуплено, и меняется, если осталась", () => {
     const { g, a, b, c } = table();
-    POINTS.forEach((x, i) => own(g, [a, b, c][i % 3].id, x));
+    TOWN.points.forEach((x, i) => own(g, [a, b, c][i % 3].id, x));
     a.cards = ["outbid", "hang", "steal"];
     g.stack = [{ t: "turn", pid: g.players[3].id, stage: "end", n: 1 }];
     g.round = 1;

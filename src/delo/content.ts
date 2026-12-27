@@ -201,6 +201,11 @@ export const MISSIONS = {
   errand: { text: "Подработай четыре раза, пока ходят другие", goal: 4, pay: 200 },
 } satisfies Record<string, { text: string; goal: number; pay: number; own?: boolean; cash?: boolean }>;
 export type MissionId = keyof typeof MISSIONS;
+/** На островах круг — это три отметки на площади, а вместо переулков пустые причалы. */
+export const ISLES_MISSIONS: Partial<Record<MissionId, { text: string; goal?: number }>> = {
+  lap: { text: "Дважды получи зарплату на площади" },
+  alley: { text: "Загляни на причал, где нет дирижабля" },
+};
 export type Mission = { text: string; goal: number; pay: number; own?: boolean; cash?: boolean };
 
 /** Городские новости: каждые два круга меняют правила для всех. {d} — район. */
@@ -219,6 +224,7 @@ export const NEWS = {
   bricks: { title: "Кирпич упал с фуры", text: "Вся фура. Ремонт вполцены, кто вопросов не задаёт.", short: "Стройка −50%" },
 } satisfies Record<string, { title: string; text: string; short: string }>;
 export type NewsId = keyof typeof NEWS;
+export const ISLES_DARK = { title: "Фонари украли", text: "Все сразу. На пустых причалах темно и прибыльно: каждый заход приносит ещё $150 грязными.", short: "Пустой причал +$150" };
 
 /**
  * Законы Семейного совета. Те, что названы как новости, действуют два круга, остальные срабатывают один раз.

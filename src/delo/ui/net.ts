@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { PieceId } from "../content";
-import type { MapStyle } from "../hill";
+import { MAP_STYLES, type MapStyle } from "../hill";
 import type { Mode } from "../types";
 import type { PhoneView, PublicView } from "../view";
 
@@ -248,8 +248,8 @@ export function useHost(seat: HostSeat | null) {
 }
 
 const MAP_KEY = "delo-map";
-/** Какую карту выбрали на этом планшете. Пока не выбирали, показываем новую. */
-export const savedStyle = (): MapStyle => (store.get(MAP_KEY) === "ring" ? "ring" : "hill");
+/** Какую карту выбрали на этом планшете. Пока не выбирали, показываем город на склоне. */
+export const savedStyle = (): MapStyle => MAP_STYLES.find((s) => s === store.get(MAP_KEY)) ?? "hill";
 export const saveStyle = (style: MapStyle) => store.set(MAP_KEY, style);
 
 export async function openGame(style: MapStyle): Promise<{ seat: HostSeat } | { error: Failure }> {

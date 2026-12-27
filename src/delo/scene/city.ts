@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ALLEYS, ALLEY_PATHS, CELLS, DISTRICTS, RING_PATH, RING_SIZE, SPOTS, behind, isAsset, type XZ } from "../board";
+import { ALLEYS, ALLEY_PATHS, TOWN_CELLS as CELLS, DISTRICTS, RING_PATH, RING_SIZE, SPOTS, behind, isAsset, type XZ } from "../board";
 import { building, car, house } from "./buildings";
 import { Build, canvas, dispose, line, mix, noise, paint, pop, signboard } from "./kit";
 import type { AssetLook, Town } from "./town";
@@ -164,6 +164,10 @@ export class City implements Town {
     return null;
   }
   carry() {}
+  readonly glides = false;
+  readonly peak = null;
+  world() {}
+  erupt() {}
 
   /** Где стоит фигурка: до четырёх на клетке, чтобы не слипались. */
   stand(cell: number, slot: number, of: number): THREE.Vector3 {

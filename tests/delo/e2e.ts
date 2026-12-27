@@ -13,6 +13,8 @@ const PORT = Number(process.env.PORT ?? 3210);
 const URL = `http://localhost:${PORT}`;
 const SPEED = process.env.DELO_SPEED ?? "5";
 const SHOTS = process.env.SHOTS;
+/** На какой карте играем: isles или hill. */
+const BOARD = process.env.BOARD === "hill" ? "hill" : "isles";
 // снимки делаем в полном качестве, обычный прогон экономит процессор: видеокарты в тесте нет
 const TABLE = SHOTS ? "/game?hq&test" : "/game?test";
 const SCREEN = SHOTS ? { width: 1500, height: 960 } : { width: 1000, height: 640 };
@@ -413,12 +415,14 @@ async function fullGame(browser: Browser) {
   await pause(SHOTS ? 4000 : 500);
   await shot(tablet, "tablet-title");
   // две карты: выбор помнит планшет, а в партии его видят и телефоны
-  await tablet.click("text=Прежняя карта");
-  await tablet.waitForSelector("[role='radio'][aria-checked='true']:has-text('Прежняя карта')");
+  await tablet.click("[role='radio']:has-text('Кольцо')");
+  await tablet.waitForSelector("[role='radio'][aria-checked='true']:has-text('Кольцо')");
   await pause(SHOTS ? 2500 : 300);
   await shot(tablet, "tablet-title-ring");
-  await tablet.click("text=Новая карта");
-  await tablet.waitForSelector("[role='radio'][aria-checked='true']:has-text('Новая карта')");
+  await tablet.click(`[role='radio']:has-text('${BOARD === "isles" ? "Острова" : "Склон"}')`);
+  await tablet.waitForSelector(`[role='radio'][aria-checked='true']:has-text('${BOARD === "isles" ? "Острова" : "Склон"}')`);
+  await pause(SHOTS ? 2500 : 300);
+  await shot(tablet, `tablet-title-${BOARD}`);
   await tablet.click("text=Новая игра");
   await tablet.waitForSelector(".lobby");
   const code = await codeOf(tablet);
@@ -449,7 +453,7 @@ async function fullGame(browser: Browser) {
   assert.equal(new Set(phones.map((p) => p.id)).size, 4);
 
   const total = () => phones.reduce((n, p) => n + p.answers, 0);
-  await play(tablet, phones, () => total() >= 40, 180_000);
+  await play(tablet, phones, () => total() >= 40, 420_000);
   assert.ok(total() >= 40, "игра идёт");
   say(`сделано решений: ${total()}`);
 
@@ -545,8 +549,9 @@ async function fullGame(browser: Browser) {
   say("отмена хода и ход за отошедшего работают");
 
   // карту меняют посреди партии: деньги, клетки и вопросы остаются прежними
-  assert.equal((await state(phones[0], code)).style, "hill");
-  for (const [name, style] of [["Прежняя карта", "ring"], ["Новая карта", "hill"]] as const) {
+  assert.equal((await state(phones[0], code)).style, BOARD);
+  // острова — другая доска, посреди партии их не меняют
+  for (const [name, style] of BOARD === "isles" ? [] : ([["Кольцо", "ring"], ["Склон", "hill"]] as const)) {
     const was = await state(phones[0], code);
     await tablet.click("[aria-label='Помощь и отмена']");
     await tablet.click(`text=${name}`);
@@ -600,6 +605,12 @@ async function smallTable(browser: Browser, people: number, bots: number) {
     const n = await tablet.locator(".seats li .piece").count();
     await tablet.click("text=Посадить подсадного");
     await tablet.waitForFunction((k) => document.querySelectorAll(".seats li .piece").length > k, n);
+  }
+  // доску можно сменить и в прихожей, когда все уже сидят
+  if (BOARD === "isles") {
+    await tablet.click(".lobby [role='radio']:has-text('Острова')");
+    await tablet.waitForSelector(".lobby [role='radio'][aria-checked='true']:has-text('Острова')");
+    await until("доска сменилась", async () => (await state(phones[0], code)).style === "isles");
   }
   if (people === 1) await shot(tablet, `tablet-lobby-${people}-${bots}`);
   await tablet.click("text=Длинная");

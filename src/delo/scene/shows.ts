@@ -87,9 +87,11 @@ export function duelShow(cast: Cast, data: Players): Show {
 type Rolls = Record<string, [number, number]>;
 type HandsOf = Record<string, PlayingCard[]>;
 
-/** Табличка с ответом игрока. */
-function scoreProp(group: THREE.Group, x: number, color: string, text: string, scale = 1) {
-  const board = signboard(text, 1.1 + text.length * 0.42, 1.5, "#ffffff", "#14161a", color);
+/** Табличка с ответом игрока. room — сколько места до соседней: длинный ответ мельче, но не наезжает. */
+function scoreProp(group: THREE.Group, x: number, color: string, text: string, room: number, fit = 1) {
+  const width = 1.1 + text.length * 0.42;
+  const scale = Math.min(fit, (room - 0.2) / (width * 0.86));
+  const board = signboard(text, width, 1.5, "#ffffff", "#14161a", color);
   group.add(board);
   return (t: number) => {
     const k = pop(part(t, 0.25, 0.7));
@@ -132,7 +134,7 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
       group.add(who.group);
       moves.push(handProps(group, x, colorOf(cast, id), rolls?.[id], hands?.[id], scale, "closed"));
       if (hands?.[id]) moves.push(handSum(group, x, hands[id]));
-      if (scores) moves.push(scoreProp(group, x, colorOf(cast, id), scores[id], scale));
+      if (scores) moves.push(scoreProp(group, x, colorOf(cast, id), scores[id], gap, scale));
       const left = data.left as number[] | undefined;
       moves.push((t, total) => {
         const end = part(t, total * 0.5, total * 0.5 + 0.5);
@@ -158,7 +160,7 @@ export function winShow(cast: Cast, data: Record<string, unknown>, finish: boole
     if (hands) moves.push(handSum(group, -2.35, hands[a]), handSum(group, 2.35, hands[b]));
   } else if (data.scores) {
     const scores = data.scores as Record<string, string>;
-    moves.push(scoreProp(group, -2.35, colorOf(cast, a), scores[a]), scoreProp(group, 2.35, colorOf(cast, b), scores[b]));
+    moves.push(scoreProp(group, -2.35, colorOf(cast, a), scores[a], 4.7), scoreProp(group, 2.35, colorOf(cast, b), scores[b], 4.7));
   } else if (game === "coin") {
     const coin = makeCoin();
     group.add(coin);

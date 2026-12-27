@@ -6,7 +6,10 @@ import { ALLEYS, RING_SIZE } from "./board";
  * Файл без зависимостей: его читают и 3D-сцена, и карта на телефоне.
  */
 
-export type MapStyle = "ring" | "hill";
+/** ring и hill — один и тот же город, isles — другая доска со своими клетками. */
+export type MapStyle = "ring" | "hill" | "isles";
+/** Все карты: чего в списке нет, того не запоминаем. */
+export const MAP_STYLES: MapStyle[] = ["ring", "hill", "isles"];
 export type XYZ = [number, number, number];
 
 /** Шаг клеток вдоль дороги. */
@@ -61,7 +64,7 @@ const smooth = (t: number) => {
 };
 
 /** Сглаженная ломаная: углы срезаны дугами. */
-function round(points: XYZ[], r = 0.8): XYZ[] {
+export function round(points: XYZ[], r = 0.8): XYZ[] {
   const path: XYZ[] = [points[0]];
   for (let i = 1; i < points.length - 1; i++) {
     const [p, q, s] = [points[i - 1], points[i], points[i + 1]];

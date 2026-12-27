@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { CELLS, isAsset } from "../board";
+import { boardOf } from "../board";
 import { COLORS, type PieceId } from "../content";
-import type { MapStyle } from "../hill";
+import { STEP, type MapStyle } from "../hill";
 import type { Log } from "../types";
 import type { PublicView } from "../view";
 import { City } from "./city";
@@ -11,6 +11,7 @@ import { makePiece, makeStand } from "./pieces";
 import { closeStudio, lightStudio } from "./sculpt";
 import { Puffs, makeFerry, makePig } from "./props";
 import { Hill } from "./hill";
+import { Isles } from "./isles";
 import { finalShow, showFor, stillFor, type Cast, type Show } from "./shows";
 import type { AssetLook, Town } from "./town";
 
@@ -86,10 +87,11 @@ function nameTag(called: string, color: string) {
   return { tag, wide: w / 128 };
 }
 
+const wayLength = (way: THREE.Vector3[]) => way.slice(1).reduce((n, p, i) => n + p.distanceTo(way[i]), 0);
 /** Точка на ломаной: доля пути по длине. */
 function track(way: THREE.Vector3[], q: number) {
   const lengths = way.slice(1).map((p, i) => p.distanceTo(way[i]));
-  let left = q * lengths.reduce((n, x) => n + x, 0);
+  let left = q * wayLength(way);
   let i = 0;
   while (i < lengths.length - 1 && left > lengths[i]) left -= lengths[i++];
   return way[i].clone().lerp(way[i + 1], Math.min(1, left / (lengths[i] || 1)));
@@ -198,11 +200,12 @@ export class Stage {
   }
 
   private found(style: MapStyle): Town {
-    return style === "hill" ? new Hill() : new City();
+    return style === "hill" ? new Hill() : style === "isles" ? new Isles() : new City();
   }
-  /** Другая карта, та же партия: фигурки встают на те же клетки. */
+  /** Кольцо и склон меняются посреди партии: фигурки встают на те же клетки. Другая доска ждёт новых данных. */
   setStyle(style: MapStyle) {
     if (style === this.style) return;
+    const same = boardOf({ style }) === boardOf({ style: this.style });
     this.style = style;
     if (this.playing) this.finish();
     this.queue = [];
@@ -219,6 +222,7 @@ export class Stage {
     this.resize();
     this.eye.copy(this.wide.eye);
     this.look.copy(this.wide.look);
+    if (!same) this.view = null;
     if (this.view) this.settle();
   }
 
@@ -370,8 +374,10 @@ export class Stage {
     const view = this.view;
     if (!view) return;
     // в прихожей город снова ничейный
-    if (view.phase === "lobby") CELLS.filter((c) => isAsset(c.id)).forEach((c) => this.city.dress(c.id, null));
+    if (view.phase === "lobby") boardOf({ style: this.style }).points.forEach((c) => this.city.dress(c, null));
     else for (const id of Object.keys(view.assets)) this.city.dress(Number(id), this.look3(Number(id)));
+    this.city.world(view.isles ?? null);
+    this.city.erupt(0);
     const alive = new Set(view.players.map((p) => p.id));
     for (const [id, token] of this.tokens) if (!alive.has(id)) this.drop(id, token);
     for (const p of view.players) this.token(p.id, p.piece, COLORS[p.color], p.at, p.name);
@@ -734,7 +740,7 @@ export class Stage {
       // у каждой фигурки своя походка, а чья очередь, та дурачится на месте
       const mine = waiting.includes(id);
       const moving = token.hop < 1;
-      strike(token.figure, moving && !token.way ? (flying ? gait.glad(this.clock) : gait.step(token.hop, token.steps)) : mine ? gait.wait(this.clock + id) : STILL, moving ? 1 : 1 - Math.exp(-dt * 14));
+      strike(token.figure, moving && !(token.way && this.city.glides) ? (flying ? gait.glad(this.clock) : gait.step(token.hop, token.steps)) : mine ? gait.wait(this.clock + id) : STILL, moving ? 1 : 1 - Math.exp(-dt * 14));
       const squash = moving ? 0 : -Math.sin(token.landed * Math.PI) * gait.splat;
       body.scale.set(1.3 * (1 - squash * 0.5), 1.3 * (1 + squash), 1.3 * (1 - squash * 0.5));
       if (token.hop >= 1 && token.landed >= 1 && !play) token.yaw = 0;
@@ -851,11 +857,31 @@ export class Stage {
       this.sail(token, Number(log.data.from), token.at, ease(part(t, 0.3, play.length - 0.35)));
       return this.shot(token.root.position, 21, 1.6);
     }
+    if (log.kind === "erupt" && this.city.peak) {
+      this.city.erupt(part(t, 0.5, play.length - 0.2));
+      // кто был на острове, того уносит на площадь
+      if (t > 2.2 && !play.step) {
+        play.step = 1;
+        for (const [id, at] of Object.entries(log.data.places as Record<string, number>)) {
+          const flyer = this.tokens.get(Number(id));
+          if (!flyer) continue;
+          flyer.at = at;
+          this.hopTo(flyer, this.city.stand(at, 0, 1), 1.7, 8);
+        }
+      }
+      const { x, y, z } = this.city.peak;
+      const shake = t > 0.6 && t < 3 ? Math.sin(t * 47) * 0.16 : 0;
+      return t < 2.6 ? { eye: new THREE.Vector3(x * 0.6 + shake, y + 19, z + 23), look: new THREE.Vector3(x + 4.6 + shake, y + 0.6, z + 3.4) } : { eye: this.wide.eye.clone(), look: this.wide.look.clone() };
+    }
+    if (log.kind === "guide" && this.view?.isles) {
+      this.city.world({ ...this.view.isles, guide: Number(log.data.isle) });
+      return this.shot(this.city.spot(boardOf({ style: this.style }).home), 17, 1.5);
+    }
     if (path.length && token) {
       const start = 0.12;
       // длинный перегон занимает столько же времени, сколько несколько шагов
       const ways = path.map((cell, i) => this.city.way(i ? path[i - 1] : (play.from ?? cell), cell));
-      const beats = ways.map((way) => (way ? 5 : 1));
+      const beats = ways.map((way) => (way ? Math.min(5, Math.max(1.5, wayLength(way) / STEP)) : 1));
       const pace = Math.max(0.03, Math.min(0.3, (play.length - start - 0.2) / beats.reduce((n, x) => n + x, 0)));
       const due = (step: number) => start + pace * beats.slice(0, step).reduce((n, x) => n + x, 0);
       while (play.step < path.length && t > due(play.step)) {

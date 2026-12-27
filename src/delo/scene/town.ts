@@ -3,7 +3,10 @@ import type * as THREE from "three";
 /** Что куплено на клетке и как это показать. */
 export type AssetLook = { owner: string | null; level: number; rent: number; price: number; shut?: boolean };
 
-/** Город, по которому ходят фигурки. Их два: прежнее кольцо (city.ts) и склон (hill.ts); режиссёру всё равно, какой перед ним. */
+/** Что меняется на островах от круга к кругу; в городе null. */
+export type World = { guide: number; ship: number; lava: number } | null;
+
+/** Город, по которому ходят фигурки: прежнее кольцо (city.ts), склон (hill.ts) или острова (isles.ts); режиссёру всё равно, какой перед ним. */
 export interface Town {
   readonly root: THREE.Group;
   /** тень города запечена: её пора перерисовать */
@@ -24,6 +27,14 @@ export interface Town {
   sail(from: number, to: number, q: number): THREE.Vector3;
   /** Длинный перегон между соседними клетками: фигурка едет по нему, а не шагает. */
   way(from: number, to: number): THREE.Vector3[] | null;
+  /** По перегону едут сидя (вагончик), а не идут. */
+  readonly glides: boolean;
+  /** Куда повернулся Дон, где дирижабль, насколько накалился вулкан. */
+  world(state: World): void;
+  /** Где вершина вулкана. */
+  readonly peak: THREE.Vector3 | null;
+  /** Извержение: k от 0 до 1, вне извержения 0. */
+  erupt(k: number): void;
   /** Перегон занят: под фигуркой едет вагончик. */
   carry(at: THREE.Vector3 | null): void;
   tick(t: number, dt: number): void;

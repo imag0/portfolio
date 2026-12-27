@@ -1,6 +1,6 @@
 import { CELLS } from "./board";
-import { ALLEY_EVENTS, EVENTS, LAWS, NEWS, PIECES, type PieceId } from "./content";
-import { errandsFor, slyFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsText, pl, promptFor, propertyOf, rentOf, priceOf, readyIn, tableFor, total, shut, waiting, washOf, worthOf, chooserOf } from "./engine";
+import { ALLEY_EVENTS, EVENTS, LAWS, PIECES, type PieceId } from "./content";
+import { errandsFor, slyFor, CASINO_GAMES, DUEL_NAMES, FAST_MS, LIFT, lawText, missionOf, newsOf, newsText, pl, promptFor, propertyOf, rentOf, priceOf, readyIn, tableFor, total, shut, waiting, washOf, worthOf, chooserOf } from "./engine";
 import type { MapStyle } from "./hill";
 import { ORDERS } from "./order";
 import { QUIZ } from "./quiz";
@@ -27,6 +27,8 @@ export type PublicPlayer = {
   raided: number | null;
   cells: number[];
   seat: number;
+  /** острова: отметки на площади до зарплаты; null в городе */
+  stamps: number | null;
 };
 
 export type Scene =
@@ -61,6 +63,8 @@ export type PublicView = {
   undo: boolean;
   /** какую карту рисовать: на телефонах та же, что на планшете */
   style: MapStyle;
+  /** острова: куда показывает Дон, где дирижабль, накал вулкана */
+  isles: Game["isles"] | null;
   /** короткая строка с действующей новостью */
   news: string | null;
   pigs: number[];
@@ -139,7 +143,7 @@ export function publicView(g: Game, now: number): PublicView {
     last: g.lastRound || (g.mode === "fast" && g.elapsed >= FAST_MS),
     busy: g.busy,
     players: g.players.map((p, seat) => ({
-      id: p.id, name: p.name, piece: p.piece, color: p.id, bot: p.bot, clean: p.clean, worth: worthOf(g, p), property: propertyOf(g, p.id), debt: p.debt, at: p.at, broke: p.broke, raided: p.raided, seat,
+      id: p.id, name: p.name, piece: p.piece, color: p.id, bot: p.bot, clean: p.clean, worth: worthOf(g, p), property: propertyOf(g, p.id), debt: p.debt, at: p.at, broke: p.broke, raided: p.raided, seat, stamps: p.stamps ?? null,
       cells: Object.keys(g.assets).map(Number).filter((c) => g.assets[c].owner === p.id),
     })),
     assets: Object.fromEntries(Object.entries(g.assets).map(([id, a]) => [id, { ...a, price: priceOf(g, Number(id)), rent: rentOf(g, Number(id)), shut: a.owner !== null && shut(g, Number(id)) }])),
@@ -149,7 +153,8 @@ export function publicView(g: Game, now: number): PublicView {
     claim: g.claim ? { id: g.claim.id, c: g.claim.c } : null,
     undo: canUndo(g),
     style: g.style ?? "ring",
-    news: g.news ? newsText(g, NEWS[g.news.id].short) : null,
+    isles: g.isles ?? null,
+    news: g.news ? newsText(g, newsOf(g, g.news.id).short) : null,
     pigs: Object.keys(g.pigs).map(Number),
     jackpot: g.jackpot,
     result: g.result,

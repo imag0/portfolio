@@ -26,7 +26,7 @@ function healthy(g: Game) {
 }
 
 /** Личная книжка сходится с кошельком до доллара: ни одно списание не остаётся без объяснения. */
-it("каждый доллар объяснён в книжке игрока", () => {
+for (const style of ["ring", "isles"] as const) it(`каждый доллар объяснён в книжке игрока: ${style}`, () => {
   for (let i = 0; i < 150; i++) {
     const seen = new Map<number, { funds: number; n: number }>();
     simulate(7000 + i, 2 + (i % 3), (g) => {
@@ -38,16 +38,16 @@ it("каждый доллар объяснён в книжке игрока", ()
         const told = p.book.filter((e) => e.n > was.n).reduce((sum, e) => sum + e.sum, 0);
         assert.ok(Math.abs(now.funds - was.funds - told) <= 1, `${now.funds - was.funds} вместо ${told}: ${JSON.stringify(p.book.at(-1))}`);
       }
-    });
+    }, 20000, style);
   }
 });
 
-it("1000 партий: каждая доходит до конца, банкротства редки и не бывают в первые 15 минут", () => {
-  const all = Array.from({ length: 1000 }, (_, i) => simulate(1000 + i, 2 + (i % 3), healthy));
+for (const style of ["ring", "isles"] as const) it(`1000 партий, ${style}: каждая доходит до конца, банкротства редки и не бывают в первые 15 минут`, () => {
+  const all = Array.from({ length: 1000 }, (_, i) => simulate(1000 + i, 2 + (i % 3), healthy, 20000, style));
   const broke = all.flatMap((r) => r.brokeAt);
   const withBroke = all.filter((r) => r.brokeAt.length).length;
   const longest = Math.max(...all.map((r) => r.steps));
-  console.log(`партий: ${all.length}, доиграно: ${all.filter((r) => r.ok).length}, с банкротством: ${withBroke}, самое раннее: ${broke.length ? Math.min(...broke).toFixed(1) : "нет"} мин, решений в партии до ${longest}, длительность до ${Math.max(...all.map((r) => r.minutes)).toFixed(0)} мин`);
+  console.log(`${style}, партий: ${all.length}, доиграно: ${all.filter((r) => r.ok).length}, с банкротством: ${withBroke}, самое раннее: ${broke.length ? Math.min(...broke).toFixed(1) : "нет"} мин, решений в партии до ${longest}, длительность до ${Math.max(...all.map((r) => r.minutes)).toFixed(0)} мин`);
   assert.ok(all.every((r) => r.ok), "все партии закончились");
   // дорогу не выбирают, поэтому дорогую точку уже не обойти: банкротство случается чаще, чем раньше
   assert.ok(withBroke <= 100, "карта не превращается в минное поле");

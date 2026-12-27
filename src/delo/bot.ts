@@ -1,4 +1,4 @@
-import { CELLS, pointsOf } from "./board";
+import { CELLS, cellsOf, pointsOf } from "./board";
 import { MISSIONS, type MissionId } from "./content";
 import { hasDistrict, pl, priceNow, priceOf, rentOf, worthOf } from "./engine";
 import { QUIZ } from "./quiz";
@@ -181,6 +181,11 @@ export function botAction(g: Game, pid: number, prompt: Prompt, rnd: Rng): Actio
       // чаще первая дорога: она смелее; если просят денег, а их нет, вторая
       const ways = prompt.kind === "choice" ? prompt.options : [];
       return { a: "choose", v: ways[chance(0.35 + nerve * 0.4) ? 0 : ways.length - 1].id };
+    }
+    case "guide": {
+      // туда, где меньше чужого
+      const foreign = (isle: number) => cellsOf(isle).filter((c) => g.assets[c] && g.assets[c].owner !== null && g.assets[c].owner !== pid).length;
+      return { a: "choose", v: String([0, 1, 2, 3].sort((a, b) => foreign(a) - foreign(b))[0]) };
     }
     case "takeover":
       return choose(...(chance(0.8) ? ["take"] : []), "pass");

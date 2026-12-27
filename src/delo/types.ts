@@ -33,6 +33,8 @@ export type Player = {
   debt: number;
   at: number;
   laps: number;
+  /** острова: сколько отметок на площади с прошлой зарплаты */
+  stamps?: number;
   broke: boolean;
   cards: CardKind[];
   /** подлянки, о которых игроку ещё не сказали */
@@ -95,6 +97,7 @@ export type Frame = { n?: number } & (
   | { t: "selloff"; pid: number }
   | { t: "fate"; pid: number; /** событие с выбором: из какой колоды и какое */ deck: "events" | "alleys"; event: number }
   | { t: "taxi"; pid: number }
+  | { t: "guide"; pid: number }
   | { t: "council"; laws: [Law, Law]; bets: Bets; out: number[]; until: number }
   | { t: "takeover"; pid: number; cell: number }
   | { t: "target"; pid: number; what: TargetFor; cell?: number; amount?: number; job?: number }
@@ -212,8 +215,10 @@ export type Game = {
   closed: Record<number, number>;
   /** чьи точки сейчас не отжать: недавно уже пробовали. Игрок и ход, до которого он в покое */
   guard: Record<number, number>;
-  /** как нарисована карта: прежнее кольцо или склон. Правила от этого не зависят, менять можно посреди партии */
+  /** доска и её вид: кольцо и склон — один город, их меняют посреди партии; острова — другая доска */
   style?: MapStyle;
+  /** острова: куда показывает золотой Дон, над каким островом дирижабль с казино, насколько накалился вулкан */
+  isles?: { guide: number; ship: number; lava: number };
   /** версия карты: партии со старой переезжают в upgrade */
   map: number;
   /** общий джекпот казино */

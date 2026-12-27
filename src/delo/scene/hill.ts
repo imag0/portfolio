@@ -1,9 +1,10 @@
 import * as THREE from "three";
-import { CELLS, DISTRICTS, RING_SIZE, isAsset } from "../board";
+import { TOWN_CELLS as CELLS, DISTRICTS, RING_SIZE } from "../board";
 import { FUNICULAR_X, HALF_ROAD, HILL_ALLEYS, HILL_RETURN, HILL_ROAD, HILL_SPOTS, RISE, RIVER_WIDTH, RIVER_X, RUN, STEP, TERRACES, dense, terraceOf, turnAt, wave, type XYZ } from "../hill";
-import { building, house } from "./buildings";
-import { Build, canvas, dispose, line, mix, noise, paint, pop, signboard } from "./kit";
-import type { AssetLook, Town } from "./town";
+import { house } from "./buildings";
+import { Build, canvas, line, mix, noise, paint, signboard } from "./kit";
+import { LOT, PLATE_W, PlateTown, band, colorOf, raw, tint, v3 } from "./plates";
+import type { Town } from "./town";
 
 /**
  * Город на склоне (бета). Каждая терраса сложена спереди назад так, чтобы ничто ничего не закрывало:
@@ -12,8 +13,6 @@ import type { AssetLook, Town } from "./town";
 
 const WATER = -2;
 const SAND = -RISE;
-/** Глубина дома и двора за дорогой. */
-const LOT = 2.55;
 /** Выше дома не бывают, иначе закрыли бы ценники верхней террасы. На самом верху закрывать нечего. */
 const TALL = [1.26, 1.26, 1.26, 2.3];
 const EDGE = 19.4;
@@ -21,125 +20,6 @@ const EDGE = 19.4;
 const GRASS = "#a9cf7c";
 const PAVING = "#f0e8d6";
 const STONE = "#dccdab";
-
-const v3 = ([x, y, z]: XYZ, up = 0) => new THREE.Vector3(x, y + up, z);
-const tint = (hex: string, with_: string, k: number) => `#${new THREE.Color(hex).lerp(new THREE.Color(with_), k).getHexString()}`;
-const inkOn = (hex: string) => {
-  const c = new THREE.Color(hex);
-  return c.r * 0.3 + c.g * 0.59 + c.b * 0.11 > 0.32 ? "#14161a" : "#ffffff";
-};
-
-/** Ничейный дом прозрачный: купленное видно сразу. Сначала пишется глубина, поэтому нутро не просвечивает. */
-const glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, transparent: true, opacity: 0.5, depthWrite: false });
-const depth = new THREE.MeshBasicMaterial({ colorWrite: false });
-glass.userData.keep = depth.userData.keep = true;
-
-const SPECIAL: Record<string, [string, string, string]> = {
-  start: ["СТАРТ", "#14161a", "#ffd23e"],
-  event: ["СУДЬБА ?", "#ffffff", "#2f7fd0"],
-  transport: ["ПАРОМ", "#ffffff", "#3d4650"],
-  shark: ["ДОЛГ", "#ffffff", "#2c6b3c"],
-  fbi: ["ФБР", "#ffffff", "#1d2f45"],
-  casino: ["КАЗИНО", "#14161a", "#ffd23e"],
-  races: ["СКАЧКИ", "#ffffff", "#b8433a"],
-  job: ["ДЕЛО", "#14161a", "#ff9d3c"],
-  alley: ["!", "#ffffff", "#5a5f66"],
-};
-/** Цвет клетки на дороге. */
-const colorOf = (id: number) => (CELLS[id].district >= 0 ? DISTRICTS[CELLS[id].district].color : SPECIAL[CELLS[id].kind][2]);
-
-const PLATE_W = STEP - 0.12;
-const PLATE_H = Math.hypot(RISE, RUN) - 0.06;
-const LEAN = -Math.atan2(RUN, RISE);
-
-/** Ценник: сверху район и вывеска, под ними цена или дань. Купленный залит цветом хозяина. */
-function plateTexture(id: number, look: AssetLook | null, w: number) {
-  const cell = CELLS[id];
-  const [W, H] = [Math.round(w * 160), Math.round(PLATE_H * 160)];
-  return canvas(W, H, (c) => {
-    const box = (x: number, y: number, bw: number, bh: number, color: string, r: number) => {
-      c.beginPath();
-      c.roundRect(x, y, bw, bh, r);
-      c.fillStyle = color;
-      c.fill();
-    };
-    if (cell.kind !== "point" || !look) {
-      const [text, ink, back] = SPECIAL[cell.kind];
-      box(0, 0, W, H, "#ffffff", 34);
-      box(9, 9, W - 18, H - 18, back, 27);
-      line(c, text, W / 2, H / 2, H * 0.62, W * 0.84, ink);
-      return;
-    }
-    const { color, dark } = DISTRICTS[cell.district];
-    const body = look.owner ?? "#ffffff";
-    const ink = look.owner ? inkOn(look.owner) : "#14161a";
-    const head = H * 0.39;
-    box(0, 0, W, H, dark, 34);
-    box(9, 9, W - 18, H - 18, body, 27);
-    c.beginPath();
-    c.roundRect(9, 9, W - 18, head - 9, [27, 27, 0, 0]);
-    c.fillStyle = color;
-    c.fill();
-    line(c, cell.sign, W / 2, head * 0.53, head * 0.84, W - 46, inkOn(color));
-    const y = (head + H - 9) / 2;
-    if (look.shut) return line(c, "ЗАКРЫТО", W / 2, y, H * 0.42, W * 0.8, ink);
-    if (!look.owner) return line(c, look.price ? `$${look.price}` : "$", W / 2, y, H * 0.6, W * 0.8, ink);
-    line(c, String(look.rent), W * 0.655, y, H * 0.6, W * 0.56, ink);
-    const small = look.level ? y - H * 0.13 : y;
-    line(c, "ДАНЬ", W * 0.185, small, H * 0.25, W * 0.26, ink, 800);
-    // звёзды: сколько раз достраивали
-    for (let i = 0; i < look.level; i++) {
-      const [sx, sy, r] = [W * 0.185 + (i - (look.level - 1) / 2) * H * 0.145, y + H * 0.13, H * 0.08];
-      c.beginPath();
-      for (let j = 0; j < 10; j++) c.lineTo(sx + Math.sin((j * Math.PI) / 5) * (j % 2 ? r * 0.45 : r), sy - Math.cos((j * Math.PI) / 5) * (j % 2 ? r * 0.45 : r));
-      c.closePath();
-      c.lineWidth = 7;
-      c.strokeStyle = "#14161a";
-      c.stroke();
-      c.fillStyle = "#ffd23e";
-      c.fill();
-    }
-  });
-}
-
-/** Лента по точкам с высотой. skirt — на сколько вниз спускаются её бока. */
-function band(path: XYZ[], width: number, up: number, color: string, skirt = 0, side = color): THREE.Mesh {
-  const v: number[] = [];
-  const c: number[] = [];
-  const quad = (p: number[][], hex: string) => {
-    const k = new THREE.Color(hex);
-    for (const i of [0, 1, 2, 2, 1, 3]) {
-      v.push(...p[i]);
-      c.push(k.r, k.g, k.b);
-    }
-  };
-  const edge = path.map(([x, y, z], i) => {
-    const a = path[Math.max(0, i - 1)];
-    const b = path[Math.min(path.length - 1, i + 1)];
-    const d = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
-    const [nx, nz] = [(-(b[2] - a[2]) / d) * (width / 2), ((b[0] - a[0]) / d) * (width / 2)];
-    return [[x + nx, y + up, z + nz], [x - nx, y + up, z - nz]];
-  });
-  for (let i = 1; i < edge.length; i++) {
-    const [[a, b], [p, q]] = [edge[i - 1], edge[i]];
-    quad([a, p, b, q], color);
-    if (!skirt) continue;
-    const low = (e: number[]) => [e[0], e[1] - skirt, e[2]];
-    quad([low(a), low(p), a, p], side);
-    quad([b, q, low(b), low(q)], side);
-  }
-  return raw(v, c, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }));
-}
-
-function raw(v: number[], c: number[], material: THREE.Material) {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
-  g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
-  g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, material);
-  mesh.receiveShadow = true;
-  return mesh;
-}
 
 /** Склон в разрезе, от моря вверх: где лежит каждая полоса и что на ней. */
 type Strip = { from: [number, number]; to: [number, number]; kind: "sand" | "wall" | "curb" | "lot" | "back" | "hill"; k: number };
@@ -172,21 +52,17 @@ const ground = (z: number) => {
 /** Хутора вокруг города: x и глубина. */
 const HOMESTEADS: [number, number][] = [[-24, 1.2], [23.6, 6.6], [24.4, -4], [-23.2, -9.2], [-11, -14.6], [-3.6, -13.4], [7.5, -14.2], [14.8, -13.6], [-17.5, -13.2], [20.5, -14.4], [-28, 6.6], [28.5, 1.4]];
 
-type Lot = { group: THREE.Group; body: THREE.Object3D; plate: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null; wide: number; key: string; hop: number };
-
-export class Hill implements Town {
-  readonly root = new THREE.Group();
+export class Hill extends PlateTown {
   readonly level = false;
+  readonly glides = true;
   readonly frame: Town["frame"];
-  stale = true;
-  private lots = new Map<number, Lot>();
-  private flows: { map: THREE.Texture; speed: number }[] = [];
   private boats: { mesh: THREE.Object3D; phase: number; base: THREE.Vector3; way: number }[] = [];
   private cart: THREE.Object3D;
   private rider: THREE.Vector3 | null = null;
   private rails = HILL_RETURN.map((p) => v3(p));
 
   constructor() {
+    super();
     this.sea();
     this.land();
     this.river();
@@ -243,108 +119,25 @@ export class Hill implements Town {
     return mix(s.from[1], s.to[1], t) - 0.3;
   }
 
+  protected place(id: number) {
+    const at = HILL_SPOTS[id];
+    return { at, turn: turnAt(at[0]), wide: id ? PLATE_W : PLATE_W + 0.9, tall: TALL[terraceOf(id)] };
+  }
+
   way(from: number, to: number) {
     if (from === RING_SIZE - 1 && to === 0) return this.rails;
     return from === 0 && to === RING_SIZE - 1 ? [...this.rails].reverse() : null;
+  }
+  world() {}
+  erupt() {}
+  protected heat() {
+    return -1;
   }
   carry(at: THREE.Vector3 | null) {
     this.rider = at;
   }
 
-  // ---------- дома и ценники ----------
-
-  private lot(id: number) {
-    const [x, y, z] = HILL_SPOTS[id];
-    const group = new THREE.Group();
-    group.position.set(x, y, z);
-    group.rotation.y = turnAt(x);
-    this.root.add(group);
-    const wide = id ? PLATE_W : PLATE_W + 0.9;
-    const board = new Build().rbox(wide, PLATE_H, 0.12, 0.05, 0, -PLATE_H / 2, -0.07, "#3b3f45").mesh();
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(wide, PLATE_H), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false }));
-    plate.position.z = 0.05;
-    const tilt = new THREE.Group();
-    tilt.position.set(0, -RISE / 2 + 0.1, HALF_ROAD + RUN / 2 + 0.1);
-    tilt.rotation.x = LEAN;
-    tilt.add(board, plate);
-    group.add(tilt);
-    this.lots.set(id, { group, body: new THREE.Group(), plate, wide, key: "", hop: 0 });
-    this.dress(id, null);
-  }
-
-  dress(id: number, look: AssetLook | null, hop = false) {
-    const lot = this.lots.get(id);
-    if (!lot) return;
-    const cell = CELLS[id];
-    const full: AssetLook | null = isAsset(id) ? (look ?? { owner: null, level: 0, rent: 0, price: 0 }) : null;
-    const key = JSON.stringify(full);
-    if (hop) lot.hop = 1;
-    if (key === lot.key) return;
-    lot.key = key;
-    this.stale = true;
-    const face = lot.plate!.material;
-    face.map?.dispose();
-    face.map = plateTexture(id, full, lot.wide);
-    face.needsUpdate = true;
-    dispose(lot.body);
-    const ghost = cell.kind === "point" && !full?.owner;
-    const { mesh } = building(cell.sign, { fade: ghost ? 0.55 : 0, owner: full?.owner ?? null, level: full?.level ?? 0, bare: true });
-    mesh.geometry.computeBoundingBox();
-    const { min, max } = mesh.geometry.boundingBox!;
-    // дом вписан в свой участок: по ширине, глубине и высоте
-    const high = TALL[terraceOf(id)] * (cell.kind === "point" ? 0.86 + 0.07 * (full?.level ?? 0) : 1);
-    const [sx, sy, sz] = [Math.min(0.94, (STEP - 0.36) / (max.x - min.x)), Math.min(0.9, high / max.y), Math.min(0.8, 1.72 / (max.z - min.z))];
-    mesh.scale.set(sx, sy, sz);
-    mesh.position.set((-(min.x + max.x) / 2) * sx, 0.04, -HALF_ROAD - 0.1 - max.z * sz);
-    const body = new THREE.Group();
-    body.add(mesh);
-    if (ghost) {
-      const mask = new THREE.Mesh(mesh.geometry, depth);
-      mask.position.copy(mesh.position);
-      mask.scale.copy(mesh.scale);
-      mask.renderOrder = 1;
-      mesh.renderOrder = 2;
-      mesh.material = glass;
-      mesh.castShadow = false;
-      body.add(mask);
-    }
-    if (full?.owner) {
-      // земля под домом цвета хозяина
-      const pad = new Build().rbox(STEP - 0.14, 0.08, LOT - HALF_ROAD - 0.06, 0.03, 0, -0.03, -(LOT + HALF_ROAD) / 2, full.owner).mesh();
-      pad.castShadow = false;
-      body.add(pad);
-    }
-    lot.group.add(body);
-    lot.body = body;
-  }
-
   // ---------- склон ----------
-
-  private flow(w: number, h: number, back: string, ink: string, speed: number, steep: boolean) {
-    const map = canvas(w, h, (c) => {
-      c.fillStyle = back;
-      c.fillRect(0, 0, w, h);
-      c.strokeStyle = ink;
-      c.lineCap = "round";
-      for (let i = 0; i < 16; i++) {
-        const [x, y] = [noise(i) * (w - 46), 8 + (i * h) / 16.5];
-        c.lineWidth = steep ? 9 : 4;
-        c.beginPath();
-        if (steep) {
-          c.moveTo(10 + noise(i) * (w - 20), y);
-          c.lineTo(10 + noise(i) * (w - 20), y + 30 + noise(i + 9) * 40);
-        } else {
-          c.moveTo(x, y);
-          c.quadraticCurveTo(x + 11, y - 7, x + 22, y);
-          c.quadraticCurveTo(x + 33, y + 7, x + 44, y);
-        }
-        c.stroke();
-      }
-    });
-    map.wrapS = map.wrapT = THREE.RepeatWrapping;
-    this.flows.push({ map, speed });
-    return map;
-  }
 
   private sea() {
     const map = this.flow(256, 256, "#4db4d0", "#7accdf", 0.02, false);
@@ -482,7 +275,7 @@ export class Hill implements Town {
     const arrow = new THREE.Shape([[-0.3, -0.2], [0, 0.12], [0.3, -0.2], [0.3, 0.06], [0, 0.38], [-0.3, 0.06]].map(([x, y]) => new THREE.Vector2(x, y)));
     const point = (p: XYZ, q: XYZ, k = 1) => {
       const g = new THREE.ExtrudeGeometry(arrow, { depth: 0.02, bevelEnabled: false });
-      b.add(g, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + 0.09, (p[2] + q[2]) / 2, "#ffd23e", { rx: -Math.PI / 2, ry: Math.atan2(p[0] - q[0], p[2] - q[2]), s: [k, k, 1] });
+      b.add(g, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + 0.09, (p[2] + q[2]) / 2, "#ffd23e", { rx: -Math.PI / 2 + Math.atan2(q[1] - p[1], Math.hypot(q[0] - p[0], q[2] - p[2])), ry: Math.atan2(p[0] - q[0], p[2] - q[2]), s: [k, k, 1] });
     };
     for (let id = 0; id + 1 < RING_SIZE; id++) {
       if (terraceOf(id) === terraceOf(id + 1)) point(HILL_SPOTS[id], HILL_SPOTS[id + 1]);
@@ -616,7 +409,7 @@ export class Hill implements Town {
   }
 
   tick(t: number, dt: number) {
-    for (const { map, speed } of this.flows) map.offset.y = -t * speed;
+    this.run(t, dt);
     for (const b of this.boats) {
       b.mesh.position.set(b.base.x + (((t * 0.7 * b.way + 200) % 60) - 30), b.base.y + Math.sin(t * 1.4 + b.phase) * 0.05, b.base.z);
       b.mesh.rotation.set(Math.sin(t + b.phase) * 0.04, b.way < 0 ? Math.PI : 0, 0);
@@ -628,14 +421,6 @@ export class Hill implements Town {
       const [low, high] = [TERRACES[0], TERRACES[3]];
       const k = 0.1 + q * 0.8;
       this.cart.position.set(FUNICULAR_X, mix(low.y, high.y, k) + 1, mix(low.z, high.z, k));
-    }
-    for (const lot of this.lots.values()) {
-      if (lot.hop <= 0) continue;
-      lot.hop = Math.max(0, lot.hop - dt / 1.1);
-      this.stale = true;
-      const k = 1 - lot.hop;
-      lot.body.scale.set(1, Math.max(0.05, pop(k)), 1);
-      lot.body.position.y = Math.sin(k * Math.PI) * 0.8;
     }
   }
 }

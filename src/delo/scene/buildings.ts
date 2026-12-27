@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Build } from "./kit";
+import { RESORT, RESORT_SPECIALS } from "./resort";
 
 /** Дома точек и особых клеток. Все смотрят на камеру (+z), след около 2,4 × 2. Возвращают высоту, на которой висит вывеска. */
 
@@ -48,8 +49,11 @@ const crate = (b: Build, x: number, y: number, z: number, color: string, w = 0.9
   for (let i = 0; i < 5; i++) b.box(0.03, 0.34, 0.43, x - w / 2 + (w / 5) * (i + 0.5), y, z, "#2a2d33");
 };
 
+/** Здесь нет стены, на которую можно повесить навес. */
+const OPEN = ["ФРУКТЫ", "ШЕЗЛОНГИ", "МАССАЖ", "ТЕРМЫ", "ЭКСКУРСИИ", "ШАШЛЫК", "ЯХТЫ", "ГОЛЬФ", "КАТАМАРАНЫ", "ГРЯЗИ"];
+
 export type Look = { fade: number; owner: string | null; level: number; /** без флага и звёзд */ bare?: boolean };
-type Recipe = (b: Build, level: number) => number;
+export type Recipe = (b: Build, level: number) => number;
 
 const POINTS: Record<string, Recipe> = {
   // Свалка
@@ -398,11 +402,11 @@ const SPECIALS: Record<string, Recipe> = {
 
 export function building(sign: string, look: Look): { mesh: THREE.Mesh; top: number } {
   const b = new Build(look.fade);
-  const recipe = POINTS[sign] ?? SPECIALS[sign];
+  const recipe = POINTS[sign] ?? RESORT[sign] ?? SPECIALS[sign] ?? RESORT_SPECIALS[sign];
   const top = recipe(b, look.level);
-  if (look.owner && POINTS[sign]) {
+  if (look.owner && (POINTS[sign] || RESORT[sign])) {
     // купленная точка: навес и флаг цвета хозяина, с каждым уровнем больше золота
-    if (!["КРАН", "МОЙКА", "СТРОЙКА", "ЛОДКИ"].includes(sign)) awning(b, look.owner);
+    if (!["КРАН", "МОЙКА", "СТРОЙКА", "ЛОДКИ", ...OPEN].includes(sign)) awning(b, look.owner);
     if (look.bare) return { mesh: b.mesh(), top };
     const h = top + 1.5;
     b.cyl(0.045, 0.045, h, -1.32, 0, 0.75, "#4b5158", 8);
@@ -415,4 +419,4 @@ export function building(sign: string, look: Look): { mesh: THREE.Mesh; top: num
   return { mesh: b.mesh(), top };
 }
 
-export { car, house };
+export { awning, car, house };

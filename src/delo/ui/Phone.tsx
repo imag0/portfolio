@@ -383,10 +383,10 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
   return (
     <section className="property">
       {!short && <CityMap view={view} id={mine.id} />}
-      <Districts pid={mine.id} players={view.players} />
+      <Districts pid={mine.id} players={view.players} style={view.style} />
       <p className="facts">
         {me.debt > 0 && <b className="debt">Долг {money(me.debt)}</b>}
-        {!short && <span>{me.grit > 0 ? "Можешь один раз отказаться платить" : "Отказ потрачен, новый на старте"}</span>}
+        {!short && <span>{me.grit > 0 ? "Можешь один раз отказаться платить" : "Отказ потрачен, новый дадут с зарплатой"}</span>}
         {!short &&
           me.passes.map((x) => (
             <span key={`${x.mine}${x.name}`}>
@@ -415,7 +415,7 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
                   <li key={c} style={{ "--c": district >= 0 ? DISTRICTS[district].color : "#ffd23e" } as React.CSSProperties}>
                     <b>{CELLS[c].name}</b>
                     <span>{view.assets[c].shut ? "закрыто санэпидстанцией" : `дань ${money(view.assets[c].rent)}${view.assets[c].level ? `, уровень ${view.assets[c].level}` : ""}`}</span>
-                    {whole && c === pointsOf(district)[0] && <span className="whole-perk">Район твой: {DISTRICT_PERKS[district]}</span>}
+                    {whole && c === pointsOf(district)[0] && <span className="whole-perk">Район твой: {DISTRICT_PERKS[DISTRICTS[district].perk]}</span>}
                   </li>
                 );
               })}

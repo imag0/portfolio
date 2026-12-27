@@ -21,7 +21,7 @@ const fail = (error: string, status = 400) => reply({ error }, status);
 const rnd = () => randomInt(2 ** 40) / 2 ** 40;
 const text = (value: unknown, max = 64) => (typeof value === "string" ? value.slice(0, max) : "");
 const whole = (value: unknown) => (Number.isInteger(value) ? (value as number) : -1);
-const style = (value: unknown): MapStyle => (value === "hill" ? "hill" : "ring");
+const style = (value: unknown): MapStyle => (value === "hill" || value === "isles" ? value : "ring");
 const piece = (value: unknown): PieceId | undefined => PIECES.find((p) => p.id === value)?.id;
 
 // Простая защита от случайного спама партиями с одного адреса.

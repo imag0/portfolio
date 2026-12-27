@@ -2,6 +2,7 @@ import { botAction } from "./bot";
 import { act, addBot, addPlayer, createGame, errand, isErrand, sly, upgrade, expire, finishGame, fits, log, pace, pl, promptFor, settle, startGame, waiting } from "./engine";
 import type { Action, Claim, Game, Mode, Rng } from "./types";
 import type { PieceId } from "./content";
+import { boardOf } from "./board";
 import type { MapStyle } from "./hill";
 
 /** Один шаг времени. Партию меняет только он, а вызывает его только планшет: у записи один писатель, гонок нет. */
@@ -89,9 +90,14 @@ function host(g: Game, action: HostAction, rnd: Rng) {
       g.players = g.players.filter((x) => x !== p);
       return;
     }
-    case "map":
+    case "map": {
+      // кольцо и склон — один город, их меняют и посреди партии; другую доску выбирают только до начала
+      const same = boardOf(g) === boardOf(action);
+      if (!same && g.phase !== "lobby") return;
       g.style = action.style;
+      for (const p of same ? [] : g.players) p.at = boardOf(g).home;
       return;
+    }
     case "undo":
       return undo(g);
     case "finish":

@@ -1,6 +1,7 @@
 import { botAction } from "../../src/delo/bot";
 import { act, addPlayer, botSly, createGame, errand, errandsFor, expire, pl, promptFor, settle, shuffle, startGame, waiting } from "../../src/delo/engine";
 import { PIECES } from "../../src/delo/content";
+import type { MapStyle } from "../../src/delo/hill";
 import type { Game, Rng } from "../../src/delo/types";
 
 /** Быстрая партия без экранов: часы идут так, как шли бы за столом. */
@@ -18,8 +19,8 @@ export const seeded = (seed: number): Rng => {
 /** Сколько человек думает над одним экраном. */
 export const THINK_MS = 4500;
 
-export function newGame(players: number, rnd: Rng, mode: "fast" | "long" = "fast"): Game {
-  const g = createGame("12345", "h", "s", "k", 0);
+export function newGame(players: number, rnd: Rng, mode: "fast" | "long" = "fast", style?: MapStyle): Game {
+  const g = createGame("12345", "h", "s", "k", 0, style);
   const pieces = shuffle(PIECES.map((p) => p.id), rnd);
   for (let i = 0; i < players; i++) addPlayer(g, { id: i, tok: `t${i}`, name: `Игрок ${i + 1}`, piece: pieces[i] });
   g.mode = mode;
@@ -29,9 +30,9 @@ export function newGame(players: number, rnd: Rng, mode: "fast" | "long" = "fast
 
 export type Report = { game: Game; steps: number; minutes: number; brokeAt: number[]; ok: boolean };
 
-export function simulate(seed: number, players: number, check?: (g: Game) => void, maxSteps = 20000): Report {
+export function simulate(seed: number, players: number, check?: (g: Game) => void, maxSteps = 20000, style?: MapStyle): Report {
   const rnd = seeded(seed);
-  const g = newGame(players, rnd);
+  const g = newGame(players, rnd, "fast", style);
   const brokeAt: number[] = [];
   let steps = 0;
   while (g.phase === "play" && steps < maxSteps) {

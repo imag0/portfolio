@@ -2,10 +2,13 @@
 
 import { Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { DISTRICTS, pointsOf } from "../board";
+import { DISTRICTS, boardOf, pointsOf } from "../board";
+import type { MapStyle } from "../hill";
 import { COLORS, type PieceId } from "../content";
 import type { PublicPlayer } from "../view";
 import { play, toggleMute, unlock, useMuted } from "./sound";
+
+import { STAMPS } from "../engine";
 
 export { money } from "../engine";
 
@@ -19,14 +22,15 @@ export function Piece({ id, color, className = "" }: { id: PieceId; color: numbe
  * Все точки по районам глазами одного игрока: своя залита цветом района, чужая перечёркнута цветом хозяина,
  * свободная помечена долларом. Так видно, что ещё можно купить и кто забрал остальное.
  */
-export function Districts({ pid, players }: { pid: number; players: PublicPlayer[] }) {
+export function Districts({ pid, players, style }: { pid: number; players: PublicPlayer[]; style: MapStyle }) {
+  const { districts } = boardOf({ style });
   const owner = new Map(players.flatMap((p) => p.cells.map((c) => [c, p] as const)));
   const mine = (c: number) => owner.get(c)?.id === pid;
-  const label = DISTRICTS.map((d, i) => `${d.name}: ${pointsOf(i).map((c) => (mine(c) ? "своя" : (owner.get(c)?.name ?? "свободна"))).join(", ")}`).join(". ");
+  const label = districts.map((i) => `${DISTRICTS[i].name}: ${pointsOf(i).map((c) => (mine(c) ? "своя" : (owner.get(c)?.name ?? "свободна"))).join(", ")}`).join(". ");
   return (
     <div className="districts" role="img" aria-label={label}>
-      {DISTRICTS.map((d, i) => {
-        const points = pointsOf(i);
+      {districts.map((i) => {
+        const [d, points] = [DISTRICTS[i], pointsOf(i)];
         return (
           <span key={d.name} className={`district ${points.every(mine) ? "whole" : ""}`} style={{ "--c": d.color, "--d": d.dark } as React.CSSProperties}>
             {points.map((c) => (
@@ -49,6 +53,20 @@ function Point({ mine, owner }: { mine: boolean; owner?: PublicPlayer }) {
         <path d="M2 2L8 8M8 2L2 8" />
       </svg>
     </i>
+  );
+}
+
+/** Острова: сколько отметок на площади уже есть. Третья — зарплата. */
+export function Stamps({ n }: { n: number | null }) {
+  if (n === null) return null;
+  return (
+    <span className="stamps" role="img" aria-label={`Отметок до зарплаты: ${n} из ${STAMPS}`}>
+      {Array.from({ length: STAMPS }, (_, i) => (
+        <i key={i} className={i < n ? "on" : ""}>
+          {i === STAMPS - 1 ? "$" : ""}
+        </i>
+      ))}
+    </span>
   );
 }
 

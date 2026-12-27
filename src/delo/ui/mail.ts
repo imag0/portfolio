@@ -23,6 +23,7 @@ function mine(log: Log, id: number): boolean {
   switch (log.kind) {
     case "news":
     case "law":
+    case "erupt":
       return true;
     case "event":
       // события с выбором читают прямо в вопросе

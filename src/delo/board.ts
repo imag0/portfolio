@@ -1,9 +1,14 @@
+import type { MapStyle } from "./hill";
+
 /**
- * Карта: кольцо неправильной формы из 42 клеток и три переулка, которые отходят от него и возвращаются.
+ * Досок две, и у каждой свои клетки, районы и дорога. Номера клеток не пересекаются: сначала город, за ним острова.
+ * Поэтому CELLS[номер] годится всюду, а доску спрашивают только там, где перебирают её целиком (boardOf).
+ *
+ * Город: кольцо неправильной формы из 42 клеток и три переулка, которые отходят от него и возвращаются.
  * Файл без зависимостей: его читают и правила на сервере, и 3D-сцена на планшете.
  */
 
-export type CellKind = "start" | "point" | "casino" | "races" | "shark" | "fbi" | "transport" | "event" | "job" | "alley";
+export type CellKind = "start" | "point" | "casino" | "races" | "shark" | "fbi" | "transport" | "event" | "job" | "alley" | "dock" | "volcano";
 
 export type Cell = {
   id: number;
@@ -17,19 +22,29 @@ export type Cell = {
   next: number[];
 };
 
-export type District = { name: string; color: string; dark: string };
+/** perk — какая из наград за целый район (DISTRICT_PERKS) достаётся его хозяину. */
+export type District = { name: string; color: string; dark: string; perk: number };
 
 export const DISTRICTS: District[] = [
-  { name: "Свалка", color: "#9a6b3f", dark: "#5f3f22" },
-  { name: "Порт", color: "#2f8fb3", dark: "#155a75" },
-  { name: "Рынок", color: "#d9822b", dark: "#8c4c0c" },
-  { name: "Автострада", color: "#7d8b99", dark: "#46525e" },
-  { name: "Набережная", color: "#2ba084", dark: "#0f6350" },
-  { name: "Бетонка", color: "#b34a3c", dark: "#7a241a" },
-  { name: "Променад", color: "#c04f8a", dark: "#83255a" },
-  { name: "Холм", color: "#4c5fc4", dark: "#2a3a8c" },
-  { name: "Окраина", color: "#93a820", dark: "#55630c" },
-  { name: "Театральная", color: "#8447b0", dark: "#4f2272" },
+  { name: "Свалка", color: "#9a6b3f", dark: "#5f3f22", perk: 0 },
+  { name: "Порт", color: "#2f8fb3", dark: "#155a75", perk: 1 },
+  { name: "Рынок", color: "#d9822b", dark: "#8c4c0c", perk: 2 },
+  { name: "Автострада", color: "#7d8b99", dark: "#46525e", perk: 3 },
+  { name: "Набережная", color: "#2ba084", dark: "#0f6350", perk: 4 },
+  { name: "Бетонка", color: "#b34a3c", dark: "#7a241a", perk: 5 },
+  { name: "Променад", color: "#c04f8a", dark: "#83255a", perk: 6 },
+  { name: "Холм", color: "#4c5fc4", dark: "#2a3a8c", perk: 7 },
+  { name: "Окраина", color: "#93a820", dark: "#55630c", perk: 8 },
+  { name: "Театральная", color: "#8447b0", dark: "#4f2272", perk: 9 },
+  // острова
+  { name: "Пристань", color: "#3f7fa8", dark: "#1c4d68", perk: 3 },
+  { name: "Базар", color: "#d9822b", dark: "#8c4c0c", perk: 2 },
+  { name: "Пляж", color: "#d95f4b", dark: "#8c2f1f", perk: 6 },
+  { name: "Бульвар", color: "#c04f8a", dark: "#83255a", perk: 0 },
+  { name: "Подножие", color: "#8f6b4a", dark: "#553a22", perk: 5 },
+  { name: "Кратер", color: "#a63a2e", dark: "#661c14", perk: 1 },
+  { name: "Марина", color: "#2ba084", dark: "#0f6350", perk: 4 },
+  { name: "Дворцы", color: "#8447b0", dark: "#4f2272", perk: 7 },
 ];
 
 type Seed = [CellKind, string, string, number?, number?];
@@ -81,6 +96,8 @@ const RING: Seed[] = [
 ];
 
 export const RING_SIZE = RING.length;
+/** Клеток на каждом острове. */
+export const ISLE_SIZE = 10;
 
 /** Переулок: с какой клетки уходит, сколько клеток, куда возвращается. */
 export const ALLEYS = [
@@ -88,6 +105,73 @@ export const ALLEYS = [
   { from: 18, to: 23, length: 2, name: "Кривой проезд" },
   { from: 29, to: 36, length: 3, name: "Тупик, который не тупик" },
 ];
+
+/** Острова: у каждого своя петля из десяти клеток, все четыре сходятся на площади. */
+const ISLES_LIST: { name: string; cells: Seed[] }[] = [
+  {
+    name: "Рыбачий",
+    cells: [
+      p(10, "Катамараны «Назад сами»", "КАТАМАРАНЫ", 100),
+      p(10, "Снасти «Клюёт у всех»", "СНАСТИ", 110),
+      p(10, "Ледник «Рыба не дышит»", "ЛЕДНИК", 130),
+      ["transport", "Паром «Авось», рыбачий причал", "ПРИСТАНЬ"],
+      ["shark", "Дядя Процент", "ДЯДЯ ПРОЦЕНТ"],
+      ["event", "Судьба под пальмой", "СУДЬБА"],
+      ["dock", "Причал дирижабля", "ПРИЧАЛ"],
+      p(11, "Сувениры «Магнит на память»", "СУВЕНИРЫ", 150),
+      p(11, "Фрукты «Немытые»", "ФРУКТЫ", 160),
+      p(11, "Тапки «Оба левые»", "ТАПКИ", 180),
+    ],
+  },
+  {
+    name: "Курортный",
+    cells: [
+      p(12, "Шезлонги «Уже занято»", "ШЕЗЛОНГИ", 190),
+      p(12, "Массаж «Полегчает»", "МАССАЖ", 200),
+      p(12, "Мороженое «Растаяло»", "МОРОЖЕНОЕ", 210),
+      ["transport", "Паром «Авось», курортный причал", "ПАРОМ"],
+      ["races", "Ипподром «Песок и подкова»", "ИППОДРОМ"],
+      ["job", "Крупное дело", "ДЕЛО"],
+      ["dock", "Причал дирижабля", "ПРИЧАЛ"],
+      p(13, "Пиццерия «Без вопросов»", "ПИЦЦА", 230),
+      p(13, "Караоке «Пой, свидетель»", "КАРАОКЕ", 240),
+      p(13, "Фото с попугаем «Он всё повторит»", "ПОПУГАЙ", 260),
+    ],
+  },
+  {
+    name: "Вулкан",
+    cells: [
+      p(14, "Термы «Сварим вкрутую»", "ТЕРМЫ", 270),
+      p(14, "Грязелечебница «Чистая грязь»", "ГРЯЗИ", 280),
+      p(14, "Экскурсии «Туда точно»", "ЭКСКУРСИИ", 290),
+      ["event", "Судьба под пальмой", "СУДЬБА"],
+      ["fbi", "ФБР", "ФБР"],
+      ["volcano", "Вулкан «Не буди»", "ВУЛКАН"],
+      ["dock", "Причал дирижабля", "ПРИЧАЛ"],
+      p(15, "Шашлычная «На лаве»", "ШАШЛЫК", 310),
+      p(15, "Телескоп «Пока тихо»", "ТЕЛЕСКОП", 320),
+      p(15, "Страховая «Кроме вулкана»", "СТРАХОВКА", 340),
+    ],
+  },
+  {
+    name: "Золотой",
+    cells: [
+      p(16, "Яхт-клуб «Чья яхта»", "ЯХТЫ", 360),
+      p(16, "Водолазы «Ищем не то»", "ВОДОЛАЗЫ", 370),
+      p(16, "Гольф «Девятнадцатая лунка»", "ГОЛЬФ", 390),
+      ["job", "Крупное дело", "ДЕЛО"],
+      ["event", "Судьба под пальмой", "СУДЬБА"],
+      ["fbi", "ФБР", "ФБР"],
+      ["dock", "Причал дирижабля", "ПРИЧАЛ"],
+      p(17, "Ювелирный «Блестит и ладно»", "ЮВЕЛИР", 420),
+      p(17, "Курорт «Всё включено, даже ты»", "КУРОРТ", 440),
+      p(17, "Дворец «Скромненько»", "ДВОРЕЦ", 480),
+    ],
+  },
+];
+export const ISLE_NAMES = ISLES_LIST.map((x) => x.name);
+/** Остров, где стоит вулкан. */
+export const VOLCANO = 2;
 
 function build(): Cell[] {
   const cells: Cell[] = RING.map(([kind, name, sign, district = -1, price = 0], id) => ({
@@ -106,10 +190,19 @@ function build(): Cell[] {
       cells.push({ id: first + i, kind: "alley", name: alley.name, sign: "", district: -1, price: 0, next: [i + 1 < alley.length ? first + i + 1 : alley.to] });
     }
   }
+  const home = cells.length;
+  cells.push({ id: home, kind: "start", name: "Площадь Дона", sign: "ПЛОЩАДЬ", district: -1, price: 0, next: ISLES_LIST.map((_, k) => home + 1 + k * ISLE_SIZE) });
+  for (const isle of ISLES_LIST)
+    isle.cells.forEach(([kind, name, sign, district = -1, price = 0], i) => {
+      const id = cells.length;
+      cells.push({ id, kind, name, sign, district, price, next: [i + 1 < ISLE_SIZE ? id + 1 : home] });
+    });
   return cells;
 }
 
 export const CELLS = build();
+/** Клетки города: кольцо и переулки. Номера те же, что в CELLS. */
+export const TOWN_CELLS = CELLS.slice(0, RING_SIZE + ALLEYS.reduce((n, a) => n + a.length, 0));
 export const CASINO = CELLS.findIndex((c) => c.kind === "casino");
 export const MAX_LEVEL = 3;
 export const LEVEL_NAMES = ["Точка", "Заведение", "Дворец", "Империя"];
@@ -120,10 +213,30 @@ export const bypassed = (alley: number) => CELLS.filter((c) => c.kind === "point
 /** Какой переулок начинается на этой клетке; -1, если никакого. */
 export const alleyAt = (cell: number) => ALLEYS.findIndex((a) => a.from === cell);
 export const isAsset = (id: number) => CELLS[id].kind === "point";
-/** Причалы парома: снизу и сверху карты, на разных берегах одной реки. */
-export const FERRY = CELLS.filter((c) => c.kind === "transport").map((c) => c.id);
-/** Клетка, с которой сюда приходят, если идти назад. */
-export const before = (cell: number) => (cell < RING_SIZE ? (cell + RING_SIZE - 1) % RING_SIZE : CELLS.find((c) => c.next.includes(cell))!.id);
+/** Клетка, с которой сюда приходят, если идти назад. С площади ноги несут на остров isle, в самый его конец. */
+export function before(cell: number, isle = 0): number {
+  if (cell < RING_SIZE) return (cell + RING_SIZE - 1) % RING_SIZE;
+  return cell === ISLES.home ? lastOf(isle) : CELLS.find((c) => c.next.includes(cell))!.id;
+}
+
+export type Board = { home: number; cells: number[]; points: number[]; districts: number[]; /** два причала парома */ ferry: number[] };
+function boardFrom(cells: Cell[], home: number): Board {
+  const of = (kind: CellKind) => cells.filter((c) => c.kind === kind).map((c) => c.id);
+  return { home, cells: cells.map((c) => c.id), points: of("point"), districts: [...new Set(cells.filter((c) => c.district >= 0).map((c) => c.district))].sort((a, b) => a - b), ferry: of("transport") };
+}
+export const TOWN = boardFrom(TOWN_CELLS, 0);
+export const ISLES = boardFrom(CELLS.slice(TOWN_CELLS.length), TOWN_CELLS.length);
+export const isIsles = (style?: MapStyle) => style === "isles";
+/** Доска партии. Кольцо и склон — один и тот же город, нарисованный по-разному. */
+export const boardOf = (g: { style?: MapStyle }) => (isIsles(g.style) ? ISLES : TOWN);
+
+/** На каком острове клетка; -1 для площади и города. */
+export const isleOf = (cell: number) => (cell <= ISLES.home ? -1 : Math.floor((cell - ISLES.home - 1) / ISLE_SIZE));
+export const firstOf = (isle: number) => ISLES.home + 1 + isle * ISLE_SIZE;
+const lastOf = (isle: number) => firstOf(isle) + ISLE_SIZE - 1;
+export const cellsOf = (isle: number) => Array.from({ length: ISLE_SIZE }, (_, i) => firstOf(isle) + i);
+/** Причал дирижабля на острове. */
+export const dockOf = (isle: number) => cellsOf(isle).find((c) => CELLS[c].kind === "dock")!;
 
 /** Как клетки назывались на прежней карте из 40 клеток, по порядку: партии, начатые на ней, переезжают по вывескам. */
 export const OLD_SIGNS = ["СЕМЬЯ", "ШИНЫ", "СУДЬБА", "ХИМЧИСТКА", "МУСОР", "ПАРОМ", "СКЛАД №13", "РЫБА", "ДЯДЯ ПРОЦЕНТ", "КРАН", "ДЕЛО", "МЯСО", "БАТОН", "ЛОМБАРД", "ФБР", "ФБР", "АВТО", "МОЙКА", "СУДЬБА", "КАЧАЛКА", "КАЗИНО", "МОТЕЛЬ", "БАР", "ДЕЛО", "ЛОДКИ", "СУДЬБА", "СУДЬБА", "ЦЕМЕНТ", "СТРОЙКА", "ДО СВИДАНИЯ", "ИППОДРОМ", "ТРИ ТУЗА", "ТЁТЯ МУСЯ", "ФБР", "ОТЕЛЬ", "ДЕЛО", "ДЕЛО", "ЗУБЫ", "АДВОКАТЫ", "ВИЛЛА"];
@@ -131,13 +244,10 @@ export const OLD_SIGNS = ["СЕМЬЯ", "ШИНЫ", "СУДЬБА", "ХИМЧИ�
 export function moved(old: number): number {
   const sign = OLD_SIGNS[old];
   // переулки остались теми же тремя
-  if (!sign) return Math.min(CELLS.length - 1, old + RING_SIZE - OLD_SIGNS.length);
+  if (!sign) return Math.min(TOWN_CELLS.length - 1, old + RING_SIZE - OLD_SIGNS.length);
   const near = (old * RING_SIZE) / OLD_SIGNS.length;
-  return CELLS.filter((c) => c.sign === sign).sort((a, b) => Math.abs(a.id - near) - Math.abs(b.id - near))[0].id;
+  return TOWN_CELLS.filter((c) => c.sign === sign).sort((a, b) => Math.abs(a.id - near) - Math.abs(b.id - near))[0].id;
 }
-/** Все точки кольца. */
-export const POINTS = CELLS.filter((c) => c.kind === "point").map((c) => c.id);
-
 // ---------- форма на плоскости ----------
 
 export type XZ = [number, number];
@@ -216,3 +326,6 @@ export function behind(id: number): XZ {
   const [x, z] = normal(id);
   return z > 0.35 ? [-x, -z] : [x, z];
 }
+
+/** Длинный переход на островах: мост к площади или разворот на мысу. */
+export const isLong = (a: number, b: number) => a === ISLES.home || b === ISLES.home || (isleOf(a) === isleOf(b) && Math.min(a, b) - firstOf(isleOf(a)) === ISLE_SIZE / 2 - 1 && Math.abs(a - b) === 1);
