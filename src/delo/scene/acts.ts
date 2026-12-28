@@ -20,6 +20,8 @@ export type Show = {
   /** своё помещение или небо: город не виден совсем, фон этого цвета */
   back?: string;
   table?: boolean;
+  /** удары: когда и насколько сильно вздрагивает камера */
+  hits?: [number, number][];
 };
 
 export type Cast = Map<number, PublicPlayer>;

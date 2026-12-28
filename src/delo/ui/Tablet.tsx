@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleHelp, Map as MapIcon, Save as SaveIcon, Undo2, X } from "lucide-react";
+import { CircleHelp, Map as MapIcon, Music, Save as SaveIcon, Undo2, X } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
 import { CELLS, DISTRICTS, boardOf } from "../board";
@@ -14,6 +14,7 @@ import { Districts, FullButton, MuteButton, goFull, Piece, Stamps, money, useSec
 import { messageFor, openGame, savedStyle, saveStyle, useHost, useMounted, type HostMove } from "./net";
 import { HURRY } from "./Letters";
 import { aboutGame, dropGame, offered, type HostSeat, type Save } from "./saves";
+import { toggleMusic, useMusic, useMusicOff } from "./music";
 import { play, unlock } from "./sound";
 
 type Move = (move: HostMove) => void;
@@ -33,6 +34,7 @@ function Table({ fromGame, onExit }: { fromGame: boolean; onExit: () => void }) 
   const [busy, setBusy] = useState(false);
   const { view, error, asleep, offset, poke, move } = useHost(seat);
   useWakeLock();
+  useMusic(!!seat && !asleep && !view?.parked);
 
   const [shown, setShown] = useState<PublicView | null>(null);
   const [log, setLog] = useState<Log | null>(null);
@@ -432,7 +434,7 @@ function Card({ p, players, style, active, onFind }: { p: PublicPlayer; players:
       <Piece id={p.piece} color={p.color} />
       <div>
         <h2>{p.name}</h2>
-        <p className="worth">{money(p.worth)}</p>
+        <p key={p.worth} className="worth bump">{money(p.worth)}</p>
       </div>
       <Districts pid={p.id} players={players} style={style} />
       {note && <p className="card-note">{note}</p>}
@@ -529,6 +531,7 @@ function Help({ view, move, onStyle, onClose, onSave, onLeave }: { onSave: () =>
   const other = MAPS.find((m) => m.id !== view.style && boardOf({ style: m.id }) === boardOf(view));
   const [sure, setSure] = useState(false);
   const [drop, setDrop] = useState(false);
+  const silent = useMusicOff();
   const waiting = view.wait.ids.map((id) => view.players.find((p) => p.id === id)!).filter((p) => p && !p.bot);
   const go = (action: HostMove) => {
     move(action);
@@ -570,6 +573,9 @@ function Help({ view, move, onStyle, onClose, onSave, onLeave }: { onSave: () =>
               <small>{other.note}. Партия не изменится</small>
             </button>
           )}
+          <button type="button" className="big" aria-pressed={!silent} onClick={toggleMusic}>
+            <Music /> {silent ? "Включить музыку" : "Выключить музыку"}<small>остальные звуки не изменятся</small>
+          </button>
           {view.phase === "play" && (
             <button type="button" className="big danger" onClick={() => (sure ? go({ do: "finish" }) : setSure(true))}>
               {sure ? "Точно закончить?" : "Закончить партию"}

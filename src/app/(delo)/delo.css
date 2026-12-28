@@ -60,7 +60,10 @@ html:has(.phone) { font-size: 13px; }
   .city, .city canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
   .big { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; min-height: 5rem; padding: .7rem 2rem; font-weight: 800; font-size: 1.7rem; line-height: 1.1; color: var(--color-ink); background: #ffffff; border: .2rem solid var(--color-ink); border-radius: .9rem; }
   .big small { font-size: 1.1rem; font-weight: 500; }
-  .big:active:not(:disabled) { transform: translateY(.15rem); }
+  /* палец нажал — кнопка просела в тот же миг, отпустил — отпружинила */
+  .big, .btn { transition: transform .34s cubic-bezier(.2, 2.4, .4, 1), opacity .12s; }
+  .big:active:not(:disabled), .btn:active:not(:disabled) { transition-duration: .03s; }
+  .big:active:not(:disabled) { transform: translateY(.2rem) scale(1.015, .93); }
   .big:disabled { opacity: .5; }
   .big.main { background: var(--color-green); border-color: var(--color-green); color: #ffffff; }
   .big.danger { border-color: var(--color-red); color: var(--color-red); }
@@ -167,8 +170,11 @@ html:has(.phone) { font-size: 13px; }
   .paper p { font-size: 2.1rem; line-height: 1.32; font-weight: 500; margin-top: .9rem; text-wrap: pretty; }
   .paper.good { border-color: var(--color-green); }
   .paper.bad { border-color: var(--color-red); }
-  @keyframes rise { from { opacity: 0; transform: translateY(2rem) scale(.9); } }
-  @keyframes slap { from { opacity: 0; transform: rotate(-7deg) scale(1.35); } }
+  @keyframes rise { 0% { opacity: 0; transform: translateY(2.4rem) scale(1.06, .7); } 45% { opacity: 1; transform: translateY(-.35rem) scale(.985, 1.06); } }
+  /* главное число чуть отстаёт от таблички и встаёт на место последним */
+  .banner:not(.calm) strong, .banner.is-roll h2 { animation: bump .42s cubic-bezier(.2, .9, .3, 1) .07s backwards; transform-origin: center bottom; }
+  .help-box { animation: rise .24s cubic-bezier(.2, 1, .4, 1); }
+  @keyframes slap { 0% { opacity: 0; transform: rotate(-7deg) scale(1.4); } 45% { opacity: 1; transform: rotate(1.2deg) scale(.97); } }
 
   .final { position: absolute; inset: auto 1.4rem 1.2rem; display: grid; gap: 1rem; z-index: 14; }
   .final > h1 { position: fixed; left: 50%; top: 1.2rem; translate: -50% 0; width: max-content; max-width: 62vw; font-size: 4.6rem; background: #ffffff; border: .26rem solid var(--color-ink); border-radius: 1.2rem; padding: .5rem 2rem .7rem; }
@@ -222,7 +228,16 @@ html:has(.phone) { font-size: 13px; }
   .stack.three .btn { padding-inline: .3rem; font-size: 1.3rem; }
   .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 4.7rem; padding: .7rem 1rem; border-radius: 1rem; border: .19rem solid var(--color-ink); background: #ffffff; color: var(--color-ink); font-size: 1.5rem; line-height: 1.12; font-weight: 800; text-align: center; }
   .btn small { font-size: 1.05rem; font-weight: 500; line-height: 1.25; margin-top: .2rem; }
-  .btn:active:not(:disabled) { transform: scale(.98); }
+  .btn:active:not(:disabled) { transform: scale(1.015, .92); }
+  /* ответы выезжают друг за другом, но нажать можно сразу */
+  .phone .stack > .btn { animation: come .24s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+  .phone .stack > .btn:nth-child(2) { animation-delay: .03s; }
+  .phone .stack > .btn:nth-child(3) { animation-delay: .06s; }
+  .phone .stack > .btn:nth-child(n + 4) { animation-delay: .09s; }
+  @keyframes come { from { opacity: 0; translate: 0 1.1rem; scale: 1.02 .9; } }
+  /* сумма изменилась: сжалась, выросла, успокоилась */
+  .bump { transform-origin: left bottom; animation: bump .42s cubic-bezier(.2, .9, .3, 1); }
+  @keyframes bump { 0% { transform: scale(1.04, .8); } 35% { transform: scale(1.03, 1.14); } 65% { transform: scale(1, .97); } }
   .btn.main { background: var(--color-green); border-color: var(--color-green); color: #ffffff; }
   .btn.danger { background: var(--color-red); border-color: var(--color-red); color: #ffffff; }
   .btn.dirty { background: var(--color-kraft); border-color: var(--color-kraft-ink); color: var(--color-kraft-ink); }
@@ -505,5 +520,6 @@ html:has(.phone) { font-size: 13px; }
   .kind-roll .throw span { font-size: 1.8rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .banner, .paper, .pile.nudge, .map-ring { animation-duration: .01s; }
+  .banner, .banner *, .paper, .pile.nudge, .map-ring, .help-box, .bump, .phone .stack > .btn { animation-duration: .01s; animation-delay: 0s; }
+  .big, .btn { transition: none; }
 }

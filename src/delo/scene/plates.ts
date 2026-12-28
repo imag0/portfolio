@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { CELLS, DISTRICTS, isAsset } from "../board";
 import { HALF_ROAD, RISE, RUN, STEP, type XYZ } from "../hill";
 import { building } from "./buildings";
-import { Build, canvas, dispose, line, noise, pop } from "./kit";
+import { grow } from "./motion";
+import { Build, canvas, dispose, line, noise } from "./kit";
 import type { AssetLook, Town, World } from "./town";
 
 /**
@@ -266,8 +267,9 @@ export abstract class PlateTown implements Town {
       lot.hop = Math.max(0, lot.hop - dt / 1.1);
       this.stale = true;
       const k = 1 - lot.hop;
-      lot.body.scale.set(1, Math.max(0.05, pop(k)), 1);
-      lot.body.position.y = Math.sin(k * Math.PI) * 0.8;
+      const { tall, wide } = grow(k);
+      lot.body.scale.set(wide, tall, wide);
+      lot.body.position.y = 0;
     }
   }
 }

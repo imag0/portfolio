@@ -339,11 +339,11 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
       <header className="balances" style={{ "--p": COLORS[mine.color] } as React.CSSProperties}>
         <div className="clean">
           <span>Чистые</span>
-          <strong>{money(me.clean)}</strong>
+          <strong key={me.clean} className="bump">{money(me.clean)}</strong>
         </div>
         <div className="dirty">
           <span>Грязные</span>
-          <strong>{money(me.dirty)}</strong>
+          <strong key={me.dirty} className="bump">{money(me.dirty)}</strong>
         </div>
       </header>
       <Here view={view} id={id} />

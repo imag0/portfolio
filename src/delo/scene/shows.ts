@@ -5,6 +5,7 @@ import type { Scene } from "../view";
 import { actor, closed, colorOf, handProps, show, sumBoard, type Cast, type Show } from "./acts";
 import { casinoShow, liftShow, rouletteShow, rouletteStill, tableStill } from "./casino";
 import { councilStill, lawShow } from "./council";
+import { ring, squash, wobble } from "./motion";
 import { Build, signboard, ease, mix, noise, out, part, pop } from "./kit";
 import { makePerson, makePiece } from "./pieces";
 import { raceShow, raceStill } from "./races";
@@ -31,9 +32,11 @@ export function rollShow(dice: number[], power: number): Show {
         const wild = 0.6 + power * 0.9;
         die.position.set(side * 3 + (1 - out(k)) * (7 + 3 * wild) * from, 1.15 + bounce(k) * 5 * wild, 0.2 - (1 - out(k)) * 3 * wild + side * 0.15);
         tumble(die, value, k, side * 9 + value, side * 0.22);
+        // встал — и надулся: глаз сразу находит число
+        die.scale.setScalar(2.3 * (1 + 0.2 * ring(t - 1.2 - late)));
       }
     },
-    { eye: [10.5, 6.2, 0.4], veil: 0.55, table: true },
+    { eye: [10.5, 6.2, 0.4], veil: 0.55, table: true, hits: [[0.24, 0.1 + power * 0.1], [0.72, 0.05 + power * 0.04], [1.2, 0.03]] },
   );
 }
 
@@ -70,9 +73,17 @@ export function duelShow(cast: Cast, data: Players): Show {
     group,
     (t) => {
       const come = out(part(t, 0, 0.45));
-      const hit = part(t, 0.5, 0.75);
-      const back = ease(part(t, 0.75, 1.3));
-      const x = mix(mix(9, 3.4, come), mix(1.15, 3, back), ease(hit));
+      // отъехали назад, замерли — и с разгону лбами
+      const wind = ease(part(t, 0.3, 0.52));
+      const hit = part(t, 0.54, 0.75);
+      const back = out(part(t, 0.75, 1.3));
+      const x = mix(mix(9, 3.4, come) + wind * 0.9, mix(1.15, 3, back), hit * hit);
+      const lean = wind * (1 - hit) * 0.2;
+      const dent = 1 - 0.32 * wobble(t - 0.75) - 0.1 * wind * (1 - hit);
+      for (const who of [left, right]) squash(who.body, dent);
+      // клонится сама фигурка, подставка стоит
+      left.body.rotation.z = lean;
+      right.body.rotation.z = -lean;
       left.group.position.set(-x, Math.sin(hit * Math.PI) * 0.7, 0);
       right.group.position.set(x, Math.sin(hit * Math.PI) * 0.7, 0);
       left.group.rotation.set(0, 0.9, Math.sin(hit * Math.PI) * -0.25);
@@ -80,7 +91,7 @@ export function duelShow(cast: Cast, data: Players): Show {
       for (const who of [left, right]) who.play(t < 0.5 ? "run" : "wait", t);
       spark.burst(t - 0.72, 0, 1.4);
     },
-    { eye: [3.4, 11, 1.7], veil: 0.72, table: true },
+    { eye: [3.4, 11, 1.7], veil: 0.72, table: true, hits: [[0.75, 0.22]] },
   );
 }
 
@@ -343,9 +354,12 @@ export function payShow(cast: Cast, from: number, to: number | "each" | number[]
   return show(
     group,
     (t, total) => {
+      // присел, распрямился — и деньги полетели
+      squash(who.body, 1 - 0.24 * Math.sin(part(t, 0, 0.14) * Math.PI) + 0.16 * ring(t - 0.12, 16, 6));
       bills.place((i, d) => {
-        const start = 0.05 + (i / bills.count) * total * 0.45;
-        const k = part(t, start, start + 0.6);
+        const start = 0.08 + (i / bills.count) * total * 0.42;
+        const flight = part(t, start, start + 0.6);
+        const k = mix(flight, ease(flight), 0.8);
         if (k <= 0 || k >= 1) return void d.position.set(0, -60, 0);
         const end = ends.length ? ends[i % ends.length].position : new THREE.Vector3(9, 6, 0);
         d.position.set(mix(-3.6, end.x - 0.2, k), 1.6 + Math.sin(k * Math.PI) * (1.6 + noise(i) * 1.5) + (ends.length ? 0 : k * 3), mix(0.6, end.z + 0.5, k) + (noise(i + 4) - 0.5));
@@ -464,11 +478,14 @@ export function gavelShow(): Show {
   return show(
     group,
     (t) => {
-      const hit = Math.abs(Math.sin(Math.min(t, 1) * Math.PI * 2));
+      // поднимают не спеша, а бьёт с размаху
+      const p = t < 1 ? (t * 2) % 1 : 1;
+      const hit = p < 0.62 ? out(p / 0.62) : 1 - ((p - 0.62) / 0.38) ** 2;
+      block.scale.y = 1 - 0.22 * wobble(t - 0.5, 30, 14) - 0.26 * wobble(t - 1, 30, 14);
       gavel.position.set(-0.7, 1.15 + hit * 0.7, 0);
       gavel.rotation.z = hit * 0.7;
     },
-    { eye: [3.6, 8, 1.2], veil: 0.6, table: true },
+    { eye: [3.6, 8, 1.2], veil: 0.6, table: true, hits: [[0.5, 0.12], [1, 0.16]] },
   );
 }
 

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { ALLEYS, ALLEY_PATHS, TOWN_CELLS as CELLS, DISTRICTS, RING_PATH, RING_SIZE, SPOTS, behind, isAsset, type XZ } from "../board";
 import { building, car, house } from "./buildings";
-import { Build, canvas, dispose, line, mix, noise, paint, pop, signboard } from "./kit";
+import { grow } from "./motion";
+import { Build, canvas, dispose, line, mix, noise, paint, signboard } from "./kit";
 import type { AssetLook, Town } from "./town";
 
 /** Город: суша, река, мосты, дома, деревья, машины. Меняется только то, что куплено. */
@@ -512,8 +513,9 @@ export class City implements Town {
       lot.hop = Math.max(0, lot.hop - dt / 1.1);
       this.stale = true;
       const k = 1 - lot.hop;
-      lot.body.scale.set(1, Math.max(0.05, pop(k)), 1);
-      lot.body.position.y = Math.sin(k * Math.PI) * 0.8;
+      const { tall, wide } = grow(k);
+      lot.body.scale.set(wide, tall, wide);
+      lot.body.position.y = 0;
     }
   }
 }

@@ -549,11 +549,17 @@ export async function render(name: Sound, seconds = 7): Promise<Float32Array[]> 
 }
 export const names = Object.keys(SOUNDS) as Sound[];
 
+/** Кто хочет знать, что сейчас прозвучит: музыка на это время отступает. */
+export const onSound = new Set<(name: Sound) => void>();
+/** Выход и общая «комната» для музыки. null, пока браузер не разрешил звук. */
+export const desk = () => (context ? { ctx: context, room: wire(context).room } : null);
+
 export function play(name: Sound) {
   if (isMuted() || !context || context.state !== "running") return;
   try {
     out = context;
     from = context.currentTime + 0.005;
     SOUNDS[name]();
+    onSound.forEach((run) => run(name));
   } catch {}
 }

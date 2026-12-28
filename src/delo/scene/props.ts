@@ -523,7 +523,7 @@ export class Puffs {
       const k = p.age / 0.45;
       if (k < 1) busy = true;
       const a = p.seed * 2.4;
-      this.dummy.position.set(p.at.x + Math.cos(a) * (0.7 + k * 0.7), 0.25 + k * 0.3, p.at.z + Math.sin(a) * (0.5 + k * 0.5));
+      this.dummy.position.set(p.at.x + Math.cos(a) * (0.7 + k * 0.7), p.at.y + 0.2 + Math.sin((k * Math.PI) / 2) * 0.55, p.at.z + Math.sin(a) * (0.5 + k * 0.5));
       this.dummy.scale.setScalar(k < 1 ? Math.sin(k * Math.PI) * 0.9 : 0);
       this.dummy.updateMatrix();
       this.mesh.setMatrixAt(i, this.dummy.matrix);
