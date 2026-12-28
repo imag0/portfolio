@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleHelp, Map as MapIcon, Undo2, X } from "lucide-react";
+import { CircleHelp, Map as MapIcon, Save as SaveIcon, Undo2, X } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
 import { CELLS, DISTRICTS, boardOf } from "../board";
@@ -11,19 +11,23 @@ import type { Log } from "../types";
 import type { PublicPlayer, PublicView } from "../view";
 import { captionFor, sceneText, soundFor } from "./captions";
 import { Districts, FullButton, MuteButton, goFull, Piece, Stamps, money, useSeconds, useWakeLock } from "./common";
-import { forgetHost, messageFor, openGame, savedHost, savedStyle, saveStyle, useHost, useMounted, type HostMove, type HostSeat } from "./net";
+import { messageFor, openGame, savedStyle, saveStyle, useHost, useMounted, type HostMove } from "./net";
 import { HURRY } from "./Letters";
+import { aboutGame, dropGame, offered, type HostSeat, type Save } from "./saves";
 import { play, unlock } from "./sound";
 
 type Move = (move: HostMove) => void;
 
 export function Tablet() {
   const mounted = useMounted();
-  return mounted ? <Table /> : <main className="tablet" />;
+  // сохранили партию: стол собирается заново, а полный экран остаётся
+  const [visit, setVisit] = useState(0);
+  return mounted ? <Table key={visit} fromGame={visit > 0} onExit={() => setVisit((x) => x + 1)} /> : <main className="tablet" />;
 }
 
-function Table() {
-  const [saved, setSaved] = useState<HostSeat | null>(savedHost);
+function Table({ fromGame, onExit }: { fromGame: boolean; onExit: () => void }) {
+  const [saves, setSaves] = useState<Save[]>(offered);
+  const [exiting, setExiting] = useState(false);
   const [seat, setSeat] = useState<HostSeat | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,26 +113,52 @@ function Table() {
     const result = await openGame(liked);
     setBusy(false);
     if ("error" in result) return setFailure(messageFor(result.error));
-    setSaved(result.seat);
     setSeat(result.seat);
   };
+  const resume = (save: Save) => {
+    unlock();
+    void goFull();
+    play("tap");
+    setSeat({ code: save.code, token: save.token });
+  };
+  const forget = (code: string) => {
+    dropGame(code);
+    setSaves(offered());
+  };
   const leave = () => {
-    forgetHost();
+    if (seat) dropGame(seat.code);
     location.reload();
   };
+  const save = () => {
+    play("tap");
+    setExiting(true);
+    move({ do: "save" });
+  };
+  const parked = !!view?.parked;
+  const exit = useRef(onExit);
+  useEffect(() => {
+    exit.current = onExit;
+  });
+  // партия и так записана после каждого хода: если связь пропала, ждать подтверждения вечно незачем
+  useEffect(() => {
+    if (!exiting) return;
+    const timer = setTimeout(() => exit.current(), parked ? 0 : 6000);
+    return () => clearTimeout(timer);
+  }, [exiting, parked]);
 
   const phase = view?.phase;
   return (
     <main className="tablet" onPointerDown={unlock}>
       <div className="city" ref={canvas} />
       {broken && <p className="notice">Этот браузер не показывает 3D. Открой страницу в свежем Chrome.</p>}
-      {!seat && <Title stage={stage} saved={!!saved} busy={busy} failure={failure} style={style} onStyle={draw} onNew={begin} onResume={() => { unlock(); void goFull(); play("tap"); setSeat(saved); }} />}
+      {!seat && <Title stage={stage} saves={saves} fromGame={fromGame} busy={busy} failure={failure} style={style} onStyle={draw} onNew={begin} onResume={resume} onForget={forget} />}
       {seat && !view && !error && <p className="notice">Открываю партию…</p>}
       {view && phase === "lobby" && <Lobby view={view} move={move} onStyle={draw} onLeave={leave} />}
-      {view && shown && phase !== "lobby" && <Hud view={view} shown={shown} log={log} offset={offset} move={move} stage={stage} onStyle={draw} onLeave={leave} />}
+      {view && shown && phase !== "lobby" && <Hud view={view} shown={shown} log={log} offset={offset} move={move} stage={stage} onStyle={draw} onSave={save} onLeave={leave} />}
+      {exiting ? <p className="notice" role="status">Сохраняю партию…</p> : view && parked && <Welcome view={view} move={move} />}
       {(!seat || phase === "lobby") && <FullButton className="corner" />}
       {view?.claim && <Claim view={view} move={move} />}
-      {error && <Trouble error={error} known={!!view} seat={seat} onLeave={leave} />}
+      {error && <Trouble error={error} known={!!view} seat={seat} onExit={onExit} onLeave={leave} />}
       {asleep && (
         <button type="button" className="asleep" onClick={poke}>
           <b>Пауза</b>
@@ -158,27 +188,78 @@ function MapPick({ style, onStyle }: { style: MapStyle; onStyle: (style: MapStyl
   );
 }
 
-function Title({ stage, saved, busy, failure, style, onStyle, onNew, onResume }: { stage: React.RefObject<Stage | null>; saved: boolean; busy: boolean; failure: string | null; style: MapStyle; onStyle: (style: MapStyle) => void; onNew: () => void; onResume: () => void }) {
+function Title({ stage, saves, fromGame, busy, failure, style, onStyle, onNew, onResume, onForget }: { stage: React.RefObject<Stage | null>; saves: Save[]; fromGame: boolean; busy: boolean; failure: string | null; style: MapStyle; onStyle: (style: MapStyle) => void; onNew: () => void; onResume: (save: Save) => void; onForget: (code: string) => void }) {
   const box = useMargins(stage, true);
+  const [open, setOpen] = useState(false);
+  const last = saves[0];
   return (
+    <>
     <section className="title-screen" ref={box}>
       <div>
         <h1>Семейное дело</h1>
-        <p>Скупай районы, собирай дань, отмывай деньги. Победит тот, у кого больше чистых.</p>
+        <p>{fromGame ? "Партия сохранена. Планшет и телефоны можно закрыть." : "Скупай районы, собирай дань, отмывай деньги. Победит тот, у кого больше чистых."}</p>
         <MapPick style={style} onStyle={onStyle} />
       </div>
       <div className="title-buttons">
-        {saved && (
-          <button type="button" className="big main" onClick={onResume}>
+        {last && (
+          <button type="button" className="big main" onClick={() => (saves.length > 1 ? setOpen(true) : onResume(last))}>
             Продолжить
+            <small>{saves.length > 1 ? `сохранённых партий: ${saves.length}` : aboutGame(last)}</small>
           </button>
         )}
-        <button type="button" className={`big ${saved ? "" : "main"}`} disabled={busy} onClick={onNew}>
+        <button type="button" className={`big ${last ? "" : "main"}`} disabled={busy} onClick={onNew}>
           Новая игра
         </button>
       </div>
       {failure && <p className="failure" role="alert">{failure}</p>}
     </section>
+    {open && last && <Saves saves={saves} onResume={onResume} onForget={onForget} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** Какую из сохранённых партий продолжить. */
+function Saves({ saves, onResume, onForget, onClose }: { saves: Save[]; onResume: (save: Save) => void; onForget: (code: string) => void; onClose: () => void }) {
+  const [sure, setSure] = useState<string | null>(null);
+  return (
+    <div className="help" role="dialog" aria-label="Сохранённые партии">
+      <div className="help-box ask">
+        <button type="button" className="round-button close" aria-label="Закрыть" onClick={onClose}>
+          <X />
+        </button>
+        <h2>Какую партию продолжим?</h2>
+        <ul className="saves">
+          {saves.map((s) => (
+            <li key={s.code}>
+              <button type="button" className="save" onClick={() => onResume(s)}>
+                <span className="save-pieces">{s.players?.map((p) => <Piece key={p.color} id={p.piece} color={p.color} />)}</span>
+                <b>{s.players?.length ? s.players.map((p) => p.name).join(", ") : `Партия ${s.code}`}</b>
+                <small>{aboutGame(s)}</small>
+              </button>
+              <button type="button" className={`big danger ${sure === s.code ? "" : "small"}`} aria-label={`Удалить партию ${s.code}`} onClick={() => (sure === s.code ? onForget(s.code) : setSure(s.code))}>
+                {sure === s.code ? "Точно удалить?" : <X />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** Открыли отложенную партию: ждём, пока все достанут телефоны. */
+function Welcome({ view, move }: { view: PublicView; move: Move }) {
+  return (
+    <div className="help" role="dialog" aria-label="Продолжаем партию">
+      <div className="help-box ask">
+        <h2>Продолжаем: круг {view.round}</h2>
+        <p>Наведите камеры телефонов на код. Места и деньги остались прежними.</p>
+        <Code code={view.code} />
+        <button type="button" className="big main" onClick={() => move({ do: "resume" })}>
+          Играем
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -279,7 +360,7 @@ function Lobby({ view, move, onStyle, onLeave }: { view: PublicView; move: Move;
   );
 }
 
-function Hud({ view, shown, log, offset, move, stage, onStyle, onLeave }: { view: PublicView; shown: PublicView; log: Log | null; offset: number; move: Move; stage: React.RefObject<Stage | null>; onStyle: (style: MapStyle) => void; onLeave: () => void }) {
+function Hud({ view, shown, log, offset, move, stage, onStyle, onSave, onLeave }: { onSave: () => void; view: PublicView; shown: PublicView; log: Log | null; offset: number; move: Move; stage: React.RefObject<Stage | null>; onStyle: (style: MapStyle) => void; onLeave: () => void }) {
   const [help, setHelp] = useState(false);
   const calm = !log;
   // в самом начале показанного состояния ещё нет, есть только прихожая
@@ -334,7 +415,7 @@ function Hud({ view, shown, log, offset, move, stage, onStyle, onLeave }: { view
           <Card key={p.id} p={p} players={seated.players} style={view.style} active={shown.turn === p.id} onFind={() => { play("tap"); stage.current?.find(p.id); }} />
         ))}
       </footer>
-      {help && <Help view={view} move={move} onStyle={onStyle} onClose={() => setHelp(false)} onLeave={onLeave} />}
+      {help && <Help view={view} move={move} onStyle={onStyle} onClose={() => setHelp(false)} onSave={onSave} onLeave={onLeave} />}
     </>
   );
 }
@@ -442,10 +523,11 @@ function Final({ stage, view, move, onLeave }: { stage: React.RefObject<Stage | 
   );
 }
 
-function Help({ view, move, onStyle, onClose, onLeave }: { view: PublicView; move: Move; onStyle: (style: MapStyle) => void; onClose: () => void; onLeave: () => void }) {
+function Help({ view, move, onStyle, onClose, onSave, onLeave }: { onSave: () => void; view: PublicView; move: Move; onStyle: (style: MapStyle) => void; onClose: () => void; onLeave: () => void }) {
   // посреди партии меняется только вид города, доска остаётся
   const other = MAPS.find((m) => m.id !== view.style && boardOf({ style: m.id }) === boardOf(view));
   const [sure, setSure] = useState(false);
+  const [drop, setDrop] = useState(false);
   const waiting = view.wait.ids.map((id) => view.players.find((p) => p.id === id)!).filter((p) => p && !p.bot);
   const go = (action: HostMove) => {
     move(action);
@@ -459,6 +541,11 @@ function Help({ view, move, onStyle, onClose, onLeave }: { view: PublicView; mov
         </button>
         <div className="help-list">
           <h2>Помощь</h2>
+          {view.phase === "play" && (
+            <button type="button" className="big main" onClick={() => { onSave(); onClose(); }}>
+              <SaveIcon /> Сохранить и выйти<small>доиграете, когда захотите</small>
+            </button>
+          )}
           {view.undo && (
             <button type="button" className="big" onClick={() => go({ do: "undo" })}>
               <Undo2 /> Отменить ошибку<small>ход начнётся заново</small>
@@ -488,8 +575,8 @@ function Help({ view, move, onStyle, onClose, onLeave }: { view: PublicView; mov
               <small>{sure ? "Нажми ещё раз, и подведём итоги" : "посчитаем деньги и наградим"}</small>
             </button>
           )}
-          <button type="button" className="link" onClick={onLeave}>
-            Начать всё заново, эту партию забыть
+          <button type="button" className="link" onClick={() => (drop ? onLeave() : setDrop(true))}>
+            {drop ? "Точно удалить? Вернуть её будет нельзя" : "Удалить эту партию"}
           </button>
         </div>
         <div className="help-code">
@@ -524,7 +611,7 @@ function Claim({ view, move }: { view: PublicView; move: Move }) {
   );
 }
 
-function Trouble({ error, known, seat, onLeave }: { error: string; known: boolean; seat: HostSeat | null; onLeave: () => void }) {
+function Trouble({ error, known, seat, onExit, onLeave }: { onExit: () => void; error: string; known: boolean; seat: HostSeat | null; onLeave: () => void }) {
   if (error === "room")
     return (
       <div className="help">
@@ -532,8 +619,11 @@ function Trouble({ error, known, seat, onLeave }: { error: string; known: boolea
           <h2>Собираю партию из копии</h2>
           <p>Копия на планшете под замком, ключ у игроков. Пусть кто-нибудь откроет игру на своём телефоне.</p>
           {seat && <Code code={seat.code} />}
+          <button type="button" className="big" onClick={onExit}>
+            На главную
+          </button>
           <button type="button" className="link" onClick={onLeave}>
-            Не ждать, начать новую
+            Не ждать и удалить эту партию
           </button>
         </div>
       </div>

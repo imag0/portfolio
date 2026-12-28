@@ -2671,3 +2671,48 @@ describe("Письма: что случилось с игроком, висит 
     assert.ok(scene.t === "fate" && scene.text === EVENTS[0].text);
   });
 });
+
+describe("Сохранить и продолжить потом", () => {
+  const WEEK = 7 * 24 * 3600_000;
+  it("отложенная партия стоит: ни ходов, ни часов, пока не нажмут «Играем»", () => {
+    const rnd = seeded(5);
+    const g = newGame(3, rnd);
+    for (const p of g.players) p.bot = p.id > 0;
+    const t = Math.max(g.busy, g.lastTick) + 10_000;
+    assert.ok(tick(g, new Map(), t, { do: "save" }, rnd));
+    assert.equal(publicView(g, t).parked, true);
+    const frozen = JSON.stringify(g);
+    for (const dt of [1, 1000, WEEK]) assert.equal(tick(g, new Map(), t + dt, null, rnd), false);
+    assert.equal(tick(g, new Map(), t + WEEK, { do: "save" }, rnd), false, "второе нажатие ничего не меняет");
+    assert.equal(JSON.stringify(g), frozen);
+    const { elapsed } = g;
+    assert.ok(tick(g, new Map(), t + WEEK, { do: "resume" }, rnd));
+    assert.equal(publicView(g, t).parked, false);
+    assert.ok(g.elapsed - elapsed <= 25_000, "неделя в счёт партии не идёт");
+  });
+  it("торги, прерванные на середине, ждут столько же, сколько оставалось", () => {
+    for (const how of ["save", "закрыли планшет"]) {
+      const rnd = seeded(8);
+      const g = newGame(3, rnd);
+      for (const p of g.players) p.bot = false;
+      const t = Math.max(g.busy, g.lastTick) + 1000;
+      g.lastTick = t;
+      const f: Extract<Frame, { t: "auction" }> = { t: "auction", n: ++g.step, cell: TOWN.points[0], bid: 100, by: null, out: [], until: t + 20_000 } as never;
+      g.stack.push(f);
+      if (how === "save") tick(g, new Map(), t, { do: "save" }, rnd);
+      tick(g, new Map(), t + WEEK, how === "save" ? { do: "resume" } : null, rnd);
+      assert.equal(g.stack.at(-1), f, how);
+      assert.deepEqual(f.out, [], "никто не спасовал сам собой");
+      assert.equal(f.until, t + WEEK + 20_000);
+      tick(g, new Map(), t + WEEK + 21_000, null, rnd);
+      assert.notEqual(g.stack.at(-1), f, "а потом время всё-таки выходит");
+    }
+  });
+  it("в прихожей и после итогов сохранять нечего", () => {
+    const rnd = seeded(2);
+    const g = newGame(2, rnd);
+    g.phase = "final";
+    assert.equal(tick(g, new Map(), g.lastTick + 1, { do: "save" }, rnd), false);
+    assert.ok(!g.parked);
+  });
+});

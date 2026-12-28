@@ -19,13 +19,27 @@ export type HostAction =
   | { do: "undo" }
   | { do: "claim"; c: string; ok: boolean }
   | { do: "map"; style: MapStyle }
-  | { do: "again" };
+  | { do: "again" }
+  | { do: "save" | "resume" };
 
 /** Чьи ящики сейчас стоит читать. */
 export const listening = (g: Game): number[] => (g.phase === "lobby" ? [0, 1, 2, 3] : g.players.filter((p) => !p.bot && (!p.broke || promptFor(g, p.id))).map((p) => p.id));
 
 export function tick(g: Game, boxes: Map<number, Inbox>, now: number, action: HostAction | null, rnd: Rng, claim: Claim | null = null): boolean {
   const before = JSON.stringify({ ...g, lastTick: 0, elapsed: 0 });
+  if (g.parked || action?.do === "save") {
+    if (g.parked ? !action || action.do === "save" : g.phase !== "play") return false;
+    g.parked = !g.parked;
+    if (g.parked) {
+      g.lastTick = now;
+      g.v++;
+      g.touched = now;
+      return true;
+    }
+  }
+  // планшет был закрыт: время на ставки всё это время стояло, иначе торги кончились бы, не успев открыться
+  const gap = now - g.lastTick;
+  if (g.phase === "play" && (gap > 25_000 || action?.do === "resume")) for (const f of g.stack) if ("until" in f && f.until) f.until += gap;
   // время партии сохраняется вместе с ней, поэтому шаг длиннее этого означает, что планшет закрывали
   const dt = Math.min(25_000, Math.max(0, now - g.lastTick));
   g.lastTick = now;

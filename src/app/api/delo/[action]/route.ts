@@ -59,7 +59,7 @@ function hostAction(value: unknown): HostAction | null {
   if (!value || typeof value !== "object") return null;
   const a = value as Body;
   if (a.do === "start") return { do: "start", mode: a.mode === "long" ? "long" : "fast" };
-  if (a.do === "bot" || a.do === "finish" || a.do === "undo" || a.do === "again") return { do: a.do };
+  if (a.do === "bot" || a.do === "finish" || a.do === "undo" || a.do === "again" || a.do === "save" || a.do === "resume") return { do: a.do };
   if (a.do === "kick" || a.do === "decide") return { do: a.do, id: whole(a.id) };
   if (a.do === "map") return { do: "map", style: style(a.style) };
   if (a.do === "claim") return { do: "claim", c: text(a.c), ok: a.ok === true };

@@ -478,7 +478,7 @@ async function fullGame(browser: Browser) {
   say("обрыв связи: телефон вернулся сам");
 
   // планшет закрывают посреди разборки и открывают снова
-  const caught = await play(tablet, phones, async () => ["duel", "brawl"].includes((await state(phones[0], code)).scene.t), 240_000);
+  const caught = await play(tablet, phones, async () => ["duel", "brawl"].includes((await state(phones[0], code)).scene.t), 90_000);
   const saved = await state(phones[0], code);
   const storage = await tabletContext.storageState();
   await tabletContext.close();
@@ -493,6 +493,40 @@ async function fullGame(browser: Browser) {
   await tablet.click("text=Продолжить");
   await tablet.waitForSelector(".cards .card", { state: "attached" });
   say(`планшет закрыли ${caught ? "посреди разборки" : "посреди хода"} и открыли: партия на том же месте`);
+
+  // сохранили и вышли, сыграли в другую, вернулись: первая на месте
+  holds.clear();
+  const kept = await state(phones[0], code);
+  assert.equal(kept.phase, "play", "партия ещё идёт");
+  await until("меню помощи", async () => {
+    await tablet.click("[aria-label='Помощь и отмена']", { timeout: 12_000 }).catch(() => {});
+    await pause(300);
+    return (await tablet.locator("text=Сохранить и выйти").count()) > 0;
+  }, 60_000);
+  await shot(tablet, "tablet-help-save");
+  await tablet.click("text=Сохранить и выйти");
+  await tablet.waitForSelector("text=Партия сохранена");
+  await shot(tablet, "tablet-saved");
+  await phones[0].page.waitForSelector("text=Партия сохранена", { timeout: 15_000 });
+  await shot(phones[0].page, "phone-saved");
+  await tablet.click("text=Новая игра");
+  await tablet.waitForSelector(".lobby");
+  assert.notEqual(await codeOf(tablet), code);
+  await tablet.click("text=Посадить подсадного");
+  await tablet.waitForSelector(".seats li .piece");
+  await tablet.reload();
+  await tablet.click("text=Продолжить");
+  await tablet.waitForSelector("text=Какую партию продолжим?");
+  await shot(tablet, "tablet-saves");
+  await tablet.click(".save:has-text('круг')");
+  await tablet.waitForSelector("text=Играем");
+  await shot(tablet, "tablet-welcome");
+  await pause(3000);
+  const back = await state(phones[0], code);
+  assert.deepEqual([back.round, back.scene.t, back.players], [kept.round, kept.scene.t, kept.players], "пока не нажали «Играем», ничего не идёт");
+  await tablet.click("text=Играем");
+  await until("телефоны снова в игре", async () => (await phones[0].page.locator("text=Партия сохранена").count()) === 0);
+  say("партию сохранили, начали другую и вернулись к первой");
 
   // сервер забыл всё: партия собирается из копии на планшете и ключа с телефона
   const mark = total();

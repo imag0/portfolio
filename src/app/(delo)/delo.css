@@ -197,6 +197,16 @@ html:has(.phone) { font-size: 13px; }
   .help-code .code canvas { width: 44vh !important; }
   .help-box.ask { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 1.2rem; max-width: 48rem; }
   .help-box.ask h2 { font-size: 3.6rem; }
+  .saves { display: grid; gap: .7rem; width: 100%; }
+  .saves li { display: flex; gap: .7rem; align-items: stretch; }
+  .save { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 1.2rem; align-items: center; text-align: left; padding: .5rem 1.2rem; border: .2rem solid var(--color-ink); border-radius: .9rem; line-height: 1.15; }
+  .save b { font-size: 1.7rem; font-weight: 800; align-self: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .save small { grid-column: 2; font-size: 1.2rem; font-weight: 500; align-self: start; }
+  .save-pieces { grid-row: span 2; display: flex; }
+  .help-box.ask .save-pieces .piece { width: 4rem; height: 4rem; margin-right: -1.1rem; }
+  .save-pieces .piece:last-child { margin-right: 0; }
+  .saves .big { min-height: 5rem; padding-inline: 1.2rem; font-size: 1.3rem; }
+  .saves .big svg { width: 1.9rem; height: 1.9rem; }
   .help-box.ask p { font-size: 1.5rem; font-weight: 500; }
   .help-box.ask .piece { width: 9rem; height: 9rem; }
   .help-box.ask .code canvas { width: 40vh !important; }

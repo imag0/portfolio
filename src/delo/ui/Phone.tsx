@@ -321,6 +321,13 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
         <p className="big-text">Проверяю, кто ты…</p>
       </main>
     );
+  if (fresh?.parked)
+    return (
+      <main className="phone center">
+        <h1>Партия сохранена</h1>
+        <p className="big-text">Телефон можно закрыть. Когда планшет снова откроет партию, наведи камеру на его код: место и деньги останутся твоими.</p>
+      </main>
+    );
   if (view.phase === "final") return <Finish view={view} id={id} />;
 
   const mine = view.players.find((p) => p.id === id)!;

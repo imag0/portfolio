@@ -61,6 +61,8 @@ export type PublicView = {
   log: Log[];
   claim: { id: number; c: string } | null;
   undo: boolean;
+  /** сохранена и отложена */
+  parked: boolean;
   /** какую карту рисовать: на телефонах та же, что на планшете */
   style: MapStyle;
   /** острова: куда показывает Дон, где дирижабль, накал вулкана */
@@ -152,6 +154,7 @@ export function publicView(g: Game, now: number): PublicView {
     log: g.log,
     claim: g.claim ? { id: g.claim.id, c: g.claim.c } : null,
     undo: canUndo(g),
+    parked: !!g.parked,
     style: g.style ?? "ring",
     isles: g.isles ?? null,
     news: g.news ? newsText(g, newsOf(g, g.news.id).short) : null,

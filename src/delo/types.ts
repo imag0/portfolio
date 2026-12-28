@@ -230,6 +230,8 @@ export type Game = {
   banned: string[];
   claim?: Claim | null;
   settled?: string[];
+  /** партию сохранили и ушли: часы стоят, пока планшет не нажмёт «Играем» */
+  parked?: boolean;
   /** снимки начала последних ходов для отмены ошибки */
   saved: string[];
   touched: number;

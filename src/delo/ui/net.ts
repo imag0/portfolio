@@ -6,6 +6,7 @@ import type { PieceId } from "../content";
 import { MAP_STYLES, type MapStyle } from "../hill";
 import type { Mode } from "../types";
 import type { PhoneView, PublicView } from "../view";
+import { addGame, noteGame, sealFor, type HostSeat } from "./saves";
 
 export type Failure = string;
 
@@ -168,30 +169,14 @@ function usePolling<V extends PublicView>(
 
 // ---------- планшет ----------
 
-export type HostSeat = { code: string; token: string };
 export type HostMove =
   | { do: "start"; mode: Mode }
-  | { do: "bot" | "finish" | "undo" | "again" }
+  | { do: "bot" | "finish" | "undo" | "again" | "save" | "resume" }
   | { do: "kick" | "decide"; id: number }
   | { do: "map"; style: MapStyle }
   | { do: "claim"; c: string; ok: boolean };
 
 type TabletView = PublicView & { seal?: string };
-
-const HOST_KEY = "delo-host";
-const SEAL_KEY = "delo-seal";
-export const savedHost = (): HostSeat | null => {
-  try {
-    const seat = JSON.parse(store.get(HOST_KEY) ?? "null");
-    return seat?.code && seat?.token ? seat : null;
-  } catch {
-    return null;
-  }
-};
-export const forgetHost = () => {
-  store.drop(HOST_KEY);
-  store.drop(SEAL_KEY);
-};
 
 export function useHost(seat: HostSeat | null) {
   const [session] = useState(() => Math.random().toString(36).slice(2) + Date.now().toString(36));
@@ -210,9 +195,9 @@ export function useHost(seat: HostSeat | null) {
         taken.current = true;
         if (action) queue.current.shift();
         // копия партии под замком: ключ от неё есть только у телефонов
-        if (result.data.seal) store.set(SEAL_KEY, result.data.seal);
+        if ("phase" in result.data) noteGame(seat!, result.data, result.data.seal);
       } else if (result.error === "room" && ++missing.current > 2) {
-        const seal = store.get(SEAL_KEY);
+        const seal = sealFor(seat!.code);
         if (seal) await call("restore", { ...seat, seal });
       }
       return result;
@@ -221,6 +206,7 @@ export function useHost(seat: HostSeat | null) {
       if (queue.current.length || !view) return 0;
       if (view.phase === "lobby") return 1000;
       if (view.phase === "final") return 5000;
+      if (view.parked) return 2000;
       // пока идёт анимация, отвечать некому
       if (now < view.busy) return Math.min(2500, view.busy - now + 60);
       const bot = view.wait.ids.some((id) => view.players.find((p) => p.id === id)?.bot);
@@ -248,8 +234,8 @@ export async function openGame(style: MapStyle): Promise<{ seat: HostSeat } | { 
   const result = await call<TabletView>("create", { token, style });
   if ("error" in result) return result;
   const seat = { code: result.data.code, token };
-  store.set(HOST_KEY, JSON.stringify(seat));
-  store.set(SEAL_KEY, result.data.seal ?? "");
+  addGame(seat);
+  noteGame(seat, result.data, result.data.seal);
   return { seat };
 }
 
@@ -296,7 +282,7 @@ export function usePlayer(code: string, token: string, id: number | null) {
     (view, now) => {
       if (Date.now() < hurry.current) return 350;
       if (!view || view.phase === "lobby") return 1500;
-      if (view.phase === "final") return 4000;
+      if (view.phase === "final" || view.parked) return 4000;
       return now < view.busy ? Math.min(1600, view.busy - now + 40) : 1100;
     },
   );
