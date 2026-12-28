@@ -77,6 +77,7 @@ const en = {
       play: "Play",
       pause: "Pause",
       note: "Redrawn from the Open Crossing scenario in our simulator. Synthetic traffic, 90 m coaster, ships not drawn to scale.",
+      apart: "Distance over time",
       chartLabel: "Chart of two ships meeting. The table beside it gives the same values.",
     },
     how: {
@@ -93,7 +94,7 @@ const en = {
     },
     traffic: {
       title: "Check it against real ships",
-      text: "This is 20 minutes of recorded traffic in the approaches to Gothenburg. Drag the chart and tap a ship. The circles show where Nereus RT expected it to be, up to two minutes ahead. The dotted line shows where it went.",
+      text: "This is 20 minutes of recorded traffic in the approaches to Gothenburg. Drag the chart and tap a ship. The circles show where Nereus RT expected it to be, up to two minutes ahead. The dotted line shows where it went. Amber means it left the circle.",
       recorded: "Recorded traffic, 5 July 2017",
       chartLabel: "Chart of recorded ship traffic. Arrow keys move it, plus and minus zoom. The values for the chosen ship are beside it.",
       legend: { expected: "Expected position", sailed: "Where it went", day: "All tracks that day" },
@@ -107,6 +108,8 @@ const en = {
       speed: "Speed",
       knots: "kn",
       course: "Course",
+      errors: "Error over time",
+      circle: "Circle",
       next: "Next ship",
       zoomIn: "Zoom in",
       zoomOut: "Zoom out",

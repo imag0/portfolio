@@ -79,6 +79,7 @@ const de: Dictionary = {
       play: "Abspielen",
       pause: "Anhalten",
       note: "Nachgezeichnet nach dem Szenario Open Crossing aus unserem Simulator. Synthetischer Verkehr, 90 m langes Küstenschiff, Schiffe nicht maßstäblich.",
+      apart: "Abstand im Zeitverlauf",
       chartLabel: "Karte der Begegnung zweier Schiffe. Dieselben Werte stehen daneben.",
     },
     how: {
@@ -95,7 +96,7 @@ const de: Dictionary = {
     },
     traffic: {
       title: "Der Vergleich mit echten Schiffen",
-      text: "Das sind 20 Minuten aufgezeichneter Verkehr in der Zufahrt nach Göteborg. Verschieben Sie die Karte und tippen Sie auf ein Schiff. Die Kreise zeigen, wo Nereus RT es bis zu zwei Minuten im Voraus erwartet hat. Die gepunktete Linie zeigt, wohin es fuhr.",
+      text: "Das sind 20 Minuten aufgezeichneter Verkehr in der Zufahrt nach Göteborg. Verschieben Sie die Karte und tippen Sie auf ein Schiff. Die Kreise zeigen, wo Nereus RT es bis zu zwei Minuten im Voraus erwartet hat. Die gepunktete Linie zeigt, wohin es fuhr. Bernsteinfarben heißt: Es lag außerhalb des Kreises.",
       recorded: "Aufgezeichneter Verkehr, 5. Juli 2017",
       chartLabel: "Karte mit aufgezeichnetem Schiffsverkehr. Pfeiltasten verschieben sie, Plus und Minus ändern den Maßstab. Die Werte des gewählten Schiffs stehen daneben.",
       legend: { expected: "Erwartete Position", sailed: "Tatsächlicher Weg", day: "Alle Fahrten des Tages" },
@@ -109,6 +110,8 @@ const de: Dictionary = {
       speed: "Geschwindigkeit",
       knots: "kn",
       course: "Kurs",
+      errors: "Abweichung im Verlauf",
+      circle: "Kreis",
       next: "Nächstes Schiff",
       zoomIn: "Vergrößern",
       zoomOut: "Verkleinern",

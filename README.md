@@ -54,6 +54,7 @@ The stages in "From simulator to ship" are full-screen pictures (`stage-*.webp`)
 
 - The recording is 5 July 2017, 16:20 to 16:40 UTC, in the approaches to Gothenburg. It is Danish Maritime Authority data, taken from the sample `data/ais.gpkg` in [movingpandas-examples](https://github.com/movingpandas/movingpandas-examples). Names and MMSI numbers are not in the file.
 - The predictions come from the target predictor of [Nereus RT](https://github.com/imag0/Nereus-RT), its constant-turn tier for low-risk ships, with 10 m for the accuracy of an AIS position. Each uses only reports received before it was made. This is not the build in the technical specification, and the note under the chart says so.
+- The bars over the slider (`Timeline.tsx`) show the error of the chosen ship through the whole recording, on a scale that starts at zero and fits its largest error. The dashed line is the edge of the circle, and amber bars are beyond it. The crossing demo uses the same control for the distance between the two ships.
 - `ops/traffic/build.py` writes the file from any day of the Danish archive. For another place, change the box and the start:
 
 ```bash

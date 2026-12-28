@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Dictionary } from "./content";
 import { MILE, type Locale } from "./i18n";
-import { busiest, createChart, readingAt, type Chart, type Recording } from "./traffic";
+import { BARS, Timeline } from "./Timeline";
+import { busiest, createChart, errorsOf, readingAt, type Chart, type Recording } from "./traffic";
 
 const PAN_PX = 60;
 const ZOOM = 1.5;
@@ -68,6 +69,8 @@ export function Traffic({ copy, controls, locale }: Props) {
 
   useEffect(() => chart.current?.play(playing), [playing, recording]);
 
+  const errors = useMemo(() => (recording ? errorsOf(recording, chosen, BARS) : { limit: 0, bars: Array<null>(BARS).fill(null) }), [recording, chosen]);
+  const edge = recording?.radius.at(-1);
   const reading = recording && readingAt(recording, chosen, time);
   const clock = recording && new Date(Date.parse(recording.start) + time * 1000).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
   const outcome = !recording ? "" : !reading ? copy.gone : reading.miss === undefined ? copy.unknown : reading.inside ? copy.inside : copy.outside;
@@ -104,22 +107,24 @@ export function Traffic({ copy, controls, locale }: Props) {
       </div>
 
       <div className="panel">
-        <button type="button" className="next" onClick={() => chart.current?.next()}>{copy.next}</button>
-        <dl>
+        <dl key={chosen}>
           <div className={reading?.inside === false ? "lead is-outside" : "lead"}>
             <dt>{copy.miss}</dt>
             <dd>{reading?.miss === undefined ? "–" : <>{Math.round(reading.miss).toLocaleString(locale)} <small>m</small></>}</dd>
-            <dd className="outcome">{outcome}</dd>
+            <dd className="outcome" key={outcome}>{outcome}</dd>
           </div>
           <div><dt>{copy.kind}</dt><dd>{reading ? copy.kinds[reading.kind] : "–"}</dd></div>
           <div><dt>{copy.speed}</dt><dd>{reading ? <>{reading.speed.toLocaleString(locale, { minimumFractionDigits: 1 })} <small>{copy.knots}</small></> : "–"}</dd></div>
           <div><dt>{copy.course}</dt><dd>{reading ? `${String(reading.course).padStart(3, "0")}°` : "–"}</dd></div>
           <div><dt>{controls.time}</dt><dd>{clock ? <>{clock} <small>UTC</small></> : "–"}</dd></div>
         </dl>
-        <div className="transport">
+        <Timeline bars={errors.bars} limit={errors.limit} caption={copy.errors} mark={edge ? `${copy.circle} ${edge} m` : undefined}
+          value={Math.floor(time / 10) * 10} max={recording ? recording.seconds - recording.step : 1} step={recording?.step ?? 1}
+          label={controls.time} valueText={clock ? `${clock} UTC` : undefined}
+          onSeek={(to) => { setPlaying(false); chart.current?.seek(to); }} />
+        <div className="buttons">
           <button type="button" onClick={() => setPlaying(!playing)}>{playing ? controls.pause : controls.play}</button>
-          <input type="range" min={0} max={recording ? recording.seconds - recording.step : 0} step={recording?.step ?? 10} value={Math.floor(time / 10) * 10} aria-label={controls.time} aria-valuetext={clock ? `${clock} UTC` : undefined}
-            onChange={(event) => { setPlaying(false); chart.current?.seek(Number(event.target.value)); }} />
+          <button type="button" onClick={() => chart.current?.next()}>{copy.next}</button>
         </div>
       </div>
     </div>

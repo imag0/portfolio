@@ -1,5 +1,5 @@
 import type { Point } from "./crossing";
-import { clamp, drawLabel, drawLine, drawRing } from "./pinned";
+import { clamp, drawLabel, drawLine, drawRing, ease, span } from "./pinned";
 
 /** Written by ops/traffic/build.py. Metres east and north of the middle of the chart, one entry per `step` seconds. */
 export type Kind = "passenger" | "cargo" | "tanker" | "tug" | "pilot" | "yacht" | "fishing" | "other";
@@ -21,6 +21,11 @@ const REACH_PX = 34;
 const TAP_PX = 7;
 const FOLLOW_MS = 260;
 const PULSE_SECONDS = 2.6;
+/** Seconds of its own track that a ship trails behind it. */
+const WAKE_SECONDS = 80;
+/** After a ship is picked, its circles open one after another. */
+const BLOOM_MS = 280;
+const BLOOM_GAP_MS = 95;
 const MAX_DENSITY = 2.5;
 const HULL = "M0-11C3.4-7 4-3 4 1V9H-4V1C-4-3-3.4-7 0-11Z";
 
@@ -45,6 +50,32 @@ export function readingAt({ ships, step, horizons, radius }: Recording, index: n
   if (later >= ship.course.length) return known;
   const miss = gap(pointOf(ship.ahead[made], last), pointOf(ship.track, later));
   return { ...known, miss, inside: miss <= radius[last] };
+}
+
+/** The water a ship has just sailed through, fading behind it. */
+function drawWake(ctx: CanvasRenderingContext2D, points: Point[]) {
+  const [bow, stern] = [points[0], points[points.length - 1]];
+  if (gap(bow, stern) < 4) return;
+  const fade = ctx.createLinearGradient(...bow, ...stern);
+  fade.addColorStop(0, "#cfe6ef99");
+  fade.addColorStop(1, "#cfe6ef00");
+  ctx.save();
+  ctx.strokeStyle = fade;
+  ctx.lineWidth = 2.6;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  points.forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](x, y));
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The error of one ship through the whole recording, as parts of the tallest bar, with the edge of the circle on the same scale. */
+export function errorsOf(recording: Recording, index: number, parts: number) {
+  const { seconds, radius } = recording;
+  const readings = Array.from({ length: parts }, (_, i) => readingAt(recording, index, ((i + 0.5) * seconds) / parts));
+  const edge = radius[radius.length - 1];
+  const top = Math.max(edge * 2.2, ...readings.map((reading) => reading?.miss ?? 0));
+  return { limit: edge / top, bars: readings.map((reading) => (reading?.miss === undefined ? null : { height: reading.miss / top, alarm: !reading.inside })) };
 }
 
 /** The ship that covers the most water, so that the chart opens on something worth watching. */
@@ -73,6 +104,8 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
   let near = false;
   let following = true;
   let touched = false;
+  let hovered = -1;
+  let picked = -Infinity;
   let frame = 0;
   let last = 0;
 
@@ -114,8 +147,10 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
     if (at) {
       const made = Math.floor((time - ship.from) / step);
       const expected = horizons.map((_, i) => place(pointOf(ship.ahead[made], i)));
-      horizons.forEach((_, i) => drawRing(ctx, expected[i], radius[i] * view.k, { color: "#fff", width: 1.1, alpha: 0.35 + 0.15 * i }, "#ffffff10"));
-      drawLine(ctx, [place(at), ...expected], { color: "#fff", width: 1.8 });
+      const age = performance.now() - picked;
+      const open = horizons.map((_, i) => (still ? 1 : ease(span(age, i * BLOOM_GAP_MS, i * BLOOM_GAP_MS + BLOOM_MS))));
+      horizons.forEach((_, i) => drawRing(ctx, expected[i], radius[i] * view.k * open[i], { color: "#fff", width: 1.1, alpha: (0.35 + 0.15 * i) * open[i] }, "#ffffff10"));
+      drawLine(ctx, [place(at), ...expected.filter((_, i) => open[i] > 0)], { color: "#fff", width: 1.8 });
 
       const later = made + horizons[horizons.length - 1] / step;
       const sailed = [at];
@@ -133,6 +168,12 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
       const spot = positionAt(other, time, step);
       if (!spot) return;
       const [x, y] = place(spot);
+      const wake = [spot];
+      for (let past = step / 2; past <= WAKE_SECONDS; past += step / 2) {
+        const astern = positionAt(other, time - past, step);
+        if (astern) wake.push(astern);
+      }
+      drawWake(ctx, wake.map(place));
       // Until someone picks a ship, the others say that they can be picked.
       if (!touched && !still && i !== chosen) {
         const beat = ((time / PACE + i * 0.37) % PULSE_SECONDS) / PULSE_SECONDS;
@@ -143,17 +184,21 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
       ctx.translate(x, y);
       ctx.rotate((other.course[Math.floor((time - other.from) / step)] * Math.PI) / 180);
       ctx.scale(size, size);
-      ctx.fillStyle = i === chosen ? "#fff" : "#b4c1c8";
+      ctx.fillStyle = i === chosen || i === hovered ? "#fff" : "#b4c1c8";
       ctx.strokeStyle = "#07121a";
       ctx.lineWidth = 3;
       ctx.stroke(hull);
       ctx.fill(hull);
       ctx.restore();
     });
-    if (at) {
-      const [x, y] = place(at);
-      const right = x > width * 0.72;
-      drawLabel(ctx, label(ship.kind), [x + (right ? -16 : 16), y - 13], { font, size: 14, align: right ? "right" : "left" });
+    for (const index of new Set([chosen, hovered])) {
+      const spot = ships[index] && positionAt(ships[index], time, step);
+      if (!spot) continue;
+      const [x, y] = place(spot);
+      // Astern of the ship, so that the name stays off the predicted path, unless it would leave the chart there.
+      const course = ships[index].course[Math.floor((time - ships[index].from) / step)];
+      const left = x > width * 0.72 || (course < 180 && x > width * 0.3);
+      drawLabel(ctx, label(ships[index].kind), [x + (left ? -16 : 16), y - 13], { font, size: 14, weight: index === chosen ? 600 : 500, align: left ? "right" : "left" });
     }
 
     const miles = SCALES.find((length) => length * METRES_PER_MILE * view.k < width * 0.34) ?? SCALES[SCALES.length - 1];
@@ -181,7 +226,7 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
       view = moving ? { ...view, x: view.x + (goal.x - view.x) * part, y: view.y + (goal.y - view.y) * part } : goal;
     }
     draw();
-    if (playing || moving) request();
+    if (playing || moving || now - picked < BLOOM_MS + BLOOM_GAP_MS * horizons.length) request();
   };
   const request = () => {
     if (!near || frame) return;
@@ -202,6 +247,7 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
     request();
   };
   const choose = (index: number) => {
+    if (index !== chosen) picked = performance.now();
     chosen = index;
     touched = true;
     onChoose(index);
@@ -220,9 +266,26 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
     fingers.set(event.pointerId, local(event));
     canvas.setPointerCapture(event.pointerId);
   };
+  const nearest = (finger: Point) => {
+    const [best] = ships
+      .map((ship, index) => ({ index, spot: positionAt(ship, time, step) }))
+      .flatMap(({ index, spot }) => (spot ? [{ index, away: gap(place(spot), finger) }] : []))
+      .sort((a, b) => a.away - b.away);
+    return best?.away < REACH_PX ? best.index : -1;
+  };
+  const point = (index: number) => {
+    if (index === hovered) return;
+    hovered = index;
+    canvas.style.cursor = index < 0 ? "" : "pointer";
+    request();
+  };
+  const leave = () => point(-1);
   const move = (event: PointerEvent) => {
     const before = fingers.get(event.pointerId);
-    if (!before) return;
+    if (!before) {
+      if (event.pointerType === "mouse") point(nearest(local(event)));
+      return;
+    }
     const now = local(event);
     const [dx, dy] = [now[0] - before[0], now[1] - before[1]];
     const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
@@ -238,12 +301,8 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
   const up = (event: PointerEvent) => {
     const tapped = fingers.size === 1 && travelled < TAP_PX && event.type === "pointerup";
     if (!fingers.delete(event.pointerId) || !tapped) return;
-    const finger = local(event);
-    const [best] = ships
-      .map((ship, index) => ({ index, spot: positionAt(ship, time, step) }))
-      .flatMap(({ index, spot }) => (spot ? [{ index, away: gap(place(spot), finger) }] : []))
-      .sort((a, b) => a.away - b.away);
-    if (best?.away < REACH_PX) choose(best.index);
+    const index = nearest(local(event));
+    if (index >= 0) choose(index);
   };
   /** Only a pinch on a trackpad zooms. A plain wheel belongs to the page. */
   const wheel = (event: WheelEvent) => {
@@ -255,6 +314,7 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("pointerleave", leave);
   canvas.addEventListener("wheel", wheel, { passive: false });
 
   const size = new ResizeObserver(() => {
@@ -291,12 +351,11 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
         request();
       }
     },
-    /** The next ship that is on the chart right now. */
+    /** The next ship on the chart right now that is under way. Failing that, the next one at all. */
     next() {
-      for (let i = 1; i <= ships.length; i++) {
-        const index = (chosen + i) % ships.length;
-        if (positionAt(ships[index], time, step)) return this.show(index);
-      }
+      const order = ships.map((_, i) => (chosen + 1 + i) % ships.length).filter((index) => index !== chosen && positionAt(ships[index], time, step));
+      const index = order.find((candidate) => (readingAt(recording, candidate, time)?.speed ?? 0) > 1) ?? order[0];
+      if (index !== undefined) this.show(index);
     },
     play(on: boolean) {
       playing = on;
@@ -315,6 +374,7 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", up);
+      canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("wheel", wheel);
     },
   };

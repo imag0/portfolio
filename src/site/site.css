@@ -270,7 +270,7 @@ figcaption { font-size: 14px; line-height: 1.45; color: var(--muted); margin-top
 .key span { width: 14px; height: 14px; border: 1.5px solid #ffffff8c; border-radius: 50%; }
 .panel { display: flex; flex-direction: column; gap: 28px; padding: clamp(20px, 2.4vw, 34px); background: var(--sea-2); }
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--sea); border-radius: 26px 4px; }
-.choice button, .transport button { min-height: 46px; border: 0; border-radius: 22px 2px; background: none; font-weight: 600; font-size: 16px; line-height: 1.2; cursor: pointer; }
+.choice button, .buttons button { min-height: 46px; border: 0; border-radius: 22px 2px; background: none; font-weight: 600; font-size: 16px; line-height: 1.2; cursor: pointer; }
 .choice button[aria-pressed="true"] { background: #fff; color: var(--ink); }
 .choice button[aria-pressed="false"]:hover { background: #ffffff17; }
 .panel dl { display: grid; gap: 0; margin-block: auto; }
@@ -281,9 +281,21 @@ figcaption { font-size: 14px; line-height: 1.45; color: var(--muted); margin-top
 .panel .lead { display: block; border: 0; padding-top: 0; }
 .panel .lead dd { font-size: clamp(3.2rem, 5vw, 4.4rem); line-height: 1.05; letter-spacing: -0.035em; }
 .panel .lead small { font-size: 0.36em; letter-spacing: 0; }
-.transport { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; }
-.transport button { padding-inline: 18px; min-width: 104px; border: 1px solid #ffffff80; }
-.transport button:hover { background: #ffffff1f; }
+.buttons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.buttons button { padding-inline: 12px; border: 1px solid #ffffff80; }
+.buttons button:hover { background: #ffffff1f; }
+/* A slider under a picture of what it passes. Bars left of the wheel are lit, and amber ones are on the wrong side of the dashed limit. */
+.timeline { display: grid; margin-bottom: -14px; }
+.timeline p { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; font-size: 14px; line-height: 1.3; color: var(--mist); }
+.mark { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.mark::before { content: ""; width: 14px; border-top: 1.5px dashed var(--warn); }
+.strip { position: relative; display: flex; align-items: flex-end; gap: 1px; height: 54px; cursor: pointer; }
+.strip::after { content: ""; position: absolute; inset: auto 0 calc(var(--limit) * 100%); border-top: 1.5px dashed var(--warn); pointer-events: none; transition: bottom 0.45s var(--part); }
+.strip i { flex: 1; height: max(2px, calc(var(--h) * 100%)); background: #5d717c; border-radius: 1.5px 1.5px 0 0; transition: height 0.45s var(--part), background-color 0.2s; }
+.strip .is-passed { background: #fff; }
+.strip .is-alarm { background: #a37733; }
+.strip .is-alarm.is-passed { background: var(--warn); }
+.strip .is-empty { background: #2f414c; }
 /* Recorded traffic. The picture behind the canvas is what visitors without scripts see. */
 .traffic canvas { display: block; width: 100%; height: 100%; min-height: clamp(440px, 74svh, 680px); background: url("/media/traffic.webp") center / cover; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .traffic.is-live canvas { background: none; }
@@ -300,10 +312,9 @@ figcaption { font-size: 14px; line-height: 1.45; color: var(--muted); margin-top
 .zoom button { width: 46px; height: 46px; padding: 0; border: 0; background: none; font-size: 24px; line-height: 1; cursor: pointer; }
 .zoom button + button { border-top: 1px solid #ffffff40; }
 .zoom button:hover { background: #ffffff1f; }
-.next { min-height: 48px; padding-inline: 18px; border: 1px solid #ffffff80; border-radius: 22px 2px; background: none; font-weight: 600; font-size: 16px; line-height: 1.2; cursor: pointer; }
-.next:hover { background: #ffffff1f; }
 .panel .lead .outcome { margin-top: 6px; font-size: 16px; line-height: 1.35; letter-spacing: 0; color: var(--mist); white-space: normal; }
 .panel .is-outside dd:not(.outcome) { color: var(--warn); }
+.panel .lead dd { transition: color 0.3s; }
 html:not([data-scripted]) .traffic :is(.panel, .zoom) { display: none; }
 @media print { .traffic:not(.is-live) :is(.panel, .zoom) { display: none; } }
 input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
@@ -429,6 +440,17 @@ tbody th { font-weight: 400; color: var(--muted); width: 32%; }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .encounter { grid-template-columns: minmax(0, 1fr); }
+  /* The chart, its figures and its controls fit on one phone screen. */
+  .panel { gap: 18px; }
+  .panel dl { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 18px; margin: 0; }
+  .traffic .panel dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel dl div:not(.lead) { display: block; padding-block: 8px; }
+  .panel dl div:not(.lead) dt { font-size: 14px; line-height: 1.35; }
+  .panel dl div:not(.lead) dd { font-size: 1.1rem; line-height: 1.35; }
+  .panel dl .lead { grid-column: 1 / -1; padding-bottom: 12px; }
+  .traffic .panel dl .lead { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 18px; }
+  .traffic .panel .lead dt { grid-column: 1 / -1; }
+  .traffic .panel .lead .outcome { margin: 0; }
   .site-footer .wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 820px) {
@@ -469,7 +491,7 @@ tbody th { font-weight: 400; color: var(--muted); width: 32%; }
   table { min-width: 640px; font-size: 15px; }
   tbody th, thead td { position: sticky; left: 0; width: 132px; background: var(--paper); }
   .key { left: 14px; top: 10px; font-size: 13px; }
-  .traffic canvas { height: 104vw; min-height: 0; }
+  .traffic canvas { height: 94vw; min-height: 0; }
   .legend { left: 14px; bottom: 12px; font-size: 13px; }
   .chart text { font-size: 13px; }
   .chart .gap text { font-size: 15px; }
@@ -503,6 +525,12 @@ tbody th { font-weight: 400; color: var(--muted); width: 32%; }
   [data-scripted] .pinned h3 { font-size: clamp(2.05rem, 4.2vw, 3.9rem); }
   [data-scripted] .pin-slot :is(h2, li, .say) { grid-area: 1 / 1; opacity: var(--on, 0); transform: translateY(calc(var(--rise, 0) * 1px)); }
   [data-scripted] .pin-slot > :first-child { --on: 1; }
+
+  /* Another ship: its figures come in one after another. */
+  .traffic dl > :not(:last-child) > dd { animation: swap 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .traffic dl > :nth-child(2) > dd { animation-delay: 0.04s; }
+  .traffic dl > :nth-child(3) > dd { animation-delay: 0.08s; }
+  .traffic dl > :nth-child(4) > dd { animation-delay: 0.12s; }
 
   .waiting { opacity: 0; }
   .arrived { transition: opacity 0.9s, transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1); }
@@ -569,6 +597,7 @@ tbody th { font-weight: 400; color: var(--muted); width: 32%; }
 @keyframes blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(0.04); } }
 @keyframes steer { to { transform: rotate(360deg); } }
 @keyframes sail { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes swap { from { opacity: 0; filter: blur(4px); transform: translateY(0.35em); } }
 @keyframes settle { from { opacity: 0; transform: translateY(16px); } }
 @keyframes under-way { from { stroke-dashoffset: 31; } to { stroke-dashoffset: 0; } }
 @keyframes ping { from { transform: scale(1); opacity: 0.9; } 70%, to { transform: scale(6); opacity: 0; } }

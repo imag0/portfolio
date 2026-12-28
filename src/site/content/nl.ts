@@ -79,6 +79,7 @@ const nl: Dictionary = {
       play: "Afspelen",
       pause: "Pauzeren",
       note: "Nagetekend naar het scenario Open Crossing uit onze simulator. Synthetisch verkeer, kustvaarder van 90 m, schepen niet op schaal.",
+      apart: "Afstand in de tijd",
       chartLabel: "Kaart van twee schepen die elkaar ontmoeten. Dezelfde waarden staan ernaast.",
     },
     how: {
@@ -95,7 +96,7 @@ const nl: Dictionary = {
     },
     traffic: {
       title: "Vergelijk het met echte schepen",
-      text: "Dit is 20 minuten opgenomen verkeer in de aanloop naar Göteborg. Versleep de kaart en tik op een schip. De cirkels laten zien waar Nereus RT het verwachtte, tot twee minuten vooruit. De stippellijn laat zien waar het heen ging.",
+      text: "Dit is 20 minuten opgenomen verkeer in de aanloop naar Göteborg. Versleep de kaart en tik op een schip. De cirkels laten zien waar Nereus RT het verwachtte, tot twee minuten vooruit. De stippellijn laat zien waar het heen ging. Amber betekent dat het buiten de cirkel lag.",
       recorded: "Opgenomen verkeer, 5 juli 2017",
       chartLabel: "Kaart met opgenomen scheepvaartverkeer. Pijltoetsen verschuiven de kaart, plus en min zoomen. De waarden van het gekozen schip staan ernaast.",
       legend: { expected: "Verwachte positie", sailed: "Waar het heen ging", day: "Alle routes van die dag" },
@@ -109,6 +110,8 @@ const nl: Dictionary = {
       speed: "Snelheid",
       knots: "kn",
       course: "Koers",
+      errors: "Afwijking in de tijd",
+      circle: "Cirkel",
       next: "Volgend schip",
       zoomIn: "Inzoomen",
       zoomOut: "Uitzoomen",

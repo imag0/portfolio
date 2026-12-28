@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Dictionary } from "./content";
 import { closest, distance, DURATION, heading, LIMIT, other, own, STEP, type Mode, type Point } from "./crossing";
 import { MILE, type Locale } from "./i18n";
+import { BARS, Timeline } from "./Timeline";
 
 const UNIT = 100;
 const WEST = -0.45;
@@ -15,6 +16,16 @@ const PLAY_SECONDS = 14;
 const px = ([x, y]: Point): Point => [(x - WEST) * UNIT, (NORTH - y) * UNIT];
 const line = (points: Point[]) => points.map((point) => px(point).map((v) => v.toFixed(1)).join(",")).join(" ");
 const place = (point: Point, turn: number) => `translate(${px(point).map((v) => v.toFixed(1)).join(" ")}) rotate(${turn.toFixed(1)})`;
+/** The distance between the ships through the whole meeting, for both choices on one scale. */
+const APART = Object.fromEntries((["hold", "follow"] as const).map((mode) => {
+  const top = distance(own.hold[0], other[0]);
+  return [mode, Array.from({ length: BARS }, (_, i) => {
+    const step = Math.round(((i + 0.5) * (own.hold.length - 1)) / BARS);
+    const miles = distance(own[mode][step], other[step]);
+    return { height: miles / top, alarm: miles < LIMIT };
+  })];
+})) as Record<Mode, { height: number; alarm: boolean }[]>;
+const LIMIT_HEIGHT = LIMIT / distance(own.hold[0], other[0]);
 const HULL = "M0-11C3.4-7 4-3 4 1V9H-4V1C-4-3-3.4-7 0-11Z";
 
 export function Encounter({ copy, locale }: { copy: Dictionary["nereus"]["encounter"]; locale: Locale }) {
@@ -119,11 +130,11 @@ export function Encounter({ copy, locale }: { copy: Dictionary["nereus"]["encoun
           <div><dt>{copy.heading}</dt><dd>{String(Math.round(heading(mode, time))).padStart(3, "0")}°</dd></div>
           <div><dt>{copy.time}</dt><dd>{clock} <small>{copy.minutes}</small></dd></div>
         </dl>
-        <div className="transport">
+        <Timeline bars={APART[mode]} limit={LIMIT_HEIGHT} caption={copy.apart} value={Math.round(time / STEP) * STEP} max={DURATION} step={STEP}
+          label={copy.time} valueText={`${clock} ${copy.minutes}`} turn={(heading(mode, time) - heading(mode, 0)) * 4}
+          onSeek={(to) => { started.current = true; setPlaying(false); setTime(to); }} />
+        <div className="buttons">
           <button type="button" onClick={toggle}>{running ? copy.pause : copy.play}</button>
-          <input type="range" min={0} max={DURATION} step={STEP} value={Math.round(time)} aria-label={copy.time} aria-valuetext={`${clock} ${copy.minutes}`}
-            style={{ "--turn": `${(heading(mode, time) - heading(mode, 0)) * 4}deg` } as CSSProperties}
-            onChange={(event) => { started.current = true; setPlaying(false); setTime(Number(event.target.value)); }} />
         </div>
       </div>
     </div>

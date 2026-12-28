@@ -79,6 +79,7 @@ const pl: Dictionary = {
       play: "Odtwórz",
       pause: "Zatrzymaj",
       note: "Odtworzone na podstawie scenariusza Open Crossing z naszego symulatora. Ruch syntetyczny, statek 90 m, wielkość statków nie jest w skali.",
+      apart: "Odległość w czasie",
       chartLabel: "Mapa spotkania dwóch statków. Te same wartości podano obok.",
     },
     how: {
@@ -95,7 +96,7 @@ const pl: Dictionary = {
     },
     traffic: {
       title: "Porównaj z prawdziwymi statkami",
-      text: "To 20 minut zarejestrowanego ruchu na podejściu do Göteborga. Przesuń mapę i dotknij statku. Okręgi pokazują, gdzie Nereus RT spodziewał się go do dwóch minut naprzód. Kropkowana linia pokazuje, dokąd popłynął.",
+      text: "To 20 minut zarejestrowanego ruchu na podejściu do Göteborga. Przesuń mapę i dotknij statku. Okręgi pokazują, gdzie Nereus RT spodziewał się go do dwóch minut naprzód. Kropkowana linia pokazuje, dokąd popłynął. Kolor bursztynowy oznacza, że znalazł się poza okręgiem.",
       recorded: "Zarejestrowany ruch, 5 lipca 2017",
       chartLabel: "Mapa zarejestrowanego ruchu statków. Strzałki przesuwają mapę, plus i minus zmieniają powiększenie. Wartości dla wybranego statku podano obok.",
       legend: { expected: "Przewidywana pozycja", sailed: "Rzeczywista droga", day: "Wszystkie trasy tego dnia" },
@@ -109,6 +110,8 @@ const pl: Dictionary = {
       speed: "Prędkość",
       knots: "w",
       course: "Kurs",
+      errors: "Błąd w czasie",
+      circle: "Okrąg",
       next: "Następny statek",
       zoomIn: "Powiększ",
       zoomOut: "Pomniejsz",
