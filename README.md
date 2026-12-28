@@ -106,3 +106,4 @@ It needs no database, keys or environment variables. Rooms live for six hours in
 - `npm run build` first bundles it into `public/family/server.js` (not in git). The VPS checks for a new bundle every five minutes and goes back to the old one if the new one does not start.
 - Install or update: `curl -fsSL https://echlon.dev/family/install.sh | bash`. Remove: the same with `bash -s remove`. Logs: `journalctl -u family-games`.
 - `src/lib/home.ts` decides where a game lives. Codes below 50000 belong to the VPS, the rest to Vercel. If the VPS does not answer when a game is created, the game starts on Vercel.
+- On the VPS a question about news (`wait` in the body) stays open until something changes, eight seconds at most (`src/lib/live.ts`). Replies carry `live: true`, and the devices stop polling on a timer. Vercel ignores `wait`, so timers still work there.

@@ -23,7 +23,7 @@ const MESSAGES: Record<string, string> = {
 };
 export const messageFor = (code: string) => MESSAGES[code] ?? "Что-то сломалось. Попробуй ещё раз.";
 
-export const call = <T>(action: string, body: object): Promise<{ data: T } | { error: Failure }> => askGame<T>("delo", action, body);
+export const call = <T>(action: string, body: object, signal?: AbortSignal): Promise<{ data: T } | { error: Failure }> => askGame<T>("delo", action, body, signal);
 
 // ---------- память устройства ----------
 
@@ -58,14 +58,20 @@ export const useMounted = () => useSyncExternalStore(noop, () => true, () => fal
 // ---------- опрос ----------
 
 const IDLE_LIMIT = 25 * 60_000;
+/** На своём сервере ждать ничего не стоит: засыпаем, только если партию явно бросили. */
+const LIVE_LIMIT = 3 * 3600_000;
+/** Сколько сервер может держать вопрос без новостей. Vercel эту просьбу не замечает и отвечает сразу. */
+const WAIT = 8000;
 /** Никто ничего не делает так долго: спрашиваем реже. Каждый вопрос серверу расходует бесплатный месячный запас. */
 const QUIET = 3 * 60_000;
 /** Что видно на экране. Часы партии идут и без игроков, поэтому новая версия сама по себе ещё не событие. */
 const sight = (view: PublicView) => JSON.stringify({ ...view, v: 0, now: 0, seal: 0 });
+type News<V> = V | { same: true; now: number };
+type Answer<V> = { data: News<V> & { live?: true } } | { error: Failure };
 
 function usePolling<V extends PublicView>(
   enabled: boolean,
-  ask: (since: number) => Promise<{ data: V | { same: true; now: number } } | { error: Failure }>,
+  ask: (since: number, signal: AbortSignal) => Promise<Answer<V>>,
   every: (view: V | null, now: number) => number,
 ) {
   const [view, setView] = useState<V | null>(null);
@@ -74,6 +80,9 @@ function usePolling<V extends PublicView>(
   const [offset, setOffset] = useState(0);
   const latest = useRef<V | null>(null);
   const wake = useRef<() => void>(() => {});
+  /** сервер отвечает сам, как только что-то случилось */
+  const live = useRef(false);
+  const take = useRef<(data: News<V>) => void>(() => {});
   const refs = useRef({ ask, every });
   useEffect(() => {
     refs.current = { ask, every };
@@ -89,6 +98,19 @@ function usePolling<V extends PublicView>(
     let seen = "";
     let bestTrip = Infinity;
     let lost = 0;
+    let held = new AbortController();
+
+    const show = (data: News<V>) => {
+      if ("same" in data) return;
+      latest.current = data;
+      setView(data);
+      const fresh = sight(data);
+      if (fresh !== seen) changedAt = Date.now();
+      seen = fresh;
+    };
+    take.current = (data) => {
+      if (!stopped && !("same" in data) && data.v > (latest.current?.v ?? 0)) show(data);
+    };
 
     const run = async () => {
       clearTimeout(timer);
@@ -99,9 +121,18 @@ function usePolling<V extends PublicView>(
       }
       busy = true;
       const sent = Date.now();
-      const result = await refs.current.ask(latest.current?.v ?? 0);
+      held = new AbortController();
+      const { signal } = held;
+      const asked = latest.current?.v ?? 0;
+      const result = await refs.current.ask(asked, signal);
       busy = false;
       if (stopped) return;
+      if (signal.aborted) {
+        // экран снова зажёгся: старое соединение могло умереть, спрашиваем заново
+        again = false;
+        void run();
+        return;
+      }
       let wait = 1500;
       if ("error" in result) {
         // одиночный промах ещё не значит, что комнаты нет
@@ -120,18 +151,16 @@ function usePolling<V extends PublicView>(
           bestTrip = trip;
           setOffset(result.data.now - (sent + trip / 2));
         }
-        if (!("same" in result.data)) {
-          latest.current = result.data;
-          setView(result.data);
-          const fresh = sight(result.data);
-          if (fresh !== seen) changedAt = Date.now();
-          seen = fresh;
-        }
-        const now = latest.current;
-        wait = refs.current.every(now, result.data.now);
-        if (wait && Date.now() - changedAt > QUIET) wait = Math.max(wait, 4000);
+        live.current = !!result.data.live;
+        // ответ на кнопку мог прийти раньше, чем на висящий вопрос: старое поверх нового не кладём
+        const overtaken = (latest.current?.v ?? 0) !== asked && !("same" in result.data) && result.data.v <= latest.current!.v;
+        if (!overtaken) show(result.data);
+        wait = refs.current.every(latest.current, result.data.now);
+        // «ничего нового» сразу же — значит, сервер вопрос не держал
+        if (live.current) wait = "same" in result.data && trip < 100 ? Math.min(wait, 600) : 0;
+        else if (wait && Date.now() - changedAt > QUIET) wait = Math.max(wait, 4000);
       }
-      if (Date.now() - changedAt > IDLE_LIMIT) {
+      if (Date.now() - changedAt > (live.current ? LIVE_LIMIT : IDLE_LIMIT)) {
         setAsleep(true);
         return;
       }
@@ -148,7 +177,9 @@ function usePolling<V extends PublicView>(
       void run();
     };
     const onShow = () => {
-      if (document.visibilityState === "visible") wake.current();
+      if (document.visibilityState !== "visible") return;
+      if (busy && live.current) held.abort();
+      wake.current();
     };
     document.addEventListener("visibilitychange", onShow);
     window.addEventListener("online", onShow);
@@ -156,6 +187,7 @@ function usePolling<V extends PublicView>(
     timer = setTimeout(run, 0);
     return () => {
       stopped = true;
+      held.abort();
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onShow);
       window.removeEventListener("online", onShow);
@@ -164,7 +196,7 @@ function usePolling<V extends PublicView>(
   }, [enabled]);
 
   const poke = useCallback(() => wake.current(), []);
-  return { view, error, asleep, offset, poke };
+  return { view, error, asleep, offset, poke, live, take };
 }
 
 // ---------- планшет ----------
@@ -186,9 +218,9 @@ export function useHost(seat: HostSeat | null) {
   const missing = useRef(0);
   const polling = usePolling<TabletView>(
     !!seat,
-    async (since) => {
+    async (since, signal) => {
       const action = queue.current[0];
-      const result = await call<TabletView>("tick", { ...seat, session, since, action, take: !taken.current, force: stale.current > 5 });
+      const result = await call<TabletView>("tick", { ...seat, session, since, action, take: !taken.current, force: stale.current > 5, wait: action || !since ? undefined : WAIT }, action ? undefined : signal);
       stale.current = "error" in result && result.error === "stale" ? stale.current + 1 : 0;
       if ("data" in result) {
         missing.current = 0;
@@ -213,15 +245,30 @@ export function useHost(seat: HostSeat | null) {
       return bot ? 750 : 600;
     },
   );
-  const { poke } = polling;
+  const { view, error, asleep, offset, poke, live, take } = polling;
+  const since = useRef(0);
+  useEffect(() => {
+    since.current = view?.v ?? 0;
+  });
+  const chain = useRef(Promise.resolve());
   const move = useCallback(
     (action: HostMove) => {
-      queue.current.push(action);
-      poke();
+      const later = () => {
+        queue.current.push(action);
+        poke();
+      };
+      if (!live.current || !taken.current || queue.current.length) return later();
+      // вопрос о новостях уже висит на сервере: кнопка идёт рядом с ним, а не ждёт своей очереди
+      chain.current = chain.current.then(async () => {
+        const result = await call<TabletView>("tick", { ...seat, session, since: since.current, action });
+        if ("error" in result) return later();
+        if ("phase" in result.data) noteGame(seat!, result.data, result.data.seal);
+        take.current(result.data);
+      });
     },
-    [poke],
+    [poke, live, take, seat, session],
   );
-  return { ...polling, move };
+  return { view, error, asleep, offset, poke, move };
 }
 
 const MAP_KEY = "delo-map";
@@ -268,8 +315,8 @@ export function usePlayer(code: string, token: string, id: number | null) {
   const hurry = useRef(0);
   const polling = usePolling<PhoneView>(
     id !== null,
-    async (since) => {
-      const result = await call<PhoneView>("state", { code, token, id, since });
+    async (since, signal) => {
+      const result = await call<PhoneView>("state", { code, token, id, since, wait: since ? WAIT : undefined }, signal);
       const keyName = `delo-key-${code}`;
       if ("data" in result && result.data.key) store.set(keyName, result.data.key);
       // партия пропала с сервера: отдаём ключ, чтобы планшет её восстановил
@@ -286,17 +333,19 @@ export function usePlayer(code: string, token: string, id: number | null) {
       return now < view.busy ? Math.min(1600, view.busy - now + 40) : 1100;
     },
   );
-  const { poke } = polling;
+  const { view, error, asleep, offset, poke, live } = polling;
   const act = useCallback(
     async (move: { key?: string; a: string; v?: unknown }) => {
       const result = await call<{ ok: true }>("act", { code, token, id, ...move });
+      // новости придут сами, торопить нужно только опрос по таймеру
+      if (live.current) return result;
       hurry.current = Date.now() + 5000;
       poke();
       return result;
     },
-    [code, token, id, poke],
+    [code, token, id, poke, live],
   );
-  return { ...polling, act };
+  return { view, error, asleep, offset, poke, act };
 }
 export type JoinSeat = { name: string; piece?: PieceId };
 

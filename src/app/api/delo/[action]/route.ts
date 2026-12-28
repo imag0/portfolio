@@ -1,11 +1,12 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { CLOUD_CODES, OWN_CODES } from "@/lib/home";
+import { beat, HOLD, inLane, LIVE, nap } from "@/lib/live";
 import { NextRequest, NextResponse } from "next/server";
 import { PIECES, type PieceId } from "@/delo/content";
 import { MAX_PLAYERS, cleanName, createGame, errandsFor, slyFor, fits, isErrand, pace, promptFor } from "@/delo/engine";
 import { hash, newKey, seal, unseal } from "@/delo/seal";
 import { loadBox, loadBoxes, loadClaim, loadGame, loadKeys, loadMail, saveBox, saveClaim, saveGame, saveKeyFor } from "@/delo/store";
-import { listening, tick, type HostAction, type Inbox } from "@/delo/tick";
+import { listening, nextBeat, tick, type HostAction, type Inbox } from "@/delo/tick";
 import type { MapStyle } from "@/delo/hill";
 import type { Game } from "@/delo/types";
 import { phoneView, publicView } from "@/delo/view";
@@ -20,7 +21,8 @@ pace.k = Math.max(1, Number(process.env.DELO_SPEED) || 1);
 
 type Body = Record<string, unknown>;
 
-const reply = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
+/** live: сервер сам держит вопрос до новостей, спрашивать по таймеру не надо. */
+const reply = (data: object, status = 200) => NextResponse.json(LIVE && status === 200 ? { ...data, live: true } : data, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (error: string, status = 400) => reply({ error }, status);
 const rnd = () => randomInt(2 ** 40) / 2 ** 40;
 const text = (value: unknown, max = 64) => (typeof value === "string" ? value.slice(0, max) : "");
@@ -66,8 +68,45 @@ function hostAction(value: unknown): HostAction | null {
   return null;
 }
 
-/** Единственное место, где партия меняется: пульс планшета. */
-async function pulse(body: Body, g: Game) {
+/** Сколько спрашивающий готов ждать новостей. */
+const patience = (body: Body) => (LIVE ? Math.min(HOLD, Math.max(0, whole(body.wait))) : 0);
+const beatOf = (code: string) => `delo:${code}`;
+
+/** Пульс за пульсом, пока не появится что показать. На Vercel терпения нет, и пульс ровно один. */
+async function pulses(body: Body, code: string, since: number, signal: AbortSignal) {
+  const end = Date.now() + (body.action ? 0 : patience(body));
+  for (;;) {
+    const seen = beat(beatOf(code));
+    const step = await inLane(beatOf(code), async () => {
+      const g = await loadGame(code, since);
+      return g ? pulse(body, g) : fail("room", 404);
+    });
+    if (step instanceof Response) return step;
+    const now = Date.now();
+    if (now >= end || signal.aborted) return reply({ same: true, now });
+    await nap(beatOf(code), seen, Math.min(end, step.next + 2) - now, signal);
+    // планшет ушёл, не дождавшись: без него партия стоит
+    if (signal.aborted) return reply({ same: true, now: Date.now() });
+  }
+}
+
+/** Телефон ждёт партию новее той, что уже видел. */
+async function glance(body: Body, code: string, since: number, signal: AbortSignal) {
+  const end = Date.now() + patience(body);
+  for (;;) {
+    const seen = beat(beatOf(code));
+    // телефону, который только смотрит, хватит копии секундной давности: её освежает пульс планшета
+    const g = await loadGame(code, since, 900);
+    if (!g) return fail("room", 404);
+    const now = Date.now();
+    if (g.v > since) return reply(phoneView(g, whole(body.id), hash(text(body.token)), now));
+    if (now >= end || signal.aborted) return reply({ same: true, now });
+    await nap(beatOf(code), seen, end - now, signal);
+  }
+}
+
+/** Единственное место, где партия меняется: пульс планшета. Нечего показать — говорит, когда заглянуть снова. */
+async function pulse(body: Body, g: Game): Promise<Response | { next: number }> {
   if (hash(text(body.token)) !== g.host) return fail("host", 403);
   // Кэш всё ещё отдаёт прошлое: шаг от старой версии стёр бы чужие ходы. Планшет повторит запрос.
   if (g.v < whole(body.since) && body.force !== true) return fail("stale", 503);
@@ -83,7 +122,7 @@ async function pulse(body: Body, g: Game) {
   const now = Date.now();
   changed = tick(g, boxes, now, hostAction(body.action), rnd, claim) || changed;
   if (changed) await saveGame(g);
-  return g.v === body.since ? reply({ same: true, now }) : forTablet(g, now);
+  return g.v === body.since ? { next: nextBeat(g, now) } : forTablet(g, now);
 }
 
 async function join(body: Body, g: Game) {
@@ -114,6 +153,8 @@ async function join(body: Body, g: Game) {
     if (id === undefined) return fail("full", 409);
     await saveBox(g.code, id, { tok, j, name, piece: want });
     // Двое могли выбрать одно место одновременно: проверяем, что осталась наша запись.
+    // На своём сервере рассаживаем по одному, спорить не с кем.
+    if (LIVE) return reply({ id });
     await new Promise((done) => setTimeout(done, 150 + rnd() * 250));
     if ((await loadBox(g.code, id))?.j === j) return reply({ id });
   }
@@ -196,8 +237,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const code = text(body.code, 5);
     if (!/^\d{5}$/.test(code)) return fail("room", 404);
     const since = Math.max(0, whole(body.since));
-    // телефону, который только смотрит, хватит копии секундной давности: её освежает пульс планшета
-    const g = await loadGame(code, since, action === "state" ? 900 : 0);
+    if (action === "tick") return await pulses(body, code, since, request.signal);
+    if (action === "state") return await glance(body, code, since, request.signal);
+    if (action === "join" && LIVE) return await inLane(beatOf(code), async () => {
+      const g = await loadGame(code);
+      return g ? join(body, g) : fail("room", 404);
+    });
+    const g = await loadGame(code, since);
     if (!g) {
       if (action === "restore") return await restore(body, code);
       if (action === "key" && /^[\w-]{40,50}$/.test(text(body.key))) {
@@ -207,15 +253,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return fail("room", 404);
     }
     if (action === "restore" || action === "key") return reply({ ok: true });
-    if (action === "tick") return await pulse(body, g);
     if (action === "join") return await join(body, g);
     if (action === "claim") return await claimSeat(body, g);
     if (action === "act") return await act(body, g);
-    if (action === "state") {
-      const now = Date.now();
-      if (g.v <= since) return reply({ same: true, now });
-      return reply(phoneView(g, whole(body.id), hash(text(body.token)), now));
-    }
     return fail("bad", 404);
   } catch (error) {
     console.error("delo", action, error);

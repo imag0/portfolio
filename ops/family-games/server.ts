@@ -1,6 +1,8 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { rename, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import type { NextRequest } from "next/server";
 import { POST as bunker } from "@/app/api/bunker/[action]/route";
 import { POST as delo } from "@/app/api/delo/[action]/route";
@@ -32,10 +34,27 @@ try {
   }
 }
 
-function flush() {
-  if (!dirty) return;
+/** Обычное сохранение никого не задерживает: диск пишет в стороне, пока сервер отвечает телефонам. */
+let writing = false;
+async function save() {
+  if (!dirty || writing) return;
+  writing = true;
+  dirty = false;
   const now = Date.now();
   for (const [key, row] of rows) if (row.until <= now) rows.delete(key);
+  try {
+    await writeFile(`${FILE}.part`, JSON.stringify([...rows]), { mode: 0o600 });
+    await rename(`${FILE}.part`, FILE);
+  } catch (error) {
+    dirty = true;
+    console.error("не сохранить партии", error);
+  }
+  writing = false;
+}
+
+/** А перед выключением — сразу и до конца. */
+function flush() {
+  if (!dirty && !writing) return;
   try {
     writeFileSync(`${FILE}.new`, JSON.stringify([...rows]), { mode: 0o600 });
     renameSync(`${FILE}.new`, FILE);
@@ -68,12 +87,19 @@ const games = { delo, bunker };
 
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const send = (status: number, text: string) => {
-    response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-    response.end(text);
+    const head: Record<string, string> = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+    const takes = String(request.headers["accept-encoding"] ?? "");
+    const how = text.length < 1000 ? "" : takes.includes("br") ? "br" : takes.includes("gzip") ? "gzip" : "";
+    if (how) head["Content-Encoding"] = how;
+    response.writeHead(status, head);
+    response.end(how === "br" ? brotliCompressSync(text, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } }) : how ? gzipSync(text, { level: 3 }) : text);
   };
+  // ушедшего не ждём: иначе его вопрос висел бы до конца
+  const gone = new AbortController();
+  response.on("close", () => gone.abort());
   const origin = request.headers.origin;
   if (origin && ORIGINS.includes(origin)) response.setHeader("Access-Control-Allow-Origin", origin);
-  response.setHeader("Vary", "Origin");
+  response.setHeader("Vary", "Origin, Accept-Encoding");
   const [game, action, ...rest] = (request.url ?? "").split("?")[0].split("/").filter(Boolean);
   if (request.method === "GET" && game === "health") return send(200, JSON.stringify({ ok: true, records: rows.size, version: process.env.VERSION ?? "" }));
   if (request.method !== "POST" || !Object.hasOwn(games, game ?? "") || !action || rest.length) return send(404, '{"error":"bad"}');
@@ -87,9 +113,9 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     }
     chunks.push(chunk);
   }
-  const inner = new Request("http://family/", { method: "POST", body: Buffer.concat(chunks), headers: { "x-forwarded-for": String(request.headers["x-real-ip"] ?? "local") } });
+  const inner = new Request("http://family/", { method: "POST", signal: gone.signal, body: Buffer.concat(chunks), headers: { "x-forwarded-for": String(request.headers["x-real-ip"] ?? "local") } });
   const result = await games[game as keyof typeof games](inner as unknown as NextRequest, { params: Promise.resolve({ action }) });
-  send(result.status, await result.text());
+  if (!gone.signal.aborted) send(result.status, await result.text());
 }
 
 const server = createServer((request, response) => {
@@ -100,7 +126,9 @@ const server = createServer((request, response) => {
   });
 });
 server.listen(PORT, "127.0.0.1", () => console.log(`Семейные игры: порт ${PORT}, записей ${rows.size}`));
-setInterval(flush, 4000).unref();
+setInterval(save, 4000).unref();
+// телефон спрашивает снова и снова: пусть не здоровается каждый раз заново
+server.keepAliveTimeout = 65_000;
 for (const signal of ["SIGTERM", "SIGINT"] as const)
   process.on(signal, () => {
     flush();

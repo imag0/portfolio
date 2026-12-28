@@ -5,7 +5,8 @@
 export const OWN_CODES = [10_000, 50_000] as const;
 export const CLOUD_CODES = [50_000, 100_000] as const;
 
-const DEFAULT = "https://api.echlon.dev:20208/family-api";
+export const OWN_ORIGIN = "https://api.echlon.dev:20208";
+const DEFAULT = `${OWN_ORIGIN}/family-api`;
 function own(): string {
   const set = process.env.NEXT_PUBLIC_GAMES_API;
   if (set !== undefined) return set;
@@ -15,8 +16,12 @@ function own(): string {
 
 type Reply<T> = { data: T } | { error: string };
 
-async function ask<T>(base: string, path: string, body: object, limit: number): Promise<Reply<T>> {
+async function ask<T>(base: string, path: string, body: object, limit: number, signal?: AbortSignal): Promise<Reply<T>> {
   const abort = new AbortController();
+  const cancel = () => abort.abort();
+  signal?.addEventListener("abort", cancel);
+  // сервер вправе держать вопрос, пока нет новостей
+  limit += Number((body as { wait?: unknown }).wait) || 0;
   const timer = setTimeout(() => abort.abort(), limit);
   try {
     // простой тип, чтобы браузер не слал перед каждым вопросом ещё и разведку (CORS)
@@ -27,6 +32,7 @@ async function ask<T>(base: string, path: string, body: object, limit: number): 
     return { error: "net" };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
   }
 }
 
@@ -49,10 +55,10 @@ function settle(key: string, home: "own" | "cloud") {
 }
 
 /** Вопрос серверу игры, где бы она ни жила. */
-export async function askGame<T>(game: "delo" | "bunker", action: string, body: object): Promise<Reply<T>> {
+export async function askGame<T>(game: "delo" | "bunker", action: string, body: object, signal?: AbortSignal): Promise<Reply<T>> {
   const base = { own: own(), cloud: "/api" };
   const path = `${game}/${action}`;
-  if (!base.own) return ask<T>(base.cloud, path, body, 9000);
+  if (!base.own) return ask<T>(base.cloud, path, body, 9000, signal);
 
   if (action === "create") {
     for (const home of ["own", "cloud"] as const) {
@@ -65,7 +71,7 @@ export async function askGame<T>(game: "delo" | "bunker", action: string, body: 
   const code = String((body as { code?: unknown }).code ?? "");
   const key = keyOf(game, code);
   const home = recall(key);
-  if (home) return ask<T>(base[home], path, body, 9000);
+  if (home) return ask<T>(base[home], path, body, (body as { wait?: unknown }).wait ? 4000 : 9000, signal);
   const first = Number(code) < OWN_CODES[1] ? "own" : "cloud";
   const result = await ask<T>(base[first], path, body, first === "own" ? 5000 : 9000);
   // половинки сохранения ничего не говорят о том, где партия

@@ -1,5 +1,6 @@
 import { brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
 import { getCache } from "@vercel/functions";
+import { LIVE, wake } from "./live";
 
 /**
  * Хранилище семейных игр поверх Runtime Cache, встроенного в Vercel. Локально он сам заменяется памятью процесса.
@@ -22,8 +23,11 @@ const PATROL = 5000;
 const ROOMS = 200;
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-// сжимаем изо всех сил: лишние 20 мс на запись дешевле второй порции на каждом чтении
-const options = { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } };
+/**
+ * На Vercel сжимаем изо всех сил: лишние 40 мс на запись дешевле второй порции на каждом чтении.
+ * На своём сервере чтения бесплатные, а процессор один на всех: лёгкое сжатие в 70 раз быстрее.
+ */
+const options = { params: { [constants.BROTLI_PARAM_QUALITY]: LIVE ? 4 : 11 } };
 export const pack = (value: unknown) => brotliCompressSync(JSON.stringify(value), options).toString("base64");
 /** Записи до сжатия лежат обычными объектами, их читаем как есть. */
 export const unpack = <T>(stored: unknown): T | null => (typeof stored === "string" ? (JSON.parse(brotliDecompressSync(Buffer.from(stored, "base64")).toString()) as T) : ((stored as T | undefined) ?? null));
@@ -62,7 +66,8 @@ export function openTable<G extends Saved, B, C>(names: Names) {
    */
   async function load(code: string, atLeast = 0, maxAge = 0): Promise<G | null> {
     const peek = near.peeks.get(code);
-    if (peek && Date.now() - peek.at < maxAge && peek.game.v >= atLeast) return structuredClone(peek.game);
+    // свой сервер один, и всё записанное прошло через эту память: она всегда свежая
+    if (peek && (LIVE || Date.now() - peek.at < maxAge) && peek.game.v >= atLeast) return structuredClone(peek.game);
     let best: G | null = null;
     for (const wait of [0, 120, 300]) {
       if (wait) await pause(wait);
@@ -78,6 +83,7 @@ export function openTable<G extends Saved, B, C>(names: Names) {
     remember(near.games, game.code, copy);
     await getCache().set(key(game.code), pack(game), { ttl: names.ttl, name: names.game });
     remember(near.peeks, game.code, { game: copy, at: Date.now() });
+    wake(key(game.code));
   }
 
   const loadBox = async (code: string, id: number): Promise<B | null> => (await get<B>(key(code, id))) ?? near.boxes.get(code)?.get(id) ?? null;
@@ -91,6 +97,7 @@ export function openTable<G extends Saved, B, C>(names: Names) {
   async function ring(code: string) {
     near.mail.delete(code);
     await getCache().set(key(code, "bell"), Math.random().toString(36).slice(2), { ttl: names.ttl, name: `${names.prefix}-bell` });
+    wake(key(code));
   }
 
   async function saveBox(code: string, id: number, box: B) {

@@ -90,6 +90,16 @@ export function tick(g: Game, boxes: Map<number, Inbox>, now: number, action: Ho
   return true;
 }
 
+/** Когда партии снова понадобится пульс, если никто ничего не нажмёт. */
+export function nextBeat(g: Game, now: number): number {
+  if (g.phase !== "play" || g.parked) return Infinity;
+  const times = [g.busy, g.lastTick + 15_000];
+  if (waiting(g).some((id) => pl(g, id).bot)) times.push(g.busy + 700 / pace.k);
+  for (const f of g.stack) if ("until" in f && f.until) times.push(f.until, f.until + 1500);
+  // запас на всё, что решает время, но здесь не перечислено
+  return Math.min(now + 1000, ...times.filter((t) => t > now));
+}
+
 function host(g: Game, action: HostAction, rnd: Rng) {
   switch (action.do) {
     case "start":

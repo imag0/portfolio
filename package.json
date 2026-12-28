@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test --test-reporter=spec tests/delo/rules.test.ts tests/delo/sim.test.ts tests/delo/store.test.ts tests/delo/home.test.ts tests/delo/saves.test.ts",
+    "test": "tsx --test --test-reporter=spec tests/delo/rules.test.ts tests/delo/sim.test.ts tests/delo/store.test.ts tests/delo/home.test.ts tests/delo/saves.test.ts tests/delo/live.test.ts",
     "test:e2e": "tsx tests/delo/e2e.ts"
   },
   "dependencies": {
