@@ -1,3 +1,4 @@
+import { due, moodOf } from "./frames";
 import * as THREE from "three";
 import { boardOf } from "../board";
 import { COLORS, type PieceId } from "../content";
@@ -151,6 +152,7 @@ export class Stage {
   private goal: THREE.Group | null = null;
   private trail: THREE.Group | null = null;
   private gone = false;
+  private asleep = false;
 
   constructor(
     private host: HTMLElement,
@@ -642,12 +644,11 @@ export class Stage {
     if (this.gone) return;
     this.frame = requestAnimationFrame(this.tick);
     const raw = (now - this.last) / 1000;
-    // в покое хватает тридцати кадров: планшет меньше греется
-    const calm = !this.playing && !this.still && this.clock - this.quietSince > 3;
-    if (calm && raw < 0.03) return;
+    const mood = moodOf({ asleep: this.asleep, playing: !!this.playing, still: !!this.still, quiet: this.clock - Math.max(this.quietSince, this.still?.start ?? 0) });
+    if (!due(mood, raw)) return;
     this.last = now;
     if (document.visibilityState === "hidden") return;
-    this.adapt(raw, calm);
+    this.adapt(raw, mood !== "busy");
     this.advance(Math.min(raw, 0.1));
     this.render();
   };
@@ -661,6 +662,11 @@ export class Stage {
     this.slow = 0;
     if (this.ratio <= 1) this.renderer.shadowMap.autoUpdate = true;
     this.resize();
+  }
+
+  /** Партия спит под заставкой: рисовать почти незачем. */
+  setAsleep(on: boolean) {
+    this.asleep = on;
   }
 
   /** Для проверок: прокрутить время вперёд и нарисовать кадр. */

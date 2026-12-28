@@ -98,6 +98,7 @@ function Table({ fromGame, onExit }: { fromGame: boolean; onExit: () => void }) 
     if (view) move({ do: "map", style: next });
   };
 
+  useEffect(() => stage.current?.setAsleep(asleep), [asleep]);
   useEffect(() => {
     if (!view) return;
     latest.current = view;
