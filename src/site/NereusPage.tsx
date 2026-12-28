@@ -11,6 +11,7 @@ import { Motion } from "./Motion";
 import { Pilot } from "./Pilot";
 import { Scene } from "./Scene";
 import { Tablet } from "./Tablet";
+import { Traffic } from "./Traffic";
 
 /** Behind the three stages: the bridge simulator, a ship under way, and the same ship in fog. */
 const STAGE_PICTURES = ["stage-simulator", "stage-trial", "stage-fog"];
@@ -89,6 +90,17 @@ export function NereusPage({ locale }: { locale: Locale }) {
         </section>
 
         <HowScene copy={how} lines={nereus.lines} unit={MILE[locale]} locale={locale} />
+
+        <section className="meeting" aria-labelledby="traffic-title">
+          <div className="wrap">
+            <div className="opening">
+              <h2 id="traffic-title">{nereus.traffic.title}</h2>
+              <p>{nereus.traffic.text}</p>
+            </div>
+            <Traffic copy={nereus.traffic} controls={nereus.encounter} locale={locale} />
+            <p className="note">{nereus.traffic.note}</p>
+          </div>
+        </section>
 
         <section className="ways" aria-labelledby="ways-title">
           <div className="wrap">

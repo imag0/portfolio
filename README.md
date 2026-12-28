@@ -48,6 +48,20 @@ It comes from the logo: an eye whose pupil is a ship's wheel.
 
 The stages in "From simulator to ship" are full-screen pictures (`stage-*.webp`) that slide over each other with `position: sticky`.
 
+## The traffic chart
+
+"Check it against real ships" on the Nereus page (`Traffic.tsx`, drawn by `traffic.ts`) replays `public/data/traffic.json`. Visitors drag the chart and tap a ship to see where it was expected and where it then sailed.
+
+- The recording is 5 July 2017, 16:20 to 16:40 UTC, in the approaches to Gothenburg. It is Danish Maritime Authority data, taken from the sample `data/ais.gpkg` in [movingpandas-examples](https://github.com/movingpandas/movingpandas-examples). Names and MMSI numbers are not in the file.
+- The predictions come from the target predictor of [Nereus RT](https://github.com/imag0/Nereus-RT), its constant-turn tier for low-risk ships, with 10 m for the accuracy of an AIS position. Each uses only reports received before it was made. This is not the build in the technical specification, and the note under the chart says so.
+- `ops/traffic/build.py` writes the file from any day of the Danish archive. For another place, change the box and the start:
+
+```bash
+python3 ops/traffic/build.py aisdk-2025-02-27.csv --nereus ../Nereus-RT --start "2025-02-27 08:00" --box 12.0 54.3 12.4 54.6
+```
+
+- The script prints how often a ship was inside its circle. After a new recording, update those two figures, the place and the date in all four language files, and `public/media/traffic.webp`, the picture for visitors without scripts.
+
 ## Pilot request form
 
 The form sends mail through [Resend](https://resend.com) when both variables are set in Vercel:
