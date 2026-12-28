@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { PIECES, type PieceId } from "@/delo/content";
 import { MAX_PLAYERS, cleanName, createGame, errandsFor, slyFor, fits, isErrand, pace, promptFor } from "@/delo/engine";
 import { hash, newKey, seal, unseal } from "@/delo/seal";
-import { loadBox, loadBoxes, loadClaim, loadGame, loadKeys, saveBox, saveClaim, saveGame, saveKeyFor } from "@/delo/store";
+import { loadBox, loadBoxes, loadClaim, loadGame, loadKeys, loadMail, saveBox, saveClaim, saveGame, saveKeyFor } from "@/delo/store";
 import { listening, tick, type HostAction, type Inbox } from "@/delo/tick";
 import type { MapStyle } from "@/delo/hill";
 import type { Game } from "@/delo/types";
@@ -75,7 +75,7 @@ async function pulse(body: Body, g: Game) {
     g.v++;
     changed = true;
   }
-  const [boxes, claim] = await Promise.all([loadBoxes(g.code, listening(g)), g.phase === "lobby" ? null : loadClaim(g.code)]);
+  const { boxes, claim } = await loadMail(g.code, listening(g), g.phase !== "lobby");
   const now = Date.now();
   changed = tick(g, boxes, now, hostAction(body.action), rnd, claim) || changed;
   if (changed) await saveGame(g);
@@ -192,7 +192,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const code = text(body.code, 5);
     if (!/^\d{5}$/.test(code)) return fail("room", 404);
     const since = Math.max(0, whole(body.since));
-    const g = await loadGame(code, since);
+    // телефону, который только смотрит, хватит копии секундной давности: её освежает пульс планшета
+    const g = await loadGame(code, since, action === "state" ? 900 : 0);
     if (!g) {
       if (action === "restore") return await restore(body, code);
       if (action === "key" && /^[\w-]{40,50}$/.test(text(body.key))) {

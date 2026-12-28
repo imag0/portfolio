@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { advance, cleanName, createRoom, hash, MAX_PLAYERS, playerView, publicView, waitingFor, type HostAction, type Inbox, type Room } from "@/bunker/engine";
-import { loadBox, loadBoxes, loadClaim, loadRoom, saveBox, saveClaim, saveRoom } from "@/bunker/store";
+import { loadBox, loadBoxes, loadClaim, loadMail, loadRoom, saveBox, saveClaim, saveRoom } from "@/bunker/store";
 import { STATS, type Stat } from "@/bunker/types";
 
 export const dynamic = "force-dynamic";
@@ -69,7 +69,7 @@ async function tick(body: Body, room: Room) {
     room.v++;
     changed = true;
   }
-  const [boxes, claim] = await Promise.all([loadBoxes(room.code, waitingFor(room)), room.phase === "lobby" ? null : loadClaim(room.code)]);
+  const { boxes, claim } = await loadMail(room.code, waitingFor(room), room.phase !== "lobby");
   const now = Date.now();
   changed = advance(room, boxes, now, hostAction(body.action), rnd, claim) || changed;
   if (changed) await saveRoom(room);
@@ -171,7 +171,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const code = text(body.code, 5);
     if (!/^\d{5}$/.test(code)) return fail("room", 404);
     const since = Math.max(0, whole(body.since));
-    const room = await loadRoom(code, since);
+    const room = await loadRoom(code, since, action === "state" ? 900 : 0);
     if (!room) return fail("room", 404);
     if (action === "tick") return await tick(body, room);
     if (action === "join") return await join(body, room);

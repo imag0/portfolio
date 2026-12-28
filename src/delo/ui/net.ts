@@ -74,6 +74,10 @@ export const useMounted = () => useSyncExternalStore(noop, () => true, () => fal
 // ---------- опрос ----------
 
 const IDLE_LIMIT = 25 * 60_000;
+/** Никто ничего не делает так долго: спрашиваем реже. Каждый вопрос серверу расходует бесплатный месячный запас. */
+const QUIET = 3 * 60_000;
+/** Что видно на экране. Часы партии идут и без игроков, поэтому новая версия сама по себе ещё не событие. */
+const sight = (view: PublicView) => JSON.stringify({ ...view, v: 0, now: 0, seal: 0 });
 
 function usePolling<V extends PublicView>(
   enabled: boolean,
@@ -98,6 +102,7 @@ function usePolling<V extends PublicView>(
     let again = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let changedAt = Date.now();
+    let seen = "";
     let bestTrip = Infinity;
     let lost = 0;
 
@@ -134,10 +139,13 @@ function usePolling<V extends PublicView>(
         if (!("same" in result.data)) {
           latest.current = result.data;
           setView(result.data);
-          changedAt = Date.now();
+          const fresh = sight(result.data);
+          if (fresh !== seen) changedAt = Date.now();
+          seen = fresh;
         }
         const now = latest.current;
         wait = refs.current.every(now, result.data.now);
+        if (wait && Date.now() - changedAt > QUIET) wait = Math.max(wait, 4000);
       }
       if (Date.now() - changedAt > IDLE_LIMIT) {
         setAsleep(true);
