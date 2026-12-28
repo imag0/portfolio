@@ -27,6 +27,7 @@ const WAKE_SECONDS = 80;
 const BLOOM_MS = 280;
 const BLOOM_GAP_MS = 95;
 const MAX_DENSITY = 2.5;
+const LONGEST_FRAME_MS = 500;
 const HULL = "M0-11C3.4-7 4-3 4 1V9H-4V1C-4-3-3.4-7 0-11Z";
 
 const pointOf = (list: number[], i: number): Point => [list[2 * i], list[2 * i + 1]];
@@ -210,7 +211,8 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
 
   const tick = (now: number) => {
     frame = 0;
-    const passed = Math.min(100, now - last);
+    // A frame is stamped with the time it was due, which on a slow device can lie before the moment it was asked for.
+    const passed = clamp(now - last, 0, LONGEST_FRAME_MS);
     last = now;
     if (playing) {
       const before = Math.floor(time / step);
@@ -226,11 +228,12 @@ export function createChart(canvas: HTMLCanvasElement, recording: Recording, { f
       view = moving ? { ...view, x: view.x + (goal.x - view.x) * part, y: view.y + (goal.y - view.y) * part } : goal;
     }
     draw();
-    if (playing || moving || now - picked < BLOOM_MS + BLOOM_GAP_MS * horizons.length) request();
+    if (playing || moving || now - picked < BLOOM_MS + BLOOM_GAP_MS * horizons.length) frame = requestAnimationFrame(tick);
   };
+  /** Starts the frames again after a rest. The clock starts with them, so the rest itself does not count. */
   const request = () => {
     if (!near || frame) return;
-    if (last < performance.now() - 100) last = performance.now();
+    last = performance.now();
     frame = requestAnimationFrame(tick);
   };
 

@@ -54,7 +54,7 @@ export function Encounter({ copy, locale }: { copy: Dictionary["nereus"]["encoun
     let frame = 0;
     let last = performance.now();
     const tick = (now: number) => {
-      const passed = ((now - last) / 1000) * (DURATION / PLAY_SECONDS);
+      const passed = (Math.max(0, now - last) / 1000) * (DURATION / PLAY_SECONDS);
       last = now;
       setTime((value) => Math.min(DURATION, value + passed));
       frame = requestAnimationFrame(tick);
