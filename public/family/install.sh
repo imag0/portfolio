@@ -7,14 +7,41 @@ set -euo pipefail
 
 SITE="${SITE:-https://echlon.dev/family}"
 PUBLIC_PORT="${PUBLIC_PORT:-20208}"
-PORT=20211
 NAME=family-games
 DIR=/opt/$NAME
 SNIPPET=/etc/nginx/snippets/$NAME.conf
 LINE="include $SNIPPET;"
+UNIT=/etc/systemd/system/$NAME.service
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\nНе вышло: %s\n' "$*" >&2; exit 1; }
+
+# Свой ответ узнаём по полю records: на соседнем порту может жить другой сервис, у которого тоже есть /health.
+ours() { curl -fsS --max-time 3 "$@" 2>/dev/null | grep -q '"records"'; }
+
+# Порт, который никто не слушает. Если мы уже стоим и отвечаем, остаёмся на своём.
+pick_port() {
+  local old
+  old=$(sed -n 's/^Environment=PORT=//p' "$UNIT" 2>/dev/null || true)
+  if [ -n "$old" ] && ours "http://127.0.0.1:$old/health"; then echo "$old"; return; fi
+  python3 -c '
+import socket, sys
+for port in range(20311, 20400):
+    try:
+        with socket.create_connection(("127.0.0.1", port), 0.5):
+            continue
+    except OSError:
+        pass
+    try:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", port))
+    except OSError:
+        continue
+    print(port)
+    sys.exit()
+sys.exit(1)
+'
+}
 
 main() {
   [ "$(id -u)" = 0 ] || die "запусти от root"
@@ -26,20 +53,22 @@ main() {
   say "Файлы"
   id "$NAME" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$NAME"
   mkdir -p "$DIR" /etc/nginx/snippets
+  PORT=$(pick_port) || die "нет свободного порта"
+  echo "порт $PORT"
   write_update
   write_units
   systemctl daemon-reload
   "$DIR/update.sh" || die "сервер игр не запустился: journalctl -u $NAME -n 30"
   systemctl enable "$NAME.service" >/dev/null 2>&1
   systemctl enable --now "$NAME.timer" >/dev/null 2>&1
-  curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null || die "сервер игр не отвечает: journalctl -u $NAME -n 30"
+  ours "http://127.0.0.1:$PORT/health" || die "сервер игр не отвечает: journalctl -u $NAME -n 30"
   echo "сервер игр работает"
 
   say "nginx"
   wire
   say "Проверка снаружи"
-  if curl -fsS --max-time 10 --resolve "api.echlon.dev:$PUBLIC_PORT:127.0.0.1" "https://api.echlon.dev:$PUBLIC_PORT/family-api/health"; then
-    printf '\n\nГотово. Новые партии пойдут через этот сервер.\n'
+  if ours --resolve "api.echlon.dev:$PUBLIC_PORT:127.0.0.1" "https://api.echlon.dev:$PUBLIC_PORT/family-api/health"; then
+    printf '\nГотово. Новые партии пойдут через этот сервер.\n'
   else
     printf '\nСервер игр работает, но через nginx не отвечает. Пришли этот вывод Клоду.\n'
     exit 1
@@ -55,9 +84,9 @@ cd "$DIR"
 want=\$(curl -fsS --max-time 20 "$SITE/server.js.sha256" | tr -cd '0-9a-f')
 [ \${#want} = 64 ] || { echo "сайт не отдал сборку"; exit 1; }
 have=\$(sha256sum server.js 2>/dev/null | cut -d' ' -f1 || true)
-healthy() { for _ in \$(seq 1 20); do sleep 0.5; curl -fsS --max-time 2 http://127.0.0.1:$PORT/health >/dev/null 2>&1 && return 0; done; return 1; }
+healthy() { for _ in \$(seq 1 20); do sleep 0.5; curl -fsS --max-time 2 http://127.0.0.1:$PORT/health 2>/dev/null | grep -q '"records"' && return 0; done; return 1; }
 if [ "\$want" = "\$have" ]; then
-  systemctl is-active --quiet $NAME || { systemctl restart $NAME; healthy; }
+  curl -fsS --max-time 5 http://127.0.0.1:$PORT/health 2>/dev/null | grep -q '"records"' || { systemctl restart $NAME; healthy; }
   exit 0
 fi
 [ "\$want" != "\$(cat broken 2>/dev/null || true)" ] || exit 0
@@ -76,7 +105,7 @@ EOF
 }
 
 write_units() {
-  cat > "/etc/systemd/system/$NAME.service" <<EOF
+  cat > "$UNIT" <<EOF
 [Unit]
 Description=Family games (echlon.dev/game, echlon.dev/bunker)
 After=network.target
