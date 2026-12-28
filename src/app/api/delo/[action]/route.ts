@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto";
+import { CLOUD_CODES, OWN_CODES } from "@/lib/home";
 import { NextRequest, NextResponse } from "next/server";
 import { PIECES, type PieceId } from "@/delo/content";
 import { MAX_PLAYERS, cleanName, createGame, errandsFor, slyFor, fits, isErrand, pace, promptFor } from "@/delo/engine";
@@ -8,6 +9,9 @@ import { listening, tick, type HostAction, type Inbox } from "@/delo/tick";
 import type { MapStyle } from "@/delo/hill";
 import type { Game } from "@/delo/types";
 import { phoneView, publicView } from "@/delo/view";
+
+/** Своему серверу и Vercel достались разные коды, чтобы телефон знал, куда идти. */
+const CODES = process.env.GAMES_HOME === "own" ? OWN_CODES : CLOUD_CODES;
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +46,7 @@ async function create(body: Body, request: NextRequest) {
   if (token.length < 16) return fail("bad");
   if (tooMany(request)) return fail("slow", 429);
   for (let i = 0; i < 6; i++) {
-    const code = String(randomInt(10000, 100000));
+    const code = String(randomInt(CODES[0], CODES[1]));
     if (await loadGame(code)) continue; // код уже занят
     const g = createGame(code, hash(token), "new", newKey(), Date.now(), style(body.style));
     await saveGame(g);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { askGame } from "@/lib/home";
 import type { PieceId } from "../content";
 import { MAP_STYLES, type MapStyle } from "../hill";
 import type { Mode } from "../types";
@@ -21,25 +22,7 @@ const MESSAGES: Record<string, string> = {
 };
 export const messageFor = (code: string) => MESSAGES[code] ?? "Что-то сломалось. Попробуй ещё раз.";
 
-export async function call<T>(action: string, body: object): Promise<{ data: T } | { error: Failure }> {
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 9000);
-  try {
-    const response = await fetch(`/api/delo/${action}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      cache: "no-store",
-      signal: abort.signal,
-    });
-    const data = await response.json();
-    return response.ok ? { data } : { error: String(data.error ?? "server") };
-  } catch {
-    return { error: "net" };
-  } finally {
-    clearTimeout(timer);
-  }
-}
+export const call = <T>(action: string, body: object): Promise<{ data: T } | { error: Failure }> => askGame<T>("delo", action, body);
 
 // ---------- память устройства ----------
 

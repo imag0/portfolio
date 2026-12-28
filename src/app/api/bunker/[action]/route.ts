@@ -1,8 +1,12 @@
 import { randomBytes, randomInt } from "node:crypto";
+import { CLOUD_CODES, OWN_CODES } from "@/lib/home";
 import { NextRequest, NextResponse } from "next/server";
 import { advance, cleanName, createRoom, hash, MAX_PLAYERS, playerView, publicView, waitingFor, type HostAction, type Inbox, type Room } from "@/bunker/engine";
 import { loadBox, loadBoxes, loadClaim, loadMail, loadRoom, saveBox, saveClaim, saveRoom } from "@/bunker/store";
 import { STATS, type Stat } from "@/bunker/types";
+
+/** Своему серверу и Vercel достались разные коды, чтобы телефон знал, куда идти. */
+const CODES = process.env.GAMES_HOME === "own" ? OWN_CODES : CLOUD_CODES;
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +34,7 @@ async function create(body: Body, request: NextRequest) {
   if (token.length < 16 || !session) return fail("bad");
   if (tooMany(request)) return fail("slow", 429);
   for (let i = 0; i < 6; i++) {
-    const code = String(randomInt(10000, 100000));
+    const code = String(randomInt(CODES[0], CODES[1]));
     if (await loadRoom(code)) continue; // код уже занят
     const room = createRoom(code, token, session, Date.now());
     await saveRoom(room);

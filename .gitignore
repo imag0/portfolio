@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# сервер семейных игр собирается вместе с сайтом
+/public/family/server.js
+/public/family/server.js.sha256

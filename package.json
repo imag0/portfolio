@@ -4,10 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node ops/family-games/build.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test --test-reporter=spec tests/delo/rules.test.ts tests/delo/sim.test.ts tests/delo/store.test.ts",
+    "test": "tsx --test --test-reporter=spec tests/delo/rules.test.ts tests/delo/sim.test.ts tests/delo/store.test.ts tests/delo/home.test.ts",
     "test:e2e": "tsx tests/delo/e2e.ts"
   },
   "dependencies": {
@@ -32,6 +33,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.188.0",
+    "esbuild": "0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.1.6",
     "playwright-core": "^1.66.1",

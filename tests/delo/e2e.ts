@@ -11,6 +11,8 @@ import { chromium, devices, type Browser, type BrowserContext, type Page } from 
 
 const PORT = Number(process.env.PORT ?? 3210);
 const URL = `http://localhost:${PORT}`;
+/** Кто ведёт партию: сам сайт или отдельный сервер из ops/family-games (тогда сайт собирают с тем же NEXT_PUBLIC_GAMES_API). */
+const API = `${process.env.NEXT_PUBLIC_GAMES_API || "/api"}/delo/`;
 const SPEED = process.env.DELO_SPEED ?? "5";
 const SHOTS = process.env.SHOTS;
 /** На какой карте играем: isles или hill. */
@@ -66,7 +68,7 @@ const crashes: string[] = [];
 function watch(page: Page, who: string, id: () => number | null) {
   page.on("pageerror", (e) => crashes.push(`${who}: ${e.message}`));
   page.on("response", async (r) => {
-    if (!r.url().includes("/api/delo/")) return;
+    if (!r.url().startsWith(API.startsWith("/") ? URL + API : API)) return;
     try {
       const data = (await r.json()) as Json;
       answers++;
@@ -329,10 +331,10 @@ async function deal(phone: Phone) {
 type Peek = { phase: string; scene: { t: string }; step: string; players: { id: number; clean: number }[] };
 /** Что на самом деле отвечает сервер этому телефону. */
 const state = (phone: Phone, code: string) =>
-  phone.page.evaluate(async ([c, id]) => {
-    const r = await fetch("/api/delo/state", { method: "POST", body: JSON.stringify({ code: c, token: localStorage.getItem(`delo-${c}`), id, since: 0 }) });
+  phone.page.evaluate(async ([c, id, api]) => {
+    const r = await fetch(`${api}state`, { method: "POST", body: JSON.stringify({ code: c, token: localStorage.getItem(`delo-${c}`), id, since: 0 }) });
     return r.json();
-  }, [code, phone.id] as const) as Promise<Peek & { me: { id: number; clean: number; dirty: number; prompt: { key: string } | null } | null; round: number; style: string; log: { n: number; kind: string }[]; result: { ranking: { pid: number; worth: number }[] } | null }>;
+  }, [code, phone.id, API] as const) as Promise<Peek & { me: { id: number; clean: number; dirty: number; prompt: { key: string } | null } | null; round: number; style: string; log: { n: number; kind: string }[]; result: { ranking: { pid: number; worth: number }[] } | null }>;
 
 async function until(what: string, test: () => Promise<boolean> | boolean, ms = 30_000) {
   const end = Date.now() + ms;
@@ -448,7 +450,7 @@ async function fullGame(browser: Browser) {
   await tablet.waitForSelector(".cards .card");
   for (const p of phones) {
     await p.page.waitForSelector(".balances", { timeout: 20_000 });
-    p.id = await p.page.evaluate(async (c) => ((await (await fetch("/api/delo/join", { method: "POST", body: JSON.stringify({ code: c, token: localStorage.getItem(`delo-${c}`) }) })).json()) as { id: number }).id, code);
+    p.id = await p.page.evaluate(async ([c, api]) => ((await (await fetch(`${api}join`, { method: "POST", body: JSON.stringify({ code: c, token: localStorage.getItem(`delo-${c}`) }) })).json()) as { id: number }).id, [code, API] as const);
   }
   assert.equal(new Set(phones.map((p) => p.id)).size, 4);
 

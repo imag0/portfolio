@@ -98,3 +98,11 @@ It needs no database, keys or environment variables. Rooms live for six hours in
 - `src/bunker/content/*.ts` holds the texts, one per line: `text|tags`. Letters are the gauges (`f` food, `h` health, `t` tech, `o` order, `m` morale), words are flags. `family-*` and `adult-*` are separate pools, `days.ts` has the night choices. To add a card, add a line.
 - `src/bunker/ending.ts` turns pairs of flags into the morning stories and final fates. `src/bunker/rules.ts` describes the abilities.
 - Devices ask the server about once a second and stop after 15 idle minutes. The Hobby plan includes 1M cache reads and 200K writes a month, shared by all projects of the account.
+
+## Family games on the VPS
+
+`ops/family-games/server.ts` runs the `/api/delo` and `/api/bunker` handlers on our own server, with process memory saved to disk instead of Vercel's metered Runtime Cache. The pages stay on Vercel.
+
+- `npm run build` first bundles it into `public/family/server.js` (not in git). The VPS checks for a new bundle every five minutes and goes back to the old one if the new one does not start.
+- Install or update: `curl -fsSL https://echlon.dev/family/install.sh | bash`. Remove: the same with `bash -s remove`. Logs: `journalctl -u family-games`.
+- `src/lib/home.ts` decides where a game lives. Codes below 50000 belong to the VPS, the rest to Vercel. If the VPS does not answer when a game is created, the game starts on Vercel.
