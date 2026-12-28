@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CELLS, DISTRICTS, pointsOf } from "../board";
 import { CARDS, COLORS, DISTRICT_PERKS, PIECES, type CardKind, type PieceId } from "../content";
 import type { Errands as List } from "../types";
@@ -12,9 +12,12 @@ import { lettersSince, markOf, type Letter, type Mark } from "./mail";
 import { Sly } from "./Sly";
 import { Table } from "./Table";
 import { CityMap, Here } from "./Map";
-import { Districts, Piece, money, useWakeLock } from "./common";
+import { Districts, Piece, Seated, money, useWakeLock } from "./common";
 import { call, lastGame, messageFor, newToken, phoneToken, rememberGame, store, useAfterShow, useMounted, usePlayer } from "./net";
 import { play, unlock } from "./sound";
+import { Sum } from "./Money";
+import { Scene, homeLook, lookOf, pocket, usePocket } from "./Scene";
+import { TrickIcon } from "./Trick";
 
 export function Phone({ code }: { code: string }) {
   const mounted = useMounted();
@@ -28,6 +31,7 @@ function Seat({ code }: { code: string }) {
   const [step, setStep] = useState<Step>({ at: "check" });
   const [note, setNote] = useState<string | null>(null);
   useWakeLock();
+  usePocket();
 
   // Узнаём себя по секрету телефона: после обновления страницы вход не нужен
   useEffect(() => {
@@ -163,6 +167,7 @@ function NameStep({ onDone }: { onDone: (name: string) => void }) {
   const ready = name.trim().length > 0;
   return (
     <main className="phone center">
+      <Scene look={{ hero: { piece: "duck", color: 0 }, t: "town" }} />
       <form
         className="stack"
         onSubmit={(e) => {
@@ -335,40 +340,53 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
   const short = !!prompt || !!menu || !!table || letters || (watching && view.turn === id && !held);
   return (
     <main className={`phone play ${short ? "asked" : ""}`} onContextMenu={(e) => e.preventDefault()}>
-      <Income entries={me.book} />
+      <Income entries={me.book} clean={me.clean} dirty={me.dirty} />
       <header className="balances" style={{ "--p": COLORS[mine.color] } as React.CSSProperties}>
         <div className="clean">
           <span>Чистые</span>
-          <strong key={me.clean} className="bump">{money(me.clean)}</strong>
+          <Sum value={me.clean} />
         </div>
         <div className="dirty">
           <span>Грязные</span>
-          <strong key={me.dirty} className="bump">{money(me.dirty)}</strong>
+          <Sum value={me.dirty} />
         </div>
       </header>
       <Here view={view} id={id} />
+      {!short && !held && <Scene look={homeLook(view, id)} className="yard" />}
       <Property view={view} mine={mine} me={me} short={short} />
       {error && error !== "stale" && <p className="offline" role="status">{messageFor(error === "room" ? "net" : error)}</p>}
       <section className="decision" aria-live="polite">
         {(held || menu) && waiting && waiting.key !== asked && <Called prompt={waiting} offset={offset} />}
+        <Seated value={view.players}>
         {table ? (
           <Table table={table} onClose={closeTable} />
         ) : letters ? (
-          <Letters list={inbox} next={waiting} offset={offset} onClose={() => setInbox([])} />
+          <Letters list={inbox} next={waiting} offset={offset} look={homeLook(view, id)} onClose={() => setInbox([])} />
         ) : menu ? (
           <Sly menu={menu} send={act} onClose={() => setPlotting(false)} />
         ) : prompt ? (
-          <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} onSly={openSly} />
+          <Decision key={prompt.key} prompt={prompt} offset={offset} send={act} look={lookOf(prompt, view, id)} onSly={openSly} />
         ) : (
           <Errands view={view} id={id} watching={watching} list={held ?? me.errands} send={act} onHold={setHeld} onSly={openSly} />
         )}
+        </Seated>
       </section>
     </main>
   );
 }
 
-/** Пришли деньги: экран один раз моргает зелёным. За что пришли, написано в письме, оно не исчезнет. */
-function Income({ entries }: { entries: NonNullable<PhoneView["me"]>["book"] }) {
+/** Пришли деньги: сыплются купюры своего цвета. За что пришли, написано в письме, оно не исчезнет. Без 3D экран один раз моргает зелёным. */
+function Income({ entries, clean, dirty }: { entries: NonNullable<PhoneView["me"]>["book"]; clean: number; dirty: number }) {
+  const had = useRef({ clean, dirty });
+  useEffect(() => {
+    const was = had.current;
+    had.current = { clean, dirty };
+    const stage = pocket();
+    if (!stage) return;
+    if (clean > was.clean) stage.rain(false, clean - was.clean);
+    if (dirty > was.dirty) stage.rain(true, dirty - was.dirty);
+    if (clean > was.clean || dirty > was.dirty) stage.feel("glad");
+  }, [clean, dirty]);
   const newest = entries[0]?.n ?? 0;
   const [seen, setSeen] = useState(newest);
   const [flash, setFlash] = useState(0);
@@ -382,15 +400,15 @@ function Income({ entries }: { entries: NonNullable<PhoneView["me"]>["book"] }) 
     const timer = setTimeout(() => setFlash(0), 1000);
     return () => clearTimeout(timer);
   }, [flash]);
-  return flash ? <div key={flash} className="income" aria-hidden="true" /> : null;
+  return flash && !pocket() ? <div key={flash} className="income" aria-hidden="true" /> : null;
 }
 
 function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlayer; me: NonNullable<PhoneView["me"]>; short: boolean }) {
   const cells = [...mine.cells].sort((a, b) => a - b);
   return (
     <section className="property">
-      {!short && <CityMap view={view} id={mine.id} />}
       <Districts pid={mine.id} players={view.players} style={view.style} />
+      {!short && <CityMap view={view} id={mine.id} />}
       <p className="facts">
         {me.debt > 0 && <b className="debt">Долг {money(me.debt)}</b>}
         {!short && <span>{me.grit > 0 ? "Можешь один раз отказаться платить" : "Отказ потрачен, новый дадут с зарплатой"}</span>}
@@ -438,6 +456,7 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
             <ul className="tricks">
               {me.cards.map((c, i) => (
                 <li key={i}>
+                  <TrickIcon kind={c as CardKind} />
                   <b>{CARDS[c as CardKind].title}</b>
                   <span>{CARDS[c as CardKind].text}</span>
                 </li>
@@ -487,7 +506,7 @@ function Waiting({ view, id, onLeave }: { view: PhoneView; id: number; onLeave: 
     <main className="phone center">
       {mine ? (
         <>
-          <Piece id={mine.piece} color={mine.color} className="hero" />
+          <Scene look={{ hero: { piece: mine.piece, color: mine.color }, t: "hero" }} />
           <h1>{mine.name}, ты в деле</h1>
           <p className="big-text">Телефон держи при себе: грязные деньги увидишь только ты. Начинают на планшете.</p>
           <button type="button" className="btn quiet" onClick={onLeave}>
@@ -507,10 +526,12 @@ function Finish({ view, id }: { view: PhoneView; id: number }) {
   const p = view.players.find((x) => x.id === id)!;
   const awards = view.result!.awards.filter((a) => a.pid === id);
   return (
-    <main className="phone center">
-      <Piece id={p.piece} color={p.color} className="hero" />
+    <main className="phone center finish">
+      <Scene look={{ hero: { piece: p.piece, color: p.color }, t: "end", place }} />
       <h1>{place === 0 ? "Семья теперь твоя" : `${place + 1}-е место`}</h1>
-      <p className="total">{money(mine.worth)}</p>
+      <p className="total">
+        <Sum value={mine.worth} from={0} />
+      </p>
       <p className="big-text">{mine.dirty ? `В заначке пропало ${money(mine.dirty)} грязными: они не считаются.` : "Заначка пуста, совесть почти чиста."}</p>
       {awards.map((a) => (
         <p key={a.title} className="award">

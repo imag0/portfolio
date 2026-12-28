@@ -254,7 +254,7 @@ export type Prompt = Base &
     | { kind: "build"; lots: Lot[]; clean: number }
     | { kind: "bet"; stakes: number[]; spots: Option[]; pot: string; /** подпись отказа */ pass?: string }
     | { kind: "throw"; label?: string }
-    | { kind: "choice"; options: Option[] }
+    | { kind: "choice"; options: Option[]; /** подлянки, которые только что достались: телефон рисует их картами */ cards?: CardKind[] }
     | { kind: "cells"; cells: CellChoice[]; back: boolean }
     | { kind: "pay"; /** из чего сложилась сумма */ parts?: { name: string; sum: string }[]; amount: number; to: string; clean: boolean; dirty: boolean; mix: boolean; extra?: Option[] }
     | { kind: "deal"; partners: { id: number; name: string; clean: number; cells: CellChoice[] }[]; mine: CellChoice[]; clean: number; /** прошлое предложение, если просили добавить */ draft?: { to: number; give: Side; take: Side } }

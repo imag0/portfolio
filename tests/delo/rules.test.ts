@@ -1004,6 +1004,15 @@ describe("9. Разборки", () => {
     say(g, c.id, "pass");
     assert.equal(ask(g, d.id).key, key);
   });
+  it("новые подлянки картами видит только тот, кому они достались", () => {
+    const { g, a, b } = table();
+    put(g, { t: "fresh", open: { [a.id]: ["pig", "birds"] } });
+    const p = ask(g, a.id);
+    assert.deepEqual(p.kind === "choice" && p.cards, ["pig", "birds"]);
+    assert.equal(promptFor(g, b.id), null);
+    assert.ok(!JSON.stringify(publicView(g, 0)).includes("birds"));
+    assert.equal(phoneView(g, b.id, b.tok, 0).me!.prompt, null);
+  });
   it("каждые 3 круга общая заварушка, банк забирает один", () => {
     const { g } = table();
     const random = seeded(3);

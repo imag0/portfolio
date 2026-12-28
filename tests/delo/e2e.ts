@@ -95,6 +95,8 @@ async function open(context: BrowserContext, path: string) {
 async function seat(browser: Browser, code: string, name: string, piece: string): Promise<Phone> {
   const context = await browser.newContext({ ...devices["Pixel 7"], locale: "ru-RU", ...(name === "Миша" ? { viewport: { width: 360, height: 620 } } : {}) });
   const phone: Phone = { name, context, id: null, answers: 0, kinds: new Set(), page: null as unknown as Page };
+  // видеокарты в тесте нет: 3D на телефоне только у одного, остальные проверяют запасной вид с картинками
+  if (name !== "Ваня") await context.addInitScript(() => localStorage.setItem("delo-plain", "1"));
   phone.page = await open(context, `/game/${code}`);
   watch(phone.page, name, () => phone.id);
   await phone.page.fill("#name", name);

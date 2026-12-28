@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import type { Sly as Menu, SlyAct } from "../types";
+import { Face } from "./common";
 import { Cells } from "./Decision";
+import { TrickIcon, isTrick } from "./Trick";
 
 type Send = (move: { key?: string; a: string; v?: unknown }) => Promise<{ data: { ok: true } } | { error: string }>;
 
@@ -50,6 +52,7 @@ export function Sly({ menu, send, onClose }: { menu: Menu; send: Send; onClose: 
           <div className="stack">
             {act.pick.options!.map((o) => (
               <button key={o.id} type="button" className={`btn ${o.tone ?? ""}`} onClick={() => run(act, o.id)}>
+                <Face label={o.label} />
                 {o.label}
                 {o.sub && <small>{o.sub}</small>}
               </button>
@@ -78,9 +81,12 @@ export function Sly({ menu, send, onClose }: { menu: Menu; send: Send; onClose: 
         {menu.planned.length > 0 && <p className="sly-planned">Ждёт своего часа. {menu.planned.join("; ")}</p>}
         <div className="stack many">
           {menu.acts.map((a) => (
-            <button key={a.id} type="button" className={`btn ${a.tone ?? ""}`} onClick={() => (a.pick ? setChosen(a.id) : run(a))}>
-              {a.label}
-              <small>{a.sub}</small>
+            <button key={a.id} type="button" className={`btn ${a.tone ?? ""} ${isTrick(a.id) ? "trick" : ""}`} onClick={() => (a.pick ? setChosen(a.id) : run(a))}>
+              {isTrick(a.id) && <TrickIcon kind={a.id} />}
+              <span>
+                {a.label}
+                <small>{a.sub}</small>
+              </span>
             </button>
           ))}
         </div>

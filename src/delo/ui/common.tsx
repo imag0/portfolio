@@ -1,7 +1,7 @@
 "use client";
 
 import { Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DISTRICTS, boardOf, pointsOf } from "../board";
 import type { MapStyle } from "../hill";
 import { COLORS, type PieceId } from "../content";
@@ -11,6 +11,14 @@ import { play, toggleMute, unlock, useMuted } from "./sound";
 import { STAMPS } from "../engine";
 
 export { money } from "../engine";
+
+/** Кто за столом: на кнопке с именем стоит и фигурка, её узнают быстрее. */
+export const Seated = createContext<PublicPlayer[]>([]);
+export function Face({ label }: { label: string }) {
+  const name = label.replace(/^Это (.+)!$/, "$1");
+  const p = useContext(Seated).find((x) => x.name === name);
+  return p ? <Piece id={p.piece} color={p.color} className="face-of" /> : null;
+}
 
 /** Картинка фигурки: снята с той же 3D-модели, что стоит на планшете. */
 export function Piece({ id, color, className = "" }: { id: PieceId; color: number; className?: string }) {

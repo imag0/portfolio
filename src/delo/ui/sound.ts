@@ -358,6 +358,9 @@ const PLAIN = {
     for (let i = 0; i < 6; i++) wood(i * 0.055, 900 + swing(i) * 160, 0.12, swing(i) * 0.3);
     [0.42, 0.53, 0.66, 0.74, 0.9, 1.0, 1.16, 1.24, 1.36].forEach((at, i) => wood(at, 520 + swing(i) * 130, 0.42 - i * 0.035, swing(i) * 0.7));
   },
+  rattle: () => {
+    for (let i = 0; i < 2; i++) wood(i * 0.06, 820 + Math.random() * 320, 0.14, Math.random() - 0.5);
+  },
   buy: () => {
     // касса: ручка, ящик, звонок
     noise(0, 0.09, 0.35, 1800, { high: true, q: 2 });

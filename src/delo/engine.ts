@@ -2349,7 +2349,7 @@ export function promptFor(g: Game, pid: number): Prompt | null {
       const cards = f.open[pid];
       if (!cards) return null;
       const [card] = cards;
-      return choice(cards.length > 1 ? (cards.length > 2 ? "Три подлянки" : "Две подлянки") : CARDS[card].title, [{ id: "ok", label: "Спрятать", tone: "main" }], "прячет что-то в карман", cards.map((c) => (cards.length > 1 ? `${CARDS[c].title}. ${CARDS[c].text}` : `Новая подлянка. ${CARDS[c].text}`)).join(" "));
+      return { ...choice(cards.length > 1 ? (cards.length > 2 ? "Три подлянки" : "Две подлянки") : CARDS[card].title, [{ id: "ok", label: "Спрятать", tone: "main" }], "прячет что-то в карман", cards.map((c) => (cards.length > 1 ? `${CARDS[c].title}. ${CARDS[c].text}` : `Новая подлянка. ${CARDS[c].text}`)).join(" ")), cards } as Prompt;
     }
     case "target": {
       if (f.pid !== pid) return null;
@@ -2438,7 +2438,7 @@ export function promptFor(g: Game, pid: number): Prompt | null {
           ...(!f.debt && canBorrow(g, p, gap) ? [{ id: "loan", label: `Занять ${money(gap)}`, sub: `Вернёшь ${money(gap * (1 + feeNow(g)))} и проценты`, tone: "danger" as const }] : []),
         ], "ищет деньги", [f.why, f.about, to && f.to !== "each" ? `Получает ${to}` : ""].filter(Boolean).join(". "));
       }
-      return { kind: "pay", key, title: f.why, text: [f.about, f.to === "each" ? "Делят все остальные поровну" : f.secret !== undefined ? "Получит тот, кто подложил" : f.to === null ? "Деньги уходят из игры" : `Получает ${to}`].filter(Boolean).join(". "), amount: f.amount, to, clean: p.clean >= f.amount, dirty: p.dirty >= f.amount, mix: p.clean < f.amount && p.dirty < f.amount, wait: "платит" };
+      return { kind: "pay", key, title: f.why, text: [f.about?.replace(/\.$/, ""), f.to === "each" ? "Делят все остальные поровну" : f.secret !== undefined ? "Получит тот, кто подложил" : f.to === null ? "Деньги уходят из игры" : `Получает ${to}`].filter(Boolean).join(". "), amount: f.amount, to, clean: p.clean >= f.amount, dirty: p.dirty >= f.amount, mix: p.clean < f.amount && p.dirty < f.amount, wait: "платит" };
     }
     case "note":
       if (f.pid !== pid) return null;

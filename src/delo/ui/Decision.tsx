@@ -4,13 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import { DISTRICTS } from "../board";
 import type { CellChoice, Lot, PlayingCard, Prompt, Source } from "../types";
 import { HURRY } from "./Letters";
-import { money, useSeconds } from "./common";
+import { Face, money, useSeconds } from "./common";
+import { Note } from "./Money";
+import { Scene, pocket, type Look } from "./Scene";
+import { play, unlock } from "./sound";
+import { Tricks } from "./Trick";
 
 type Send = (move: { key?: string; a: string; v?: unknown }) => Promise<{ data: { ok: true } } | { error: string }>;
 type Answer = (a: string, v?: unknown) => void;
 
 /** Один вопрос на экране. После ответа кнопки гаснут, чтобы второе нажатие ничего не значило; если ответ потерялся, оживают. */
-export function Decision({ prompt, offset, send, onSly }: { prompt: Prompt; offset: number; send: Send; onSly?: () => void }) {
+export function Decision({ prompt, offset, send, look = null, onSly }: { prompt: Prompt; offset: number; send: Send; /** что стоит на сцене рядом с вопросом */ look?: Look | null; onSly?: () => void }) {
   const [sent, setSent] = useState(false);
   const locked = useRef(false);
   const seconds = useSeconds(prompt.until, offset);
@@ -33,24 +37,28 @@ export function Decision({ prompt, offset, send, onSly }: { prompt: Prompt; offs
       setSent(false);
     });
   };
+  const toss = prompt.kind === "roll" || prompt.kind === "throw";
+  const cards = prompt.kind === "choice" ? prompt.cards : undefined;
   return (
-    <div className={`ask kind-${prompt.kind} ${sent ? "sent" : ""}`} aria-busy={sent}>
+    <div className={`ask kind-${prompt.kind} ${look && !toss ? "staged" : ""} ${sent ? "sent" : ""}`} aria-busy={sent}>
       <div className="question">
-        <h1>{prompt.title}</h1>
-        {prompt.text && <p>{prompt.text}</p>}
+        <h1>{cards?.length === 1 ? "Новая подлянка" : prompt.title}</h1>
+        {prompt.text && !cards?.length && <p>{prompt.text}</p>}
         {seconds !== null && seconds <= HURRY && <em>{seconds}</em>}
       </div>
-      <Body prompt={prompt} answer={answer} sent={sent} onSly={onSly} />
+      {look && !toss && <Scene look={look} />}
+      {!!cards?.length && <Tricks kinds={cards} />}
+      <Body prompt={prompt} answer={answer} sent={sent} look={look} onSly={onSly} />
     </div>
   );
 }
 
-function Body({ prompt, answer, sent, onSly }: { prompt: Prompt; answer: Answer; sent: boolean; onSly?: () => void }) {
+function Body({ prompt, answer, sent, look, onSly }: { prompt: Prompt; answer: Answer; sent: boolean; look: Look | null; onSly?: () => void }) {
   switch (prompt.kind) {
     case "roll":
       return (
         <>
-          <Throw label="Зажми и отпусти" sent={sent} onThrow={(power) => answer("roll", power)} />
+          <Throw label="Зажми и отпусти" look={look} sent={sent} onThrow={(power) => answer("roll", power)} />
           {(prompt.affairs || onSly) && (
             <div className={`stack ${prompt.affairs && onSly ? "two" : ""}`}>
               {prompt.affairs && (
@@ -76,12 +84,13 @@ function Body({ prompt, answer, sent, onSly }: { prompt: Prompt; answer: Answer;
     case "order":
       return <InOrder prompt={prompt} answer={answer} sent={sent} />;
     case "throw":
-      return <Throw label={prompt.label ?? "Зажми и отпусти"} sent={sent} onThrow={(power) => answer("throw", power)} />;
+      return <Throw label={prompt.label ?? "Зажми и отпусти"} look={look} sent={sent} onThrow={(power) => answer("throw", power)} />;
     case "choice":
       return (
         <div className={`stack ${prompt.options.length > 3 ? "many" : ""}`}>
           {prompt.options.map((o) => (
             <button key={o.id} type="button" className={`btn ${o.tone ?? ""}`} disabled={sent} onClick={() => answer("choose", o.id)}>
+              <Face label={o.label} />
               {o.label}
               {o.sub && <small>{o.sub}</small>}
             </button>
@@ -135,6 +144,7 @@ function Body({ prompt, answer, sent, onSly }: { prompt: Prompt; answer: Answer;
     case "cards":
       return (
         <>
+          <div className={`felt ${prompt.hand.length > 3 ? "full" : ""}`}>
           {prompt.dealer && (
             <div className="hand small">
               <span>У крупье</span>
@@ -149,6 +159,7 @@ function Body({ prompt, answer, sent, onSly }: { prompt: Prompt; answer: Answer;
               <PlayCard key={i} card={c} last={i > 1 && i === prompt.hand.length - 1} />
             ))}
             <strong>{prompt.total}</strong>
+          </div>
           </div>
           {prompt.double && (
             <button type="button" className="btn dirty" disabled={sent} onClick={() => answer("double")}>
@@ -328,29 +339,46 @@ function InOrder({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "or
 }
 
 /** Зажать, растёт сила, отпустить. */
-function Throw({ label, sent, onThrow }: { label: string; sent: boolean; onThrow: (power: number) => void }) {
+function Throw({ label, look, sent, onThrow }: { label: string; look: Look | null; sent: boolean; onThrow: (power: number) => void }) {
   const [power, setPower] = useState<number | null>(null);
   const start = useRef(0);
   const holding = power !== null;
   useEffect(() => {
     if (!holding) return;
     let frame = 0;
+    let shook = 0;
     const grow = () => {
-      setPower(Math.min(1, (performance.now() - start.current) / 1300));
+      const now = performance.now();
+      const k = Math.min(1, (now - start.current) / 1300);
+      setPower(k);
+      pocket()?.grip(Math.max(0.02, k));
+      // кубики гремят в руке, чем дольше держишь, тем чаще
+      if (now - shook > 150 - k * 60) {
+        shook = now;
+        play("rattle");
+        navigator.vibrate?.(8 + Math.round(k * 14));
+      }
       frame = requestAnimationFrame(grow);
     };
     frame = requestAnimationFrame(grow);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      pocket()?.grip(0);
+    };
   }, [holding]);
   const press = () => {
     if (sent || holding) return;
     start.current = performance.now();
+    unlock();
     navigator.vibrate?.(20);
     setPower(0);
   };
   const release = () => {
     if (!holding) return;
-    onThrow(Math.max(0.12, Math.min(1, (performance.now() - start.current) / 1300)));
+    const thrown = Math.max(0.12, Math.min(1, (performance.now() - start.current) / 1300));
+    onThrow(thrown);
+    pocket()?.toss(thrown);
+    play("whoosh");
     setPower(null);
   };
   return (
@@ -368,8 +396,11 @@ function Throw({ label, sent, onThrow }: { label: string; sent: boolean; onThrow
       onKeyDown={(e) => (e.key === " " || e.key === "Enter") && !e.repeat && press()}
       onKeyUp={(e) => (e.key === " " || e.key === "Enter") && release()}
     >
-      <i aria-hidden="true" />
-      <span>{sent ? "Полетели!" : holding ? "Отпускай!" : label}</span>
+      {look && <Scene look={look} still />}
+      <span className="grip">
+        <i aria-hidden="true" />
+        <b>{sent ? "Полетели!" : holding ? "Отпускай!" : label}</b>
+      </span>
     </button>
   );
 }
@@ -397,7 +428,7 @@ function Pay({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "pay" }
       )}
       <div className="piles">
         {piles.map((p) => (
-          <Pile key={p.source} label={p.label} source={p.source} sent={sent} tried={tried} onTry={() => setTried(true)} onPay={() => answer("pay", p.source)} />
+          <Pile key={p.source} label={p.label} source={p.source} sent={sent} tried={tried} onTry={() => setTried(true)} onPay={() => answer("pay", p.source)} mixed={p.source === "mix"} />
         ))}
       </div>
       <p className="swipe">{sent ? "Деньги ушли" : tried ? "Смахни вверх или нажми ещё раз" : "Смахни пачку вверх"}</p>
@@ -415,7 +446,8 @@ function Pay({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "pay" }
   );
 }
 
-function Pile({ label, source, sent, tried, onTry, onPay }: { label: string; source: Source; sent: boolean; tried: boolean; onTry: () => void; onPay: () => void }) {
+function Pile({ label, source, mixed, sent, tried, onTry, onPay }: { label: string; source: Source; mixed: boolean; sent: boolean; tried: boolean; onTry: () => void; onPay: () => void }) {
+  const el = useRef<HTMLButtonElement>(null);
   const [lift, setLift] = useState(0);
   const [flown, setFlown] = useState(false);
   const from = useRef<number | null>(null);
@@ -423,14 +455,21 @@ function Pile({ label, source, sent, tried, onTry, onPay }: { label: string; sou
   const away = flown && sent;
   const go = () => {
     setFlown(true);
+    const box = el.current?.getBoundingClientRect();
+    if (box) pocket()?.spray(box, source === "dirty", mixed);
+    // тот, кому заплатили, рад
+    pocket()?.feel("glad", 1);
+    unlock();
+    play("pay");
     onPay();
   };
   return (
     <button
+      ref={el}
       type="button"
       className={`pile ${source} ${away ? "away" : ""} ${nudge ? "nudge" : ""}`}
       disabled={sent}
-      style={away ? undefined : { transform: `translateY(${-lift}px) rotate(${lift / -40}deg)` }}
+      style={{ "--lift": Math.min(1, lift / 90), ...(away ? {} : { transform: `translateY(${-lift}px) rotate(${lift / -40}deg)` }) } as React.CSSProperties}
       onPointerDown={(e) => {
         from.current = e.clientY;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -457,7 +496,9 @@ function Pile({ label, source, sent, tried, onTry, onPay }: { label: string; sou
       onKeyDown={(e) => e.key === "Enter" && go()}
     >
       <i aria-hidden="true">
-        <b>$</b>
+        {[0, 1, 2, 3].map((n) => (
+          <Note key={n} dirty={source === "dirty" || (mixed && n % 2 === 0)} />
+        ))}
       </i>
       {label}
     </button>
@@ -511,6 +552,7 @@ function Deal({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "deal"
         <div className="stack">
           {prompt.partners.map((p) => (
             <button key={p.id} type="button" className="btn" disabled={sent} onClick={() => { setTo(p.id); setTake({ cells: [], money: 0 }); setStep(1); }}>
+              <Face label={p.name} />
               {p.name}
             </button>
           ))}
