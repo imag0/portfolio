@@ -268,7 +268,7 @@ html:has(.phone) { font-size: 13px; }
   /* слева узор купюры, справа рубчик бумажного пакета */
   .balances .clean { background: repeating-radial-gradient(circle at 108% 50%, transparent 0 .55rem, rgb(11 107 58 / .15) .55rem .64rem); }
   .balances .dirty { background: repeating-linear-gradient(90deg, rgb(56 32 10 / .1) 0 .08rem, transparent .08rem .6rem); }
-  .balances span { font-size: 1.1rem; font-weight: 700; }
+  .balances div > span { font-size: 1.1rem; font-weight: 700; }
   .balances strong { display: block; font: 900 3.4rem/.86 var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .balances .clean { color: #083a1e; }
   .balances .dirty { color: var(--color-kraft-ink); }
@@ -351,7 +351,7 @@ html:has(.phone) { font-size: 13px; }
   .order button { display: grid; grid-template-columns: 3.4rem 1fr; align-items: center; gap: .8rem; min-height: 4.6rem; padding: .5rem .9rem .5rem .6rem; border: .19rem solid var(--color-ink); border-radius: 1.1rem; text-align: left; font: 900 1.6rem/1.15 var(--font-display); }
   .order b { display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border: .19rem dashed var(--color-line); border-radius: 50%; font-size: 1.9rem; }
   .order [aria-pressed="true"] { background: #fff3c4; }
-  .order [aria-pressed="true"] b { border: .19rem solid var(--color-ink); background: var(--color-green); color: #ffffff; }
+  .order [aria-pressed="true"] b { animation: pop .42s cubic-bezier(.34, 1.36, .64, 1); border: .19rem solid var(--color-ink); background: var(--color-green); color: #ffffff; }
   .puzzle { flex: 1 1 0; min-height: 16rem; display: grid; align-content: center; justify-items: center; gap: 1.2rem; padding: 1rem; border-radius: 1.6rem; background: #0f6b3f; color: #ffffff; touch-action: manipulation; }
   .puzzle strong { font: 900 2.5rem/1.05 var(--font-display); text-align: center; }
   .puzzle span { font-size: 1.2rem; font-weight: 600; }
@@ -424,6 +424,7 @@ html:has(.phone) { font-size: 13px; }
   .pile svg:nth-child(2) { --n: 2; }
   .pile svg:nth-child(3) { --n: 3; }
   .pile svg:nth-child(4) { --n: 4; }
+  .pile.held svg:last-of-type { visibility: hidden; }
   .pile.away { transition: transform .5s cubic-bezier(.5, 0, .9, .6); transform: translateY(-110dvh); }
   .pile.nudge { animation: nudge .5s; }
   @keyframes nudge { 40% { transform: translateY(-2.6rem); } }
@@ -438,7 +439,7 @@ html:has(.phone) { font-size: 13px; }
   .phone.play .yard { width: 100%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 406 60' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop stop-color='%238fc3dc'/%3E%3Cstop offset='1' stop-color='%238fc3dc' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 60V27h9v-7h2v7h7V16h14v-7h2v7h12V45h14V32h14V40h18V30l7.0 -7l7.0 7V28h22V41h22V14h14v-7h2v7h12V16h18V46h22V14h11v-7h2v7h9V28l14.0 -7l14.0 7V30l11.0 -7l11.0 7V17h14V25h14v-7h2v7h12V42h18V29h14v-7h2v7h12V26l14.0 -7l14.0 7V60Z' fill='url(%23g)' fill-opacity='.55'/%3E%3C/svg%3E") 50% 82% / 34rem 9rem repeat-x; }
   .scene.live { touch-action: pan-y; }
   .scene .piece { width: auto; height: 100%; max-height: 15rem; min-height: 0; }
-  .phone.center > .scene { flex: 0 1 20rem; width: 100%; height: 20rem; }
+  .phone.center > .scene { flex: 0 1 20rem; width: calc(100% + 2rem); height: 20rem; }
   .phone.finish > .scene { flex-basis: 27rem; height: 27rem; }
   .yard { flex: 0 0 23dvh; }
   .staged > .question { margin-block: 0; }
@@ -446,8 +447,28 @@ html:has(.phone) { font-size: 13px; }
   .staged:not(:has(> .sides)) { justify-content: space-between; }
   .staged.kind-offer > .scene { flex: 1 1 8rem; }
   .letters > .scene { flex: 0 0 25dvh; }
-  .question { animation: question .3s cubic-bezier(.2, 1.4, .4, 1) backwards; }
-  @keyframes question { from { opacity: 0; translate: 0 -.8rem; scale: .96; } }
+  /* вопрос проявляется строка за строкой: «Texts reveal» с transitions.dev, © 2026 Jakub Antalik / Transitions.dev */
+  .question > * { animation: reveal .5s cubic-bezier(.22, 1, .36, 1) backwards; }
+  .question > :nth-child(2) { animation-delay: .06s; }
+  .question > :nth-child(3) { animation-delay: .12s; }
+  @keyframes reveal { from { opacity: 0; translate: 0 .9rem; filter: blur(3px); } }
+  /* шаг вглубь своего экрана въезжает сбоку: «Page side-by-side» оттуда же */
+  .ask.errand { animation: page .28s cubic-bezier(.22, 1, .36, 1) backwards; }
+  @keyframes page { from { opacity: 0; translate: 1.6rem 0; filter: blur(3px); } }
+
+  /* барабан счётчика */
+  .sum-roll { font-variant-numeric: tabular-nums; }
+  .reel, .reel-gap { display: inline-block; white-space: pre; }
+  .reel { position: relative; }
+  .reel-size { visibility: hidden; }
+  .reel-digit { position: absolute; inset: 0; text-align: center; will-change: transform, filter, opacity; }
+
+  .check { display: inline-block; vertical-align: -.12em; width: .95em; height: .95em; margin-right: .22em; animation: check .55s cubic-bezier(.34, 1.35, .64, 1) backwards; }
+  .check svg { display: block; overflow: visible; fill: none; stroke: #ffffff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+  .check circle { fill: var(--color-green); stroke: none; }
+  .check path { stroke-dasharray: 1; animation: draw .5s cubic-bezier(.22, 1, .36, 1) .16s backwards; }
+  @keyframes check { from { opacity: 0; rotate: 80deg; translate: 0 2.4rem; filter: blur(8px); } }
+  @keyframes draw { from { stroke-dashoffset: 1; } }
 
   /* имя игрока — с его фигуркой слева */
   .btn:has(> .face-of) { position: relative; padding-inline: 5rem; }
@@ -465,6 +486,7 @@ html:has(.phone) { font-size: 13px; }
   .felt .hand.small { zoom: 1; }
   .felt .hand > span:first-child:not(.playcard) { font-size: 1.25rem; }
   .kind-cards .question { margin-block: 0; }
+  .kind-cards .question:has(em) { padding-inline: 3.6rem; }
   .kind-cards .question em { position: absolute; right: 0; top: 0; margin: 0; }
 
   .trick-icon { flex: none; display: grid; place-items: center; width: 3.1rem; height: 3.1rem; border-radius: .7rem; background: var(--t); color: #ffffff; }
@@ -478,10 +500,18 @@ html:has(.phone) { font-size: 13px; }
   .deck.n1 { grid-template-columns: min(19rem, 100%); }
   .deck.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .deck.n3 { overflow-y: auto; }
-  .deck li { position: relative; transform-style: preserve-3d; animation: deal .75s cubic-bezier(.3, 1.2, .4, 1) calc(.12s + var(--i) * .24s) backwards; }
-  @keyframes deal { from { transform: perspective(60rem) translateY(-60dvh) rotateY(180deg) rotateZ(-14deg); } 45% { transform: perspective(60rem) translateY(0) rotateY(180deg); } to { transform: perspective(60rem) rotateY(0); } }
+  /* карта летит из колоды дугой: вбок ровно, вниз с посадкой. Дуга подсмотрена у «Card Dealer» из beUI */
+  .deck li { position: relative; perspective: 60rem; touch-action: none; animation: fly-x .62s cubic-bezier(.4, .2, .5, 1) calc(.1s + var(--i) * .2s) backwards; }
+  .deck.n3 li { touch-action: pan-y; }
+  .deck .flip { height: 100%; transform-style: preserve-3d; transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 1s cubic-bezier(.22, 1, .36, 1); animation: fly-y .62s cubic-bezier(.2, 1.35, .5, 1) calc(.1s + var(--i) * .2s) backwards, turn .5s cubic-bezier(.3, 1.4, .5, 1) calc(.5s + var(--i) * .2s) backwards; }
+  .deck .tilting .flip { transition-duration: .25s; }
+  @keyframes fly-x { from { translate: 60vw 0; rotate: 34deg; } }
+  @keyframes fly-y { from { translate: 0 -48dvh; } }
+  @keyframes turn { from { transform: rotateY(180deg); } }
+  .deck em { position: absolute; inset: 0; border-radius: 1.1rem; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(circle 9rem at var(--gx, 50%) var(--gy, 50%), rgb(255 255 255 / .55), rgb(255 255 255 / .12) 55%, transparent 85%); }
+  .deck .tilting em { opacity: 1; }
   .deck .face, .deck .back { backface-visibility: hidden; border: .2rem solid var(--color-ink); border-radius: 1.3rem; box-shadow: 0 .4rem 0 var(--color-ink); }
-  .deck .face { display: grid; grid-template-rows: auto auto 1fr; gap: .4rem; height: 100%; padding: .5rem .5rem 1rem; background: #ffffff; text-align: center; }
+  .deck .face { position: relative; display: grid; grid-template-rows: auto auto 1fr; gap: .4rem; height: 100%; padding: .5rem .5rem 1rem; background: #ffffff; text-align: center; }
   .deck .back { position: absolute; inset: 0; transform: rotateY(180deg); background: repeating-linear-gradient(45deg, #c01f33 0 .55rem, #ffffff .55rem .8rem); outline: .5rem solid #ffffff; outline-offset: -.7rem; }
   .deck i { display: grid; place-items: center; height: min(11rem, 21dvh); border-radius: .9rem; background: var(--t); color: #ffffff; }
   .deck i svg { width: 58%; height: 72%; stroke-width: 1.6; }
@@ -520,8 +550,10 @@ html:has(.phone) { font-size: 13px; }
   .playcard.closed { background: repeating-linear-gradient(45deg, #b8293a 0 .3rem, #ffffff .3rem .5rem); }
   .hand.small { zoom: .72; }
   .hand { flex-wrap: wrap; }
-  .playcard.last { outline: .3rem solid #ffd23e; animation: dealt .35s ease-out; }
-  @keyframes dealt { from { transform: translateY(-2.4rem) rotate(8deg); opacity: 0; } }
+  .playcard.last { outline: .3rem solid #ffd23e; }
+  .playcard.dealt { position: relative; transform-style: preserve-3d; animation: fly-x .5s cubic-bezier(.4, .2, .5, 1) calc(var(--i, 0) * .13s) backwards, fly-card .5s cubic-bezier(.2, 1.35, .5, 1) calc(var(--i, 0) * .13s) backwards; }
+  .playcard.dealt::before { content: ""; position: absolute; inset: -.1rem; border-radius: inherit; background: repeating-linear-gradient(45deg, #b8293a 0 .4rem, #ffffff .4rem .65rem); transform: rotateY(180deg) translateZ(.06rem); backface-visibility: hidden; }
+  @keyframes fly-card { from { transform: perspective(50rem) translateY(-24dvh) rotateY(180deg); } 55% { transform: perspective(50rem) translateY(.3rem) rotateY(150deg); } }
   .table-cards { gap: 1rem; }
   .table-cards .hand.mine { padding: 1rem .6rem; border-radius: 1.2rem; border: .22rem solid var(--color-line); }
   .table-cards.win .hand.mine { background: var(--color-mint); border-color: #0b6b3a; }
@@ -562,6 +594,15 @@ html:has(.phone) { font-size: 13px; }
   .arrow { width: 0; height: 0; border-inline: 1.3rem solid transparent; border-bottom: 1.7rem solid currentColor; margin-bottom: .4rem; }
   .arrow.turn { transform: rotate(60deg); }
   .sent .btn, .sent .cells button { opacity: .45; }
+  @keyframes pop { from { scale: .4; } }
+  /* выбранная остаётся яркой; если сеть задумалась, надпись сменяет колёсико: «Button loading» с transitions.dev, © 2026 Jakub Antalik / Transitions.dev */
+  .sent .btn[data-tapped] { position: relative; opacity: 1; animation: fade-label .2s ease-in-out .35s forwards; }
+  .sent .btn[data-tapped]::after { content: ""; position: absolute; left: 50%; top: 50%; width: 2rem; height: 2rem; margin: -1rem; border-radius: 50%; border: .35rem solid; border-color: #ffffff #ffffff #ffffff transparent; animation: come-in .2s ease-in-out .35s backwards, spin .7s linear infinite; }
+  .sent .btn:not(.main, .danger, .black)[data-tapped]::after { border-color: var(--color-ink) var(--color-ink) var(--color-ink) transparent; }
+  .sent .btn[data-tapped] .face-of, .sent .btn[data-tapped] small { transition: opacity .2s .35s; opacity: 0; }
+  @keyframes fade-label { to { color: transparent; } }
+  @keyframes come-in { from { opacity: 0; } }
+  @keyframes spin { to { rotate: 360deg; } }
 }
 
 @media (max-aspect-ratio: 1/1) {
@@ -619,6 +660,6 @@ html:has(.phone) { font-size: 13px; }
   .grip b { font-size: 2.1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .banner, .banner *, .paper, .pile.nudge, .map-ring, .help-box, .bump, .question, .letters li, .deck li, .phone .stack > .btn { animation-duration: .01s; animation-delay: 0s; }
+  .banner, .banner *, .paper, .pile.nudge, .map-ring, .help-box, .bump, .question > *, .ask.errand, .check, .check path, .playcard.dealt, .letters li, .deck li, .deck .flip, .phone .stack > .btn { animation-duration: .01s; animation-delay: 0s; }
   .big, .btn { transition: none; }
 }

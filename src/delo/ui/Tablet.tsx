@@ -11,6 +11,7 @@ import type { Log } from "../types";
 import type { PublicPlayer, PublicView } from "../view";
 import { captionFor, sceneText, soundFor } from "./captions";
 import { Districts, FullButton, MuteButton, goFull, Piece, Stamps, money, useSeconds, useWakeLock } from "./common";
+import { Sum } from "./Money";
 import { messageFor, openGame, savedStyle, saveStyle, useHost, useMounted, type HostMove } from "./net";
 import { HURRY } from "./Letters";
 import { aboutGame, dropGame, offered, type HostSeat, type Save } from "./saves";
@@ -495,7 +496,7 @@ function Final({ stage, view, move, onLeave }: { stage: React.RefObject<Stage | 
             <li key={r.pid} style={{ "--p": COLORS[p.color] } as React.CSSProperties}>
               <Piece id={p.piece} color={p.color} />
               <h2>{p.name}</h2>
-              <strong>{money(r.worth)}</strong>
+              <Sum value={r.worth} from={0} />
               <p>
                 чистыми {money(r.clean)}, имущество {money(r.property)}
                 {r.debt > 0 && `, долг ${money(r.debt)}`}

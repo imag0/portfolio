@@ -50,7 +50,10 @@ export function Errands({ view, id, watching, list, send, onHold, onSly }: { vie
     return (
       <div className={`ask errand kind-${game}`} onPointerDownCapture={(e) => (e.target as Element).closest(".puzzle, .cups") && start()}>
         <div className="question">
-          <h1>{result ?? title}</h1>
+          <h1>
+            {result?.startsWith("+") && <Check />}
+            {result ?? title}
+          </h1>
           <p>{!sent ? text : result.startsWith("+") ? "Грязными, в заначку" : "Повезёт в следующий раз"}</p>
         </div>
         {game === "safe" && <Safe sent={sent} onDone={finish} />}
@@ -261,5 +264,17 @@ function Cups({ sent, onDone }: { sent: boolean; onDone: (right: number) => void
         ))}
       </div>
     </div>
+  );
+}
+
+/** Дело сделано: галочка влетает и дорисовывается. По мотивам «Success check» с transitions.dev, © 2026 Jakub Antalik / Transitions.dev. */
+function Check() {
+  return (
+    <span className="check" aria-hidden="true">
+      <svg viewBox="0 0 40 40">
+        <circle cx="20" cy="20" r="18" />
+        <path d="M11.5 20.5l6 6 11.5-12.5" pathLength="1" />
+      </svg>
+    </span>
   );
 }

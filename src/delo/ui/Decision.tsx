@@ -26,6 +26,7 @@ export function Decision({ prompt, offset, send, look = null, onSly }: { prompt:
     }, 6000);
     return () => clearTimeout(timer);
   }, [sent]);
+  const box = useRef<HTMLDivElement>(null);
   const answer: Answer = (a, v) => {
     if (locked.current) return;
     locked.current = true;
@@ -35,12 +36,22 @@ export function Decision({ prompt, offset, send, look = null, onSly }: { prompt:
       if (!("error" in result) || result.error === "late") return;
       locked.current = false;
       setSent(false);
+      shake(box.current);
     });
   };
   const toss = prompt.kind === "roll" || prompt.kind === "throw";
   const cards = prompt.kind === "choice" ? prompt.cards : undefined;
   return (
-    <div className={`ask kind-${prompt.kind} ${look && !toss ? "staged" : ""} ${sent ? "sent" : ""}`} aria-busy={sent}>
+    <div
+      ref={box}
+      className={`ask kind-${prompt.kind} ${look && !toss ? "staged" : ""} ${sent ? "sent" : ""}`}
+      aria-busy={sent}
+      onClickCapture={(e) => {
+        // нажатая кнопка не гаснет вместе с остальными: видно, что именно выбрал
+        box.current?.querySelector("[data-tapped]")?.removeAttribute("data-tapped");
+        (e.target as Element).closest(".btn")?.setAttribute("data-tapped", "");
+      }}
+    >
       <div className="question">
         <h1>{cards?.length === 1 ? "Новая подлянка" : prompt.title}</h1>
         {prompt.text && !cards?.length && <p>{prompt.text}</p>}
@@ -51,6 +62,13 @@ export function Decision({ prompt, offset, send, look = null, onSly }: { prompt:
       <Body prompt={prompt} answer={answer} sent={sent} look={look} onSly={onSly} />
     </div>
   );
+}
+
+/** Ответ не прошёл: экран коротко мотает головой. Ритм из «Error state shake» с transitions.dev. */
+function shake(el: HTMLElement | null) {
+  if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const easing = "cubic-bezier(.22, 1, .36, 1)";
+  el.animate([0, 6, -6, 4, 0].map((x, i) => ({ transform: `translateX(${x}px)`, offset: [0, 0.2857, 0.5714, 0.7857, 1][i], easing })), 280);
 }
 
 function Body({ prompt, answer, sent, look, onSly }: { prompt: Prompt; answer: Answer; sent: boolean; look: Look | null; onSly?: () => void }) {
@@ -149,14 +167,14 @@ function Body({ prompt, answer, sent, look, onSly }: { prompt: Prompt; answer: A
             <div className="hand small">
               <span>У крупье</span>
               {prompt.dealer.map((c, i) => (
-                <PlayCard key={i} card={c} />
+                <PlayCard key={i} card={c} deal={prompt.hand.length < 3 ? i * 2 + 1 : undefined} />
               ))}
               <PlayCard card={null} />
             </div>
           )}
           <div className="hand">
             {prompt.hand.map((c, i) => (
-              <PlayCard key={i} card={c} last={i > 1 && i === prompt.hand.length - 1} />
+              <PlayCard key={i} card={c} last={i > 1 && i === prompt.hand.length - 1} deal={prompt.hand.length < 3 ? i * 2 : i === prompt.hand.length - 1 ? 0 : undefined} />
             ))}
             <strong>{prompt.total}</strong>
           </div>
@@ -451,9 +469,18 @@ function Pile({ label, source, mixed, sent, tried, onTry, onPay }: { label: stri
   const [lift, setLift] = useState(0);
   const [flown, setFlown] = useState(false);
   const from = useRef<number | null>(null);
+  /** верхняя купюра уже в руке: её рисует сцена */
+  const [held, setHeld] = useState(false);
+  const drop = (pay: boolean) => {
+    if (!held) return;
+    pocket()?.leave(pay);
+    // не заплатил: купюра ложится обратно, и пачка снова целая
+    if (!pay) setTimeout(() => setHeld(false), 400);
+  };
   const [nudge, setNudge] = useState(false);
   const away = flown && sent;
   const go = () => {
+    drop(true);
     setFlown(true);
     const box = el.current?.getBoundingClientRect();
     if (box) pocket()?.spray(box, source === "dirty", mixed);
@@ -467,21 +494,28 @@ function Pile({ label, source, mixed, sent, tried, onTry, onPay }: { label: stri
     <button
       ref={el}
       type="button"
-      className={`pile ${source} ${away ? "away" : ""} ${nudge ? "nudge" : ""}`}
+      className={`pile ${source} ${away ? "away" : ""} ${nudge ? "nudge" : ""} ${held ? "held" : ""}`}
       disabled={sent}
-      style={{ "--lift": Math.min(1, lift / 90), ...(away ? {} : { transform: `translateY(${-lift}px) rotate(${lift / -40}deg)` }) } as React.CSSProperties}
+      style={{ "--lift": Math.min(1, lift / 90), ...(away || held ? {} : { transform: `translateY(${-lift}px) rotate(${lift / -40}deg)` }) } as React.CSSProperties}
       onPointerDown={(e) => {
         from.current = e.clientY;
         e.currentTarget.setPointerCapture(e.pointerId);
         setNudge(false);
+        const top = e.currentTarget.querySelector("svg:last-of-type");
+        if (top && pocket()?.grab(top.getBoundingClientRect(), source === "dirty", e.clientX, e.clientY)) setHeld(true);
       }}
-      onPointerMove={(e) => from.current !== null && setLift(Math.max(0, from.current - e.clientY))}
+      onPointerMove={(e) => {
+        if (from.current === null) return;
+        setLift(Math.max(0, from.current - e.clientY));
+        if (held) pocket()?.pull(e.clientX, e.clientY);
+      }}
       onPointerUp={(e) => {
         const way = from.current === null ? 0 : from.current - e.clientY;
         from.current = null;
         setLift(0);
         // не вышло смахнуть с первого раза: второе касание тоже платит
         if (way > 45 || tried) return go();
+        drop(false);
         setNudge(true);
         onTry();
       }}
@@ -490,7 +524,10 @@ function Pile({ label, source, mixed, sent, tried, onTry, onPay }: { label: stri
         setLift(0);
         // система перехватила жест, но рука уже шла вверх
         if (lift > 25) go();
-        else onTry();
+        else {
+          drop(false);
+          onTry();
+        }
       }}
       onAnimationEnd={() => setNudge(false)}
       onKeyDown={(e) => e.key === "Enter" && go()}
@@ -610,11 +647,12 @@ function Deal({ prompt, answer, sent }: { prompt: Extract<Prompt, { kind: "deal"
   );
 }
 
-export function PlayCard({ card, last = false }: { card: PlayingCard | null; last?: boolean }) {
+/** `deal` — какой по счёту вылетает из колоды: дугой, рубашкой вверх, и переворачивается на лету. */
+export function PlayCard({ card, last = false, deal }: { card: PlayingCard | null; last?: boolean; deal?: number }) {
   if (!card) return <span className="playcard closed" aria-label="Закрытая карта" />;
   const red = card.suit === "♥" || card.suit === "♦";
   return (
-    <span className={`playcard ${red ? "red" : ""} ${last ? "last" : ""}`}>
+    <span className={`playcard ${red ? "red" : ""} ${last ? "last" : ""} ${deal === undefined ? "" : "dealt"}`} style={deal ? ({ "--i": deal } as React.CSSProperties) : undefined}>
       {card.rank}
       <small>{`${card.suit}\uFE0E`}</small>
     </span>

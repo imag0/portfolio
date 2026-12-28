@@ -25,7 +25,7 @@ export function Table({ table, onClose }: { table: Shown; onClose: () => void })
       ))}
       <div className="hand mine">
         {table.cards.map((c, i) => (
-          <PlayCard key={i} card={c} last={i > 1 && i === table.cards.length - 1} />
+          <PlayCard key={i} card={c} last={i > 1 && i === table.cards.length - 1} deal={i > 1 && i === table.cards.length - 1 ? 0 : undefined} />
         ))}
         <strong>{table.total}</strong>
       </div>

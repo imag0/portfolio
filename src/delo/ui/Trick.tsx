@@ -37,6 +37,21 @@ export function TrickIcon({ kind }: { kind: CardKind }) {
 
 export const isTrick = (id: string): id is CardKind => id in FACES;
 
+/** Карта клонится под палец, и по ней бежит блик. По мотивам «3D tilt» с transitions.dev, © 2026 Jakub Antalik / Transitions.dev. */
+function tilt(e: React.PointerEvent<HTMLElement>) {
+  const el = e.currentTarget;
+  const r = el.getBoundingClientRect();
+  const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+  el.classList.add("tilting");
+  Object.entries({ "--rx": `${(0.5 - y) * 22}deg`, "--ry": `${(x - 0.5) * 22}deg`, "--gx": `${x * 100}%`, "--gy": `${y * 100}%` }).forEach(([k, v]) => el.style.setProperty(k, v));
+}
+function flat(e: React.PointerEvent<HTMLElement>) {
+  e.currentTarget.classList.remove("tilting");
+  e.currentTarget.style.setProperty("--rx", "0deg");
+  e.currentTarget.style.setProperty("--ry", "0deg");
+}
+
 /** Новые подлянки: ложатся рубашкой вверх и сами переворачиваются по одной. */
 export function Tricks({ kinds }: { kinds: CardKind[] }) {
   return (
@@ -44,15 +59,18 @@ export function Tricks({ kinds }: { kinds: CardKind[] }) {
       {kinds.map((kind, i) => {
         const [Icon, color] = FACES[kind];
         return (
-          <li key={i} style={{ "--t": color, "--i": i } as React.CSSProperties}>
-            <div className="face">
-              <i aria-hidden="true">
-                <Icon />
-              </i>
-              <b>{CARDS[kind].title}</b>
-              <span>{CARDS[kind].text}</span>
+          <li key={i} style={{ "--t": color, "--i": i } as React.CSSProperties} onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={tilt} onPointerUp={flat} onPointerCancel={flat} onPointerLeave={flat}>
+            <div className="flip">
+              <div className="face">
+                <i aria-hidden="true">
+                  <Icon />
+                </i>
+                <b>{CARDS[kind].title}</b>
+                <span>{CARDS[kind].text}</span>
+                <em aria-hidden="true" />
+              </div>
+              <div className="back" aria-hidden="true" />
             </div>
-            <div className="back" aria-hidden="true" />
           </li>
         );
       })}

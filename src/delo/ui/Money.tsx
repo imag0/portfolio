@@ -1,33 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { money } from "./common";
+import { roll } from "./reel";
 
-const SPIN = 650;
-
-/** Сумма в кошельке: сменилась — пробегает до новой, как счётчик в кассе. */
+/** Сумма в кошельке: сменилась — цифры прокатываются на барабане до новой. */
 export function Sum({ value, from: first = value }: { value: number; from?: number }) {
-  const [shown, setShown] = useState(first);
-  const at = useRef(first);
-  useEffect(() => {
-    const from = at.current;
-    if (from === value) return;
-    const start = performance.now();
-    let frame = 0;
-    const step = (now: number) => {
-      const k = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : Math.min(1, Math.max(0, (now - start) / SPIN));
-      at.current = k >= 1 ? value : Math.round(from + (value - from) * (1 - (1 - k) ** 3));
-      setShown(at.current);
-      if (k < 1) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [value]);
-  return (
-    <strong key={value} className="bump" aria-label={money(value)}>
-      {money(shown)}
-    </strong>
-  );
+  const el = useRef<HTMLElement>(null);
+  const had = useRef<number | null>(null);
+  // цифрами управляет барабан, поэтому React внутрь не пишет
+  useLayoutEffect(() => {
+    const from = had.current ?? first;
+    had.current = value;
+    return roll(el.current!, money(from), money(value), value > from);
+  }, [value, first]);
+  return <strong ref={el} className="sum-roll" aria-label={money(value)} />;
 }
 
 /** Купюра: рамка, розетка с долларом и номинал по углам. */

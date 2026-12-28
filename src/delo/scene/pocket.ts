@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CELLS, DISTRICTS } from "../board";
 import { COLORS, type PieceId } from "../content";
 import { building } from "./buildings";
+import { Cloth } from "./cloth";
 import { due } from "./frames";
 import { GAITS, strike } from "./gaits";
 import { Build, canvas, clamp, dispose, line, noise, setFont, signboard } from "./kit";
@@ -56,7 +57,8 @@ const DOZE = 25;
 const GREEN = ["#8fcf86", "#2f7a3c", "#e6f7df", "#1f6a30"];
 const BROWN = ["#dcae72", "#8a5a2a", "#f7e6c8", "#5a3511"];
 const noteFace = ([back, edge, moon, ink]: string[]) =>
-  canvas(256, 120, (c) => {
+  canvas(512, 240, (c) => {
+    c.scale(2, 2);
     c.fillStyle = back;
     c.fillRect(0, 0, 256, 120);
     c.strokeStyle = edge;
@@ -125,6 +127,8 @@ export class Pocket {
   private green: Paper;
   private brown: Paper;
   private bits: Paper;
+  private bill: Cloth;
+  private faces: Record<"green" | "brown", THREE.Texture>;
   private slot: HTMLElement | null = null;
   private box: Box | null = null;
   private set: Set | null = null;
@@ -175,10 +179,14 @@ export class Pocket {
 
     const note = () => new THREE.PlaneGeometry(1.15, 0.54);
     const paper = (map: THREE.Texture) => new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, toneMapped: false });
-    this.green = new Paper(60, note(), paper(noteFace(GREEN)));
-    this.brown = new Paper(60, note(), paper(noteFace(BROWN)));
+    this.faces = { green: noteFace(GREEN), brown: noteFace(BROWN) };
+    this.green = new Paper(60, note(), paper(this.faces.green));
+    this.brown = new Paper(60, note(), paper(this.faces.brown));
+    this.bill = new Cloth(this.faces.green);
     this.bits = new Paper(160, new THREE.PlaneGeometry(1, 0.62), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), ["#d7263d", "#1f6fd1", "#ffd23e", "#16915c", "#ff8a5c", "#ffffff"]);
-    this.air.add(this.green.mesh, this.brown.mesh, this.bits.mesh);
+    const lamp = new THREE.DirectionalLight("#ffffff", 3.3);
+    lamp.position.set(-1.1, 0.8, 0.75);
+    this.air.add(this.green.mesh, this.brown.mesh, this.bits.mesh, this.bill.mesh, new THREE.AmbientLight("#ffffff", 1.35), lamp);
 
     this.resize();
     window.addEventListener("resize", this.resize);
@@ -280,6 +288,22 @@ export class Pocket {
     if (this.calm) return;
     for (let i = 0; i < 26; i++)
       (dirty !== (both && i % 2 === 0) ? this.brown : this.green).add({ x: from.left + from.width * Math.random(), y: from.top + from.height * Math.random(), vx: (Math.random() - 0.5) * 460, vy: -900 - Math.random() * 1500, g: -500, size: 52 + Math.random() * 20 });
+    this.wake();
+  }
+  /** Верхнюю купюру пачки взяли пальцем. */
+  grab(box: DOMRect, dirty: boolean, x: number, y: number) {
+    if (this.calm) return false;
+    this.bill.mesh.material.map = dirty ? this.faces.brown : this.faces.green;
+    this.bill.grab(box, x, y);
+    this.wake();
+    return true;
+  }
+  pull(x: number, y: number) {
+    this.bill.pull(x, y);
+    this.wake();
+  }
+  leave(pay: boolean) {
+    this.bill.release(pay);
     this.wake();
   }
   drag(by: number) {
@@ -468,7 +492,7 @@ export class Pocket {
     this.frame = 0;
     if (this.gone || document.hidden) return;
     const now = ms / 1000;
-    const flying = this.green.busy || this.brown.busy || this.bits.busy;
+    const flying = this.green.busy || this.brown.busy || this.bits.busy || this.bill.busy;
     const quick = flying || this.hold > 0 || !!this.party || this.old.length > 0 || this.leaving > 0 || this.t - this.awake < 1.6 || (!!this.thrown && this.t - this.thrown.at < 1.2);
     if (due(quick ? "busy" : "calm", now - this.drawn)) {
       const dt = Math.max(0, Math.min(0.05, now - this.last));
@@ -539,7 +563,8 @@ export class Pocket {
       this.party = t + 0.09;
       for (let i = 0; i < 3; i++) this.bits.add({ x: Math.random() * w, y: -20, vx: (Math.random() - 0.5) * 120, vy: 60 + Math.random() * 120, g: 170, size: 9 + noise(i + t) * 8 });
     }
-    if (this.green.busy || this.brown.busy || this.bits.busy) {
+    if (this.green.busy || this.brown.busy || this.bits.busy || this.bill.busy) {
+      this.bill.tick(dt);
       this.green.tick(dt, h);
       this.brown.tick(dt, h);
       this.bits.tick(dt, h);
