@@ -18,6 +18,7 @@ import { play, unlock } from "./sound";
 import { Sum } from "./Money";
 import { Scene, homeLook, lookOf, pocket, usePocket } from "./Scene";
 import { TrickIcon } from "./Trick";
+import { COATS } from "../tones";
 
 export function Phone({ code }: { code: string }) {
   const mounted = useMounted();
@@ -341,7 +342,7 @@ function Play({ code, token, id, onLost }: { code: string; token: string; id: nu
   return (
     <main className={`phone play ${short ? "asked" : ""}`} onContextMenu={(e) => e.preventDefault()}>
       <Income entries={me.book} clean={me.clean} dirty={me.dirty} />
-      <header className="balances" style={{ "--p": COLORS[mine.color] } as React.CSSProperties}>
+      <header className="balances" style={{ "--coat": COATS[mine.color] } as React.CSSProperties}>
         <div className="clean">
           <span>Чистые</span>
           <Sum value={me.clean} />
@@ -437,7 +438,7 @@ function Property({ view, mine, me, short }: { view: PhoneView; mine: PublicPlay
                 const district = CELLS[c].district;
                 const whole = district >= 0 && pointsOf(district).every((x) => mine.cells.includes(x));
                 return (
-                  <li key={c} style={{ "--c": district >= 0 ? DISTRICTS[district].color : "#ffd23e" } as React.CSSProperties}>
+                  <li key={c} style={{ "--c": district >= 0 ? DISTRICTS[district].color : "#e6b752" } as React.CSSProperties}>
                     <b>{CELLS[c].name}</b>
                     <span>{view.assets[c].shut ? "закрыто санэпидстанцией" : `дань ${money(view.assets[c].rent)}${view.assets[c].level ? `, уровень ${view.assets[c].level}` : ""}`}</span>
                     {whole && c === pointsOf(district)[0] && <span className="whole-perk">Район твой: {DISTRICT_PERKS[DISTRICTS[district].perk]}</span>}

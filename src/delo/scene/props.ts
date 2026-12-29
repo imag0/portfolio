@@ -1,3 +1,4 @@
+import { NOTES } from "../tones";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { PlayingCard } from "../types";
@@ -93,20 +94,21 @@ export function makeCard(card: PlayingCard | null): THREE.Mesh {
 
 // ---------- деньги ----------
 
+const [PAPER, FRAME, MOON, PRINT] = NOTES.clean;
 const billTexture = () =>
   canvas(256, 120, (c) => {
-    c.fillStyle = "#8fcf86";
+    c.fillStyle = PAPER;
     c.fillRect(0, 0, 256, 120);
-    c.strokeStyle = "#2f7a3c";
+    c.strokeStyle = FRAME;
     c.lineWidth = 8;
     c.strokeRect(9, 9, 238, 102);
     c.beginPath();
     c.arc(128, 60, 38, 0, 7);
-    c.fillStyle = "#e6f7df";
+    c.fillStyle = MOON;
     c.fill();
-    line(c, "$", 128, 62, 76, 80, "#1f6a30");
-    line(c, "100", 45, 60, 44, 60, "#1f6a30");
-    line(c, "100", 211, 60, 44, 60, "#1f6a30");
+    line(c, "$", 128, 62, 76, 80, PRINT);
+    line(c, "100", 45, 60, 44, 60, PRINT);
+    line(c, "100", 211, 60, 44, 60, PRINT);
   });
 
 /** Рой купюр. place(i, dummy) ставит каждую. */
@@ -479,7 +481,7 @@ export class Confetti {
   private dummy = new THREE.Object3D();
   constructor(readonly count = 140) {
     this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.2, 0.13), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), count);
-    const colors = ["#d7263d", "#1f6fd1", "#ffd23e", "#16915c", "#ff8a5c", "#ffffff"];
+    const colors = ["#96293b", "#2c4f78", "#e6b752", "#1e6b54", "#e29a6c", "#ffffff"];
     for (let i = 0; i < count; i++) this.mesh.setColorAt(i, new THREE.Color(colors[i % colors.length]));
     this.mesh.frustumCulled = false;
   }

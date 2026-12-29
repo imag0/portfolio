@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CELLS, DISTRICTS } from "../board";
 import { COLORS, type PieceId } from "../content";
+import { NOTES } from "../tones";
 import { building } from "./buildings";
 import { Cloth } from "./cloth";
 import { due } from "./frames";
@@ -54,9 +55,7 @@ const FOV = 24;
 /** Столько секунд без событий — и картинка замирает, чтобы телефон не грелся. */
 const DOZE = 25;
 
-const GREEN = ["#8fcf86", "#2f7a3c", "#e6f7df", "#1f6a30"];
-const BROWN = ["#dcae72", "#8a5a2a", "#f7e6c8", "#5a3511"];
-const noteFace = ([back, edge, moon, ink]: string[]) =>
+const noteFace = ([back, edge, moon, ink]: readonly string[]) =>
   canvas(512, 240, (c) => {
     c.scale(2, 2);
     c.fillStyle = back;
@@ -179,11 +178,11 @@ export class Pocket {
 
     const note = () => new THREE.PlaneGeometry(1.15, 0.54);
     const paper = (map: THREE.Texture) => new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, toneMapped: false });
-    this.faces = { green: noteFace(GREEN), brown: noteFace(BROWN) };
+    this.faces = { green: noteFace(NOTES.clean), brown: noteFace(NOTES.dirty) };
     this.green = new Paper(60, note(), paper(this.faces.green));
     this.brown = new Paper(60, note(), paper(this.faces.brown));
     this.bill = new Cloth(this.faces.green);
-    this.bits = new Paper(160, new THREE.PlaneGeometry(1, 0.62), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), ["#d7263d", "#1f6fd1", "#ffd23e", "#16915c", "#ff8a5c", "#ffffff"]);
+    this.bits = new Paper(160, new THREE.PlaneGeometry(1, 0.62), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), ["#96293b", "#2c4f78", "#e6b752", "#1e6b54", "#e29a6c", "#ffffff"]);
     const lamp = new THREE.DirectionalLight("#ffffff", 3.3);
     lamp.position.set(-1.1, 0.8, 0.75);
     this.air.add(this.green.mesh, this.brown.mesh, this.bits.mesh, this.bill.mesh, new THREE.AmbientLight("#ffffff", 1.35), lamp);
@@ -350,7 +349,7 @@ export class Pocket {
     const set: Set = { key, root, actors: [], wide: 6, deep: 3, top: 2.6, tilt: 0.2, born: this.t };
     switch (look.t) {
       case "town": {
-        root.add(this.slab(9, 4.2, "#6bbf59").mesh());
+        root.add(this.slab(9, 4.2, "#7d9f86").mesh());
         ["ТЁТЯ МУСЯ", "КАЗИНО", "БАТОН"].forEach((sign, i) => {
           const { mesh } = building(sign, { fade: 0, owner: COLORS[[1, 0, 3][i]], level: 1, bare: true });
           mesh.position.set((i - 1) * 2.9, 0, i === 1 ? -0.5 : -0.1);
@@ -379,7 +378,7 @@ export class Pocket {
         this.actor(look.hero, house ? -2 : 0, 0.2, look.t === "lot" ? 0.75 : 0.22, set, house ? 0.98 : 1.15);
         if (look.t === "lot" && look.sale) {
           const post = new THREE.Group();
-          const sign = signboard("ПРОДАЁТСЯ", 1.75, 0.5, "#c01f33", "#ffffff");
+          const sign = signboard("ПРОДАЁТСЯ", 1.75, 0.5, "#96293b", "#ffffff");
           sign.position.y = 1.05;
           post.add(sign, new Build().cyl(0.05, 0.05, 0.85, 0, 0, -0.04, "#7a5230", 8).mesh());
           post.position.set(2.15, 0, 0.98);
@@ -391,20 +390,20 @@ export class Pocket {
         return { ...set, wide: 6.6, deep: 4.2, top, tilt: 0.2 };
       }
       case "hero": {
-        root.add(this.slab(4.4, 3.4, "#6bbf59", "#8fd07c").mesh());
+        root.add(this.slab(4.4, 3.4, "#7d9f86", "#cfdccf").mesh());
         this.actor(look.hero, 0, 0, 0, set, 1.25);
         return { ...set, wide: 4.4, deep: 3.4, top: 3.2, tilt: 0.16 };
       }
       case "foe": {
-        root.add(this.slab(6.2, 3, "#c01f33").mesh());
+        root.add(this.slab(6.2, 3, "#96293b").mesh());
         this.actor(look.hero, -1.55, 0, 0.75, set, 1.05);
         this.actor(look.foe, 1.55, 0, -0.75, set, 1.05);
         return { ...set, wide: 6.2, deep: 3, top: 2.8 };
       }
       case "don": {
-        root.add(this.slab(6.2, 3, "#2a2f37").mesh());
+        root.add(this.slab(6.2, 3, "#25323f").mesh());
         this.actor(look.hero, -1.5, 0, 0.75, set);
-        const don = makePerson({ suit: "#2a2f37", hat: "#c01f33", moustache: true });
+        const don = makePerson({ suit: "#25323f", hat: "#96293b", moustache: true });
         don.position.set(1.5, 0, 0);
         don.scale.setScalar(1.08);
         root.add(don);
@@ -430,10 +429,10 @@ export class Pocket {
         return { ...set, wide: 5.4, deep: 6.6, top: 2.2, tilt: 0.42 };
       }
       case "dice": {
-        root.add(this.slab(6, 4.6, "#0b6b3a", "#1d8a50").mesh());
+        root.add(this.slab(6, 4.6, "#5b3b28", "#1e6b54").mesh());
         this.actor(look.hero, 0, -1.15, 0, set, 0.95);
         const dice = Array.from({ length: look.count }, (_, i) => {
-          const die = makeDie(i ? "#ffffff" : "#ffd23e");
+          const die = makeDie(i ? "#ffffff" : "#f0cc7a");
           die.scale.setScalar(1.3);
           root.add(die);
           return { die, face: i ? -Math.PI / 2 : Math.PI, x: look.count === 1 ? 0 : i ? 1.15 : -1.15, turn: i ? -0.35 : 0.42 };
@@ -463,8 +462,8 @@ export class Pocket {
       }
       case "end": {
         const step = look.place === 0 ? 1.1 : look.place < 3 ? 0.55 : 0.12;
-        const color = ["#ffd23e", "#c9d1d8", "#d59a5f"][look.place] ?? "#dfe5e8";
-        const stand = this.slab(5.4, 4, "#6bbf59", "#8fd07c");
+        const color = ["#e6b752", "#c9d1d8", "#c98f63"][look.place] ?? "#dfe5e8";
+        const stand = this.slab(5.4, 4, "#7d9f86", "#cfdccf");
         stand.cyl(1.55, 1.75, step, 0, 0, 0, color, 48);
         root.add(stand.mesh());
         this.actor(look.hero, 0, 0, 0, set, 1.25);
@@ -508,11 +507,14 @@ export class Pocket {
     this.frame = requestAnimationFrame(this.loop);
   };
 
-  /** Слабый телефон не мучаем: если кадры не успевают, остаёмся с картинками. Первые кадры не в счёт, на них собираются материалы. */
+  /**
+   * Слабый телефон не мучаем: набежало несколько секунд медленных кадров, и дальше живём с картинками.
+   * Считаем время, а не кадры: чем хуже дело, тем раньше надо сдаться. Первые кадры не в счёт, на них собираются материалы.
+   */
   private judge(gap: number) {
-    if (this.sure || ++this.frames < 12 || this.frames > 90) return;
-    this.slow += gap > 0.055 ? 1 : 0;
-    if (this.frames === 90 && this.slow > 45) this.onSlow();
+    if (this.sure || ++this.frames < 4 || this.frames > 120) return;
+    if (gap > 0.055) this.slow += gap;
+    if (this.slow > 3) this.onSlow();
   }
 
   /** Где сейчас сцена. null — места не дали. */

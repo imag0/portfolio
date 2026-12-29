@@ -439,7 +439,7 @@ function Card({ p, players, style, active, onFind }: { p: PublicPlayer; players:
       </div>
       <Districts pid={p.id} players={players} style={style} />
       {note && <p className="card-note">{note}</p>}
-      <p className="card-place" style={{ "--c": cell.district >= 0 ? DISTRICTS[cell.district].color : "#ffd23e" } as React.CSSProperties}>
+      <p className="card-place" style={{ "--c": cell.district >= 0 ? DISTRICTS[cell.district].color : "#e6b752" } as React.CSSProperties}>
         <i aria-hidden="true" />
         <span>{cell.sign ? cell.name.replace(/^.*«(.+)».*$/, "$1") : cell.name}</span>
         <Stamps n={p.stamps} />

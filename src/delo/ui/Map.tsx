@@ -30,7 +30,7 @@ const LAYOUTS: Record<MapStyle, Flat> = {
 const SHORES = ["#ecd9a6", "#f8e6b8", "#c9b5a6", "#c5e3ad"];
 const MARKS: Record<string, [string, string, string]> = {
   dock: ["!", "#5a5f66", "#ffffff"], volcano: ["В", "#c8451f", "#ffffff"],
-  start: ["С", "#ffd23e", "#14161a"], event: ["?", "#2f7fd0", "#ffffff"], transport: ["П", "#3d4650", "#ffffff"], shark: ["%", "#2c6b3c", "#ffffff"], fbi: ["Ф", "#1d2f45", "#ffffff"], casino: ["К", "#ffd23e", "#14161a"], races: ["И", "#b8433a", "#ffffff"], job: ["Д", "#ff9d3c", "#14161a"],
+  start: ["С", "#e6b752", "#17222d"], event: ["?", "#2f7fd0", "#ffffff"], transport: ["П", "#3d4650", "#ffffff"], shark: ["%", "#2c6b3c", "#ffffff"], fbi: ["Ф", "#1d2f45", "#ffffff"], casino: ["К", "#e6b752", "#17222d"], races: ["И", "#b8433a", "#ffffff"], job: ["Д", "#ff9d3c", "#17222d"],
 };
 
 export function CityMap({ view, id }: { view: PublicView; id: number }) {
@@ -57,8 +57,8 @@ export function CityMap({ view, id }: { view: PublicView; id: number }) {
       <path d={road} fill="none" stroke="#aeb8c0" strokeWidth={2.1} strokeLinejoin="round" />
       {isles && (
         <g transform={`translate(${spots[ISLES.home].join(" ")}) rotate(${[-128, 128, -52, 52][isles.guide]})`}>
-          <circle r={2.7} fill="#ffd23e" stroke="#14161a" strokeWidth={0.35} />
-          <path d="M-.55 1.6V-1H-1.5L0 -3.9L1.5 -1H.55V1.6Z" fill="#d7263d" stroke="#ffffff" strokeWidth={0.3} />
+          <circle r={2.7} fill="#e6b752" stroke="#17222d" strokeWidth={0.35} />
+          <path d="M-.55 1.6V-1H-1.5L0 -3.9L1.5 -1H.55V1.6Z" fill="#96293b" stroke="#ffffff" strokeWidth={0.3} />
         </g>
       )}
       {boardOf(view).cells.map((id) => {
@@ -90,7 +90,7 @@ export function CityMap({ view, id }: { view: PublicView; id: number }) {
       <image href={`/delo/${me.piece}-${me.color}.webp`} x={mx - 2.7} y={mz - 3.9} width={5.4} height={5.4} />
       <g>
         <rect x={tag[0] - 2.9} y={tag[1] - 1.5} width={5.8} height={2.8} rx={0.7} fill={COLORS[me.color]} stroke="#ffffff" strokeWidth={0.35} />
-        <text x={tag[0]} y={tag[1] + 0.72} textAnchor="middle" fontSize={2.1} fontWeight={900} fill={me.color === 2 ? "#14161a" : "#ffffff"}>
+        <text x={tag[0]} y={tag[1] + 0.72} textAnchor="middle" fontSize={2.1} fontWeight={900} fill={me.color === 2 ? "#17222d" : "#ffffff"}>
           ТЫ
         </text>
       </g>

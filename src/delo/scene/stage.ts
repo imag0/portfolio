@@ -207,7 +207,7 @@ export class Stage {
     const rim = new THREE.DirectionalLight("#e4f3ff", 1.7);
     rim.position.set(7, 7, -9);
     this.front.add(rim);
-    this.table = new Build().cyl(9.4, 9.4, 0.3, 0, -0.45, 0, "#7a4520", 72).cyl(8.9, 8.9, 0.32, 0, -0.44, 0, "#3c9c66", 72).mesh();
+    this.table = new Build().cyl(9.4, 9.4, 0.3, 0, -0.45, 0, "#5b3b28", 72).cyl(8.9, 8.9, 0.32, 0, -0.44, 0, "#1e6b54", 72).mesh();
     this.table.scale.set(1, 1, 0.62);
     this.table.position.y = 0.1;
     this.front.add(this.table);

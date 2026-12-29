@@ -546,7 +546,7 @@ export function Cells({ cells, picked, disabled, onPick }: { cells: CellChoice[]
   return (
     <div className="cells">
       {cells.map((c) => (
-        <button key={c.id} type="button" disabled={disabled} aria-pressed={picked?.includes(c.id)} style={{ "--c": c.district >= 0 ? DISTRICTS[c.district].color : "#ffd23e" } as React.CSSProperties} onClick={() => onPick(c.id)}>
+        <button key={c.id} type="button" disabled={disabled} aria-pressed={picked?.includes(c.id)} style={{ "--c": c.district >= 0 ? DISTRICTS[c.district].color : "#e6b752" } as React.CSSProperties} onClick={() => onPick(c.id)}>
           <b>{c.name}</b>
           <span>{c.sub}</span>
         </button>

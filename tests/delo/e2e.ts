@@ -338,6 +338,12 @@ const state = (phone: Phone, code: string) =>
     return r.json();
   }, [code, phone.id, API] as const) as Promise<Peek & { me: { id: number; clean: number; dirty: number; prompt: { key: string } | null } | null; round: number; style: string; log: { n: number; kind: string }[]; result: { ranking: { pid: number; worth: number }[] } | null }>;
 
+/** Партия встала: показываем, что у кого на экране. */
+async function stuck(phones: Phone[], tablet: Page) {
+  for (const p of phones) say(`стоим. ${p.name} (ответов ${p.answers}): ${(await p.page.locator(".phone").innerText({ timeout: 800 }).catch(() => "нет экрана")).replace(/\s+/g, " ").slice(0, 260)} | держим: ${holds.get(p.name)?.first ?? "нет"}`);
+  say(`планшет: ${(await tablet.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 260)}`);
+}
+
 async function until(what: string, test: () => Promise<boolean> | boolean, ms = 30_000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -376,8 +382,7 @@ async function play(tablet: Page, phones: Phone[], stop: () => Promise<boolean> 
     else if (Date.now() - since > 60_000) {
       // партия встала: показываем, что у кого на экране
       since = Date.now();
-      for (const p of phones) say(`стоим. ${p.name}: ${(await p.page.locator(".decision").innerText({ timeout: 800 }).catch(() => "нет экрана")).replace(/\s+/g, " ").slice(0, 160)} | держим: ${holds.get(p.name)?.first ?? "нет"}`);
-      say(`планшет: ${(await tablet.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`);
+      await stuck(phones, tablet);
     }
     if (SHOTS && Date.now() - snapped > 700) {
       snapped = Date.now();
@@ -564,8 +569,13 @@ async function fullGame(browser: Browser) {
   say("другой телефон пустили, старый отключился");
 
   // отмена ошибки и решение за отошедшего
+  let told = Date.now();
   await until("есть что отменять", async () => {
     await Promise.all(phones.map(answer));
+    if (Date.now() - told > 60_000) {
+      told = Date.now();
+      await stuck(phones, tablet);
+    }
     await tablet.click("[aria-label='Помощь и отмена']");
     const ok = (await tablet.locator("text=Отменить ошибку").count()) > 0;
     if (!ok) await tablet.click("[aria-label='Закрыть']");

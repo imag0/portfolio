@@ -254,10 +254,10 @@ function Cups({ sent, onDone }: { sent: boolean; onDone: (right: number) => void
         {slots.map((slot, cup) => (
           <button key={cup} type="button" aria-label={`Стакан ${slot + 1}`} aria-disabled={stage !== "pick"} className={(stage === "look" && cup === 0) || (stage === "done" && (cup === picked || cup === 0)) ? "up" : ""} style={{ "--x": slot } as React.CSSProperties} onPointerDown={() => pick(cup)} onKeyDown={(e) => (e.key === " " || e.key === "Enter") && !e.repeat && (stage === "ready" ? setStage("look") : pick(cup))}>
             <svg viewBox="0 0 100 130" aria-hidden="true">
-              {cup === 0 && (stage === "look" || stage === "done") && <circle cx="50" cy="112" r="15" fill="#d7263d" />}
+              {cup === 0 && (stage === "look" || stage === "done") && <circle cx="50" cy="112" r="15" fill="#96293b" />}
               <g className="cup">
-                <path d="M24 22 Q50 8 76 22 L92 122 Q50 134 8 122 Z" fill="#ffd23e" stroke="#14161a" strokeWidth="5" strokeLinejoin="round" />
-                <path d="M20 50 Q50 60 80 50 M14 88 Q50 100 86 88" fill="none" stroke="#a86a00" strokeWidth="6" />
+                <path d="M24 22 Q50 8 76 22 L92 122 Q50 134 8 122 Z" fill="#e6b752" stroke="#17222d" strokeWidth="3.5" strokeLinejoin="round" />
+                <path d="M20 50 Q50 60 80 50 M14 88 Q50 100 86 88" fill="none" stroke="#a8762a" strokeWidth="6" />
               </g>
             </svg>
           </button>

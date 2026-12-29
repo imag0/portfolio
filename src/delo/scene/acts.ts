@@ -82,7 +82,7 @@ export function handProps(group: THREE.Group, x: number, color: string, rolls?: 
 
 /** Табличка с суммой под картами. */
 export function sumBoard(x: number, sum: number, z = 3.1) {
-  const board = signboard(sum > 21 ? "ПЕРЕБОР" : String(sum), sum > 21 ? 1.9 : 1.05, 0.62, sum > 21 ? "#c01f33" : "#14161a", "#ffffff", "#ffffff");
+  const board = signboard(sum > 21 ? "ПЕРЕБОР" : String(sum), sum > 21 ? 1.9 : 1.05, 0.62, sum > 21 ? "#96293b" : "#17222d", "#ffffff", "#ffffff");
   board.position.set(x, 0.16, z);
   board.rotation.x = -0.75;
   return board;
@@ -109,7 +109,7 @@ export function winners(group: THREE.Group, cast: Cast, results: BetResult[], z 
     const who = actor(cast.get(r.pid), scale);
     who.group.position.set(x, 0, z);
     const diff = gain(r);
-    const board = signboard(diff ? `${diff > 0 ? "+" : "−"}$${Math.abs(diff)}` : "$0", 2.3, 0.95, diff > 0 ? "#0b6b3a" : diff < 0 ? "#c01f33" : "#54606b", "#ffffff", colorOf(cast, r.pid));
+    const board = signboard(diff ? `${diff > 0 ? "+" : "−"}$${Math.abs(diff)}` : "$0", 2.3, 0.95, diff > 0 ? "#15553f" : diff < 0 ? "#96293b" : "#5a6975", "#ffffff", colorOf(cast, r.pid));
     board.position.set(x, 2.95 * scale + 0.5, z + 0.3);
     group.add(who.group, board);
     return { who, board, good: diff > 0, bad: diff < 0, x };

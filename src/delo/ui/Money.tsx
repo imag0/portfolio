@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
+import { NOTES } from "../tones";
 import { money } from "./common";
 import { roll } from "./reel";
 
@@ -19,7 +20,7 @@ export function Sum({ value, from: first = value }: { value: number; from?: numb
 
 /** Купюра: рамка, розетка с долларом и номинал по углам. */
 export function Note({ dirty = false }: { dirty?: boolean }) {
-  const [back, edge, moon, ink] = dirty ? ["#dcae72", "#8a5a2a", "#f7e6c8", "#5a3511"] : ["#8fcf86", "#2f7a3c", "#e6f7df", "#1f6a30"];
+  const [back, edge, moon, ink] = NOTES[dirty ? "dirty" : "clean"];
   return (
     <svg viewBox="0 0 200 96" aria-hidden="true">
       <rect x="1.5" y="1.5" width="197" height="93" rx="7" fill={back} stroke={ink} strokeWidth="3" />
