@@ -101,6 +101,12 @@ fetch() {
   echo "$COMMIT" > "$DIR/commit"
 }
 
+restarts() {
+  local count
+  count=$(systemctl show -p NRestarts --value "$NAME" 2>/dev/null || true)
+  echo "${count:-0}"
+}
+
 configure() {
   if [ ! -s "$CONF/settings.yml" ]; then
     local key
@@ -283,17 +289,19 @@ main() {
   write_unit
   systemctl daemon-reload
   systemctl enable "$NAME.service" >/dev/null 2>&1
+  local up= before started
+  started=$(date +%s)
   systemctl restart "$NAME.service"
-  local up= restarts
+  # systemd's restart count can still hold an earlier install's failures, so only new ones count.
+  before=$(restarts)
   for _ in $(seq 1 150); do
     sleep 1
     if ours "http://127.0.0.1:$PORT/config"; then up=1; break; fi
-    restarts=$(systemctl show -p NRestarts --value "$NAME" 2>/dev/null || true)
-    [ "${restarts:-0}" -lt 3 ] || break
+    [ $(($(restarts) - before)) -lt 3 ] || break
   done
   if [ -z "$up" ]; then
     say "What the service wrote"
-    journalctl -u "$NAME" -n 25 --no-pager -o cat 2>/dev/null || true
+    journalctl -u "$NAME" --since "@$started" -n 25 --no-pager -o cat 2>/dev/null || true
     echo "Python: $("$DIR/venv/bin/python3" -V 2>&1)"
     free -m 2>/dev/null || true
     systemctl disable --now "$NAME.service" >/dev/null 2>&1 || true # no restarting over and over
