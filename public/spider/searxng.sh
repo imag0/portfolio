@@ -6,6 +6,7 @@
 # It adds one line to the nginx settings, keeps a copy of the old ones and puts them back if anything is wrong.
 # The address it prints holds a random key made on your server. Keep it to yourself.
 set -euo pipefail
+umask 022
 
 COMMIT=66aa12c6f5fa1a76d4be1918c6c1cd296f18a749 # the SearXNG version this script was tested with
 PUBLIC_HOST="${PUBLIC_HOST:-api.echlon.dev}"
@@ -47,29 +48,56 @@ sys.exit(1)
 '
 }
 
+# SearXNG says it runs on Python 3.10, but it stops at startup there: it needs 3.11.
+new_enough() { "$1" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; }
+
+new_venv() {
+  if ! python3 -m venv "$1" >/dev/null 2>&1; then
+    rm -rf "$1"
+    apt-get update -qq && apt-get install -y -qq python3-venv >/dev/null || die "could not install python3-venv"
+    python3 -m venv "$1"
+  fi
+}
+
+# Ready-built packages only: compiling them would run a small server out of memory.
+packages() {
+  rm -rf "$DIR/venv.new"
+  if new_enough python3; then
+    new_venv "$DIR/venv.new"
+    echo "installing Python packages, this takes a few minutes"
+    "$DIR/venv.new/bin/pip" install -q --no-cache-dir --only-binary=:all: \
+      -r "$DIR/src.new/requirements.txt" -r "$DIR/src.new/requirements-server.txt" || die "the Python packages did not install"
+  else
+    echo "this server has $(python3 -V), so the search gets its own Python 3.12; the server's Python stays as it is"
+    echo "this takes a few minutes"
+    rm -rf "$DIR/tool"
+    new_venv "$DIR/tool"
+    "$DIR/tool/bin/pip" install -q --no-cache-dir uv || die "could not install uv, which fetches Python"
+    export UV_PYTHON_INSTALL_DIR="$DIR/python" UV_NO_CACHE=1
+    "$DIR/tool/bin/uv" venv -q --python 3.12 --python-preference only-managed "$DIR/venv.new" || die "could not fetch Python 3.12"
+    "$DIR/tool/bin/uv" pip install -q -p "$DIR/venv.new/bin/python3" --only-binary=:all: \
+      -r "$DIR/src.new/requirements.txt" -r "$DIR/src.new/requirements-server.txt" || die "the Python packages did not install"
+    rm -rf "$DIR/tool"
+  fi
+}
+
 fetch() {
+  # An earlier install on an old Python can never start, so clear it away first.
+  if [ -x "$DIR/venv/bin/python3" ] && ! new_enough "$DIR/venv/bin/python3"; then rm -rf "$DIR/venv" "$DIR/commit"; fi
   if [ "$(cat "$DIR/commit" 2>/dev/null || true)" = "$COMMIT" ]; then echo "already have this version"; return; fi
   local free
   free=$(df -Pm "$DIR" | awk 'NR==2 {print $4}')
-  [ "$free" -ge 500 ] || die "needs 500 MB of free disk, only $free MB left"
-  rm -rf "$DIR/src.new" "$DIR/venv.new"
+  [ "$free" -ge 600 ] || die "needs 600 MB of free disk, only $free MB left"
+  rm -rf "$DIR/src.new"
   mkdir -p "$DIR/src.new"
   curl -fsSL --max-time 300 "https://codeload.github.com/searxng/searxng/tar.gz/$COMMIT" | tar -xz -C "$DIR/src.new" --strip-components=1
-  if ! python3 -m venv "$DIR/venv.new" >/dev/null 2>&1; then
-    rm -rf "$DIR/venv.new"
-    apt-get update -qq && apt-get install -y -qq python3-venv >/dev/null || die "could not install python3-venv"
-    python3 -m venv "$DIR/venv.new"
-  fi
-  echo "installing Python packages, this takes a few minutes"
-  # Ready-built packages only: compiling them would run a small server out of memory.
-  "$DIR/venv.new/bin/pip" install -q --no-cache-dir --only-binary=:all: \
-    -r "$DIR/src.new/requirements.txt" -r "$DIR/src.new/requirements-server.txt" || die "the Python packages did not install"
+  packages
   systemctl stop "$NAME" >/dev/null 2>&1 || true
   rm -rf "$DIR/src" "$DIR/venv"
   mv "$DIR/src.new" "$DIR/src"
   mv "$DIR/venv.new" "$DIR/venv"
-  # pip writes the folder's first name into its scripts, so put the final one there.
-  grep -rlI "$DIR/venv.new" "$DIR/venv/bin" | xargs -r sed -i "s#$DIR/venv.new#$DIR/venv#g"
+  # The folder's first name is written into the scripts, so put the final one there.
+  { grep -rlI "$DIR/venv.new" "$DIR/venv/bin" || true; } | xargs -r sed -i "s#$DIR/venv.new#$DIR/venv#g"
   echo "$COMMIT" > "$DIR/commit"
 }
 
@@ -234,7 +262,7 @@ main() {
   [ "$(id -u)" = 0 ] || die "run this as root"
   for tool in curl python3 nginx tar systemctl; do command -v "$tool" >/dev/null || die "the program $tool is missing"; done
   if [ "${1:-}" = remove ]; then remove; return; fi
-  python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || die "needs Python 3.10 or newer"
+  python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' || die "needs Python 3.8 or newer"
   local mem
   mem=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
   [ "$mem" -ge 180 ] || systemctl is-active --quiet "$NAME" || die "needs about 180 MB of free memory, only $mem MB free"
@@ -256,9 +284,21 @@ main() {
   systemctl daemon-reload
   systemctl enable "$NAME.service" >/dev/null 2>&1
   systemctl restart "$NAME.service"
-  local up=
-  for _ in $(seq 1 60); do sleep 1; if ours "http://127.0.0.1:$PORT/config"; then up=1; break; fi; done
-  [ -n "$up" ] || die "the search service did not start: journalctl -u $NAME -n 40"
+  local up= restarts
+  for _ in $(seq 1 150); do
+    sleep 1
+    if ours "http://127.0.0.1:$PORT/config"; then up=1; break; fi
+    restarts=$(systemctl show -p NRestarts --value "$NAME" 2>/dev/null || true)
+    [ "${restarts:-0}" -lt 3 ] || break
+  done
+  if [ -z "$up" ]; then
+    say "What the service wrote"
+    journalctl -u "$NAME" -n 25 --no-pager -o cat 2>/dev/null || true
+    echo "Python: $("$DIR/venv/bin/python3" -V 2>&1)"
+    free -m 2>/dev/null || true
+    systemctl disable --now "$NAME.service" >/dev/null 2>&1 || true # no restarting over and over
+    die "the search service did not start. It is switched off; send this output to Claude."
+  fi
   echo "running on port $PORT, inside the server only"
 
   say "nginx"
