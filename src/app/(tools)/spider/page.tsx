@@ -22,7 +22,7 @@ export default function SpiderPage() {
         download
         className="mt-8 inline-block rounded-xl bg-cyan px-6 py-4 font-bold text-black cursor-pointer"
       >
-        Download for Android (1.8, 0.5 MB)
+        Download for Android (2.0, 0.6 MB)
       </a>
       <p className="mt-3 text-sm opacity-80">
         Android 10 or newer. Open the downloaded file and allow installing from your browser. A newer version installs
