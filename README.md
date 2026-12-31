@@ -8,6 +8,7 @@ The Echlon website, built with Next.js and deployed on Vercel.
 | `/pl`, `/de`, `/nl` and `/<lang>/nereus` | The same pages in Polish, German and Dutch |
 | `/navsight`, `/morse`, `/assistant`, `/where`, `/success`, `/landing_qr` | Existing tools, unchanged |
 | `/api/pilot` | Receives the pilot request form |
+| `/spider` | Download page for the Price spider Android app. `public/spider/searxng.sh` sets up its free web search on a VPS |
 | `/game`, `/game/<code>` | «Семейное дело», a family board game in Russian: the tablet opens `/game`, phones join by QR |
 | `/bunker`, `/bunker/<code>` | «Бункер», a party game in Russian with the same setup |
 
